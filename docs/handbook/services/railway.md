@@ -16,35 +16,30 @@ tools. Resource: one environment of a Railway project (`environments.ts`), ref `
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-workspace  · root, the account itself
+account  · root, the account itself
 │  ▸ Read the account and the list of projects
 │  ▸ Create a new Railway project
 │  ▸ Invoke the Railway agent (conversational meta-tool)
-│  ▸ Uncategorized Railway write
-└─ environment  · sorted by rules on name (`*/production`) or by hand
-   │  ▸ Read services, deployments and statuses
-   │  ▸ Read the logs of a deployment
-   │  ▸ Redeploy a service or accept staged changes (deploy)
-   │  ▸ Read environment variables (including secrets)
-   │  ▸ Create, modify or delete an environment variable
-   │  ▸ Replace every environment variable in bulk (replace=true)
-   │  ▸ Uncategorized Railway write
-   └─ service
-      └─ deployment
+└─ project  · sorted by rules or by hand
+   └─ environment  · sorted by rules on name (`*/production`) or by hand; rule field: environment
+         ▸ Read services, deployments and statuses
+         ▸ Read the logs of a deployment
+         ▸ Read environment variables (including secrets)
+         ▸ Redeploy a service or accept staged changes (deploy)
+         ▸ Create, modify or delete an environment variable
+         ▸ Replace every environment variable in bulk (replace=true)
 ```
 
 <!-- resource-tree:end -->
 
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
-
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/railway/src/classify.ts) — pure, security-critical:
+- [`src/call.ts`](../../../plugins/railway/src/call.ts) — pure, security-critical:
   `resolveTarget` alone decides project, environment and service; `readVariableWrite`; the id
-  grammars.
+  grammars. [`src/parts.ts`](../../../plugins/railway/src/parts.ts) declines what they refuse.
 - [`src/execute.ts`](../../../plugins/railway/src/execute.ts) — `pinTarget` rewrites the target from
   the resolved call, never from the arguments.
 - [`src/credential.ts`](../../../plugins/railway/src/credential.ts) — token check at paste,
@@ -63,9 +58,9 @@ Railway name in the free-text rule field `environment`. Default rules: an enviro
 `production` in `protected`, the others in `work`; every project in `projects` (a label holds
 one type). All start with no rights. A project without environments is listed alone.
 
-[`src/parts.ts`](../../../plugins/railway/src/parts.ts) first runs `classifyRailway`'s reading
-(`resolveTarget`, `readVariableWrite`: the one `execute` sends from) and declines what it refuses
-with the same sentence. Then:
+[`src/parts.ts`](../../../plugins/railway/src/parts.ts) first reads the call as `execute` does
+(`call.ts`: `resolveTarget`, `readVariableWrite`) and declines what it refuses with the same
+sentence (the order is below). Then:
 
 - the account tools (who is signed in, the project list, project creation) are one part on the
   root; a creation names the project it makes (`creates`); a missing root is declined "the
@@ -75,8 +70,17 @@ with the same sentence. Then:
   does the agent when the call names none;
 - a read of the logs or the variables also carries `read-runtime`, a replacement of every
   variable adds `bulk-variables-replace`, and Railway's agent carries its session on the root
-  plus a deploy, a variable write and a replacement in each environment it reaches: exactly
-  the risks 5.x co-matched (checked sample by sample against the 5.x classifier).
+  plus a deploy, a variable write and a replacement in each environment it reaches.
+
+Before any part, `parts` declines what the reader refuses, in this order and with the sentence
+`execute` refuses with: an unknown tool (`TOOL_KIND`), an undeclared or unbound argument, the
+target (`resolveTarget`), the variables written (`readVariableWrite`), a project with no
+environment listed, and for `list-services` an environment of the project that is not a Railway
+id (`plugin.test.ts`, "refusals come in the reader order"). The 5.x classifier, catalog, paths
+and data model are gone (lot 7).
+
+A discovery stopped at `RAILWAY_MAX_PROJECT_PAGES` pages while Railway still answers
+`hasNextPage` returns `truncated: true`: the host marks no project it did not see as gone.
 
 The actions keep their 5.x ids; the catch-all `railway.uncategorized-write` drops
 (migration 0083's frozen inputs). The demo's environments carry the project, environments and services
@@ -128,8 +132,8 @@ Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
   Railway project name; no case folding, no prefix), else the project whose environments contain
   `environmentId`, else denied, even on an account of one project. The request always carries `P`'s
   id, never the name given. A name two mission projects share is refused (ask for the id).
-- `locateProject` (via `resolveTarget`) is the one resolver for classify and execute: a lookup added
-  on one side only sends a project the slices did not name.
+- `locateProject` (via `resolveTarget`) is the one resolver for `parts` and `execute`: a lookup
+  added on one side only sends a project the parts did not name.
 - No refusal of a target names or counts a project: `parts` sees every project of the account, so
   a refusal repeats only what the agent gave and points to `list-projects`, which answers within
   the mission (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
@@ -147,45 +151,42 @@ Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
   `deploymentId` and the agent tool's `threadId`. `get-logs` reads the latest deployment of a bound
   service; every `railway-agent` call starts a new conversation. A test checks no other id-like
   argument is left unbound.
-- Undeclared arguments are denied in classify and execute
+- Undeclared arguments are denied in `parts` and `execute`
   ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)); `projectId`
   is rewritten only where the schema takes it. Ids travel as JSON-RPC arguments or GraphQL variables
   of a constant document, never a URL.
-- `bulk-variables-replace` matches only the `service-var-replace.W` marker, emitted when `replace`
-  is anything but absent or `false` (a non-boolean is not trusted to mean "no"), when `variables` is
-  empty or not an object, and always by `railway-agent`.
+- `bulk-variables-replace` is a part of `upsert-variables` when `replace` is anything but absent
+  or `false` (a non-boolean is not trusted to mean "no"), when `variables` is empty or not an
+  object, and always of `railway-agent`.
 - `railway-agent` is unbound (`unboundTools`): unavailable on an account that sees the gateway's own
   project (`RAILWAY_PROJECT_ID`), since free text cannot be held to the mission's projects.
-- **The tree** (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "workspace". Root holds `browse-workspace` (`read-account`), `create-projects`
-  (`create-project`) and `ask-agent` (`agent-action`); the old `create` group is gone. Only the
-  agent's `account[*].agent-session.W` slice reaches root: its three other slices name the
-  environment, so "Ask Railway's agent" also needs deploy and variable rights on that
-  environment's label, as its description says. `watch`, `deploy` and `configure` sit at
-  `environment`; the fallback is offered at both (root has writes of its own).
+- **The tree** (SDK 6, `src/resource-types.ts`): the account is the root, its projects under it,
+  each project's environments under the project. Only the agent's session (`agent-action`) is a
+  part on the root: its three other actions are parts on the environment, so asking Railway's
+  agent also needs deploy and variable rights on that environment's label, as its description
+  says.
 
 ## Traps
 
-- **A resource is an environment, the classifier reads projects** (Lot 7, settled 2026-12-13):
+- **A resource is an environment, the split reads projects** (Lot 7, settled 2026-12-13):
   discovery and the created-project hook list one resource per environment (`environmentResources`:
   ref `project:environment`, the level `environment` qualified by `project`, name `project/env`,
-  `metadata` the project, the `environment` name, every environment and service of it). `classify`
+  `metadata` the project, the `environment` name, every environment and service of it). `parts`
   and `execute` read them back as projects (`projectsOf`) before `resolveTarget`, so every binding
-  check is the project one. The slice's `environment[…]` carries the `environmentId` the call
-  names: the call lands in that environment's label. Since 7.0.0 every project call names one
+  check is the project one. The part is on the environment the call's `environmentId` names: the
+  call lands in that environment's label. Since 7.0.0 every project call names one
   (P715 §3.4): `list-deployments`, `get-status` and `get-logs` require `environmentId` (declared
   required, refused without it: Railway would read a default environment or all of them), and
-  `list-services`, whose upstream takes the project only, fans out to one slice per environment of
+  `list-services`, whose upstream takes the project only, has one part per environment of
   the project (`metadata.environments`), so the mission needs every one of them; none known, it is
   refused. Services not recorded stay unknown in the project view (no `services` key): the refusal asks for
   a refresh. The instance's own project (`VAUBAAN_SELF_RESOURCES=railway:<projectId>`) covers each
   of its environments (`isSelfResource` reads the top ref). An account connected under the
   project grant lists environments at its next discovery; its project items go stale, and the
   labels migration writes each project rule with its environment form (`P:*`, `p/*`). Rules
-  sort environments by the `environment` field (`paths.ruleFields`, read from
-  `metadata.environment`: `production`, `staging`, any name Railway gives); the preset
-  `production-apart` puts `environment` = `production` in "prod", then `name *` in "dev".
+  sort environments by the `environment` field (`fields.environment`: `production`, `staging`, any
+  name Railway gives); the default rules put `environment` = `production` in Protected, then
+  `name *` in Work.
 - The created-project hook trusts an undocumented answer: exactly one object whose `id` passes the
   grammar and whose `name` is the one asked; otherwise the project waits for discovery. One created
   by `railway-agent` always waits for a refresh.

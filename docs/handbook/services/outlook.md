@@ -30,13 +30,11 @@ mailbox or a calendar but the unknown sender (`read-any-sender`), and
 turn the zoning lists into the labels `internal`, `allowlist` and `self`, one entry per action.
 On the correspondent and the attendee, a default rule `name is <account_email>` (the value read from the parent's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent).
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 microsoft account  · root, the account itself
@@ -44,34 +42,25 @@ microsoft account  · root, the account itself
 │  ▸ Read when people are free or busy
 ├─ mailbox  · sorted by rules on name (`*@contoso.com`) or by hand
 │  │  ▸ Read the mailbox structure (folders, message lists, attachment lists)
-│  │  ▸ Read messages from automated / notification senders
-│  │  ▸ Read messages from internal-domain senders
-│  │  ▸ Read messages from known external contacts (allowlist)
-│  │  ▸ Read messages from unknown senders
+│  │  ▸ Read mail whoever sent it
 │  │  ▸ Read existing drafts
 │  │  ▸ Bulk read across the mailbox (non-discriminating search)
 │  │  ▸ Create a draft or a reply draft (any recipient)
-│  │  ▸ Create a draft addressed to the mailbox itself only (or to nobody yet)
-│  │  ▸ Create a draft addressed to internal recipients only
-│  │  ▸ Create a draft to pre-approved external contacts (allowlist)
-│  │  ▸ Send a message to the mailbox itself only
-│  │  ▸ Send a message to internal recipients only
-│  │  ▸ Send a message to pre-approved external contacts (allowlist)
-│  │  ▸ Send a message to any external recipient
 │  │  ▸ Move a message, mark it read or unread, flag it, set its categories
 │  │  ▸ Create a mail folder
-│  │  ▸ Uncategorized Outlook write
-│  └─ folder
+│  └─ correspondent  · sorted by rules or by hand; rule field: domain
+│        ▸ Read messages from a correspondent
+│        ▸ Create a draft to a correspondent
+│        ▸ Send a message to a correspondent
 └─ calendar  · sorted by rules on name (`Team*`) or by hand
-      ▸ Read events (subjects, times, places, attendees, bodies)
-      ▸ Create events
-      ▸ Change events (time, subject, body, place, attendees)
-      ▸ Delete events
-      ▸ Answer invitations (accept, tentative, decline)
-      ▸ Invite people of the company
-      ▸ Invite people outside the company
-      ▸ Let Exchange mail the attendees about a change or a cancellation
-      ▸ Uncategorized Outlook write
+   │  ▸ Read events (subjects, times, places, attendees, bodies)
+   │  ▸ Create events
+   │  ▸ Change events (time, subject, body, place, attendees)
+   │  ▸ Delete events
+   │  ▸ Answer invitations (accept, tentative, decline)
+   │  ▸ Let Exchange mail the attendees about a change or a cancellation
+   └─ attendee  · sorted by rules or by hand; rule field: domain
+         ▸ Invite an attendee
 ```
 
 <!-- resource-tree:end -->
@@ -82,18 +71,17 @@ microsoft account  · root, the account itself
   `readOutlookCall` read; [`src/demo.ts`](../../../plugins/outlook/src/demo.ts) — the use cases the
   default limits come from. The root is found by its type, never as the mailbox or a calendar
   (`mailboxesOf`, `calendarsOf` leave it out).
-- **The 5.x classify stays until the host switch** (porting guide: the 5.x members go when 5.x
-  is removed): the refusal of a draft outside the allowlists lives in `classify` only, since
-  `parts` and `execute` let the user's rules on each correspondent decide.
+- **No zone refuses a draft**: the 5.x classifier, catalog, paths and data model are gone
+  (lot 7); `parts` and `execute` let the user's rules on each correspondent decide, and an
+  address no rule matches is Unsorted, with no rights.
 - **`describe_zones` answers no zoning** (P893): the mailbox, its address and a sentence
   (`labels_of_people`) pointing to the mission's catalog (`GET /mcp/catalog`), which shows per
   account and type the labels the mission holds and the rules in order. The zone lists still on
   the mailbox's metadata decide nothing in SDK 6; `execute-mail.test.ts` fails if one comes back.
-- [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by classify and
-  execute: mailbox, identifiers, addresses, zones, argument rules.
+- [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by `parts` and
+  `execute`: mailbox, identifiers, addresses, argument rules.
 - [`src/mission-resources.ts`](../../../plugins/outlook/src/mission-resources.ts) — the mission's
   mailbox and calendars a call names, and `calendarZoning`.
-- [`src/classify.ts`](../../../plugins/outlook/src/classify.ts) — the slice table in its header.
 - [`src/mail.ts`](../../../plugins/outlook/src/mail.ts), [`src/calendar.ts`](../../../plugins/outlook/src/calendar.ts)
   — the requests; [`src/graph.ts`](../../../plugins/outlook/src/graph.ts) — the one request helper.
 
@@ -103,33 +91,23 @@ microsoft account  · root, the account itself
 
 - **Mailbox.** An Outlook account has exactly one mailbox by construction (`/me`): a fact of the root, not a guess. A mail tool without `mailbox` acts on `mailboxRefOf(<the root's address>)`; a root discovered before it carried the address declines `mailbox: argument missing; …` (`MAILBOX_MISSING`), naming nothing. Outlook lists no mailbox: the refusal points to the mission's catalog (`/mcp/catalog`).
 - **Calendar.** `calendar` is **required** on every event tool, with no implicit default (`CALENDAR_MISSING`). The agent may give Outlook's alias `default`: it names the calendar the root's `default_calendar` names. When that calendar is not among the resources given, the refusal says `'default' is not a known calendar` and never which calendar it is. Every calendar refusal points to `outlook__list_calendars`.
-- `list_calendars` and `suggest_time` zone on the root's address, never on a calendar of the list.
+- `list_calendars` and `suggest_time` read the account's address from the root, never from a calendar of the list.
 
 **The root reaches `execute` read-only** (Refacto, 2026-12-21): `execute` reads the call again against `resourcesWithRoot(ctx)`, what the mission reaches (`ctx.resources`, `held.reached`) plus the account's root in `ctx.root`, which the host passes whether or not the mission picks the root label. So a mission that holds the calendar without the root gets `default` and a mail call without `mailbox` resolved from the root, as `parts()` did. The root carries no right there and is never a target of the call: `ctx.resources` stays what the mission reaches (`tests/unit/execute*.test.ts`, "a mission that holds the calendar… without the root").
 
-## 1. Data model
+## 1. Resources
 
-| Plane      | Root                | Below                                                                                                   |
-| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------- |
-| `mail`     | `mailbox[<ref>]`    | `folder`, `message` → `attachment`, `draft`; markers `from-zone`, `to-zone`, `send-zone`, `bulk-marker` |
-| `calendar` | `calendar[<id>\|*]` | `event` → `delete`, `response`, `notify`; marker `guests`                                               |
-| `calendar` | `free-busy`         | —                                                                                                       |
-
-Every mail slice names the mission resource. Each calendar is a resource (`/me/calendars` at
-discovery, ref its Graph id, `metadata.default` on the default one), sorted by the owner's rules
-as on Google Calendar: a calendar slice names it, and the call is decided on its label. `default`
+Every mail call names the mission's mailbox. Each calendar is a resource (`/me/calendars` at
+discovery, one page of 100, `truncated` when Graph gives an `@odata.nextLink`; ref its Graph id,
+`metadata.default` on the default one), sorted by the owner's rules
+as on Google Calendar: a calendar part names it, and the call is decided on its label. `default`
 names the calendar the root's `default_calendar` names (discovery copies the id of the calendar it
 marks default onto the root). An event call is refused when it names no calendar, or when the
-calendar it names (`default` included) is not among the resources given: an event slice always
+calendar it names (`default` included) is not among the resources given: an event part always
 names a calendar the mission holds ("What a refusal of parts() says" above). **Calendar tools never need the mailbox** (P715 §4): they take no
-`mailbox` argument, and guests are zoned on the calendar's own metadata (`account_email`,
-`internal_domains`), which discovery copies from the account onto every calendar; the owner edits a
-calendar's `internal_domains` like the mailbox's. When the mission also holds the mailbox, its
-address fills a calendar that has none and its internal domains join the calendar's
-(`calendarZoning`): a calendar stored by 2.0.0-alpha.50 or earlier carries neither, and its calls
-were zoned on the mailbox then (every call needed it), owner edits included, so they still are,
-never narrower. A calendar with neither and no mailbox in the mission zones every guest
-`external` until the next discovery. `suggest_time` reads the account's address off a calendar of
+`mailbox` argument; the account's own address (left out of an event's `invite` parts) is read
+from the calendar's metadata (`account_email`), which discovery copies from the account onto every
+calendar, else from the mission's mailbox (`calendarZoning`). `suggest_time` reads the account's address off a calendar of
 the mission, else the mailbox's, else from `GET /me`. No sensitive-label marker in this version (Outlook
 categories could play that part later).
 
@@ -139,8 +117,6 @@ What decides a call in SDK 6 is `parts` ([`src/parts.ts`](../../../plugins/outlo
 checked against `toolActions`. `m` the mailbox, `c` a calendar of the mission (`default`
 resolved), `r` the root; a person part is one per address, on the correspondent (mail) or the
 attendee (event) under `m` or `c`, decided on the label the account's rules put that address in.
-The 5.x slices stay in the header of [`src/classify.ts`](../../../plugins/outlook/src/classify.ts)
-until 5.x is removed.
 
 | Tool                                        | Parts                                                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -169,8 +145,7 @@ until 5.x is removed.
 `event-respond`, `notify-guests`; on the attendee `invite`. Who mail reaches or comes from is the
 label of the correspondent; who an event invites, the label of the attendee: the owner sorts an
 address into a label by a rule on it or its `domain`, and an address no rule matches is Unsorted,
-with no rights. The 5.x risk catalog (`src/risk-catalog.yaml`, macro-actions included) stays
-beside it until 5.x is removed.
+with no rights.
 
 ## 4. Coverage
 
@@ -219,9 +194,9 @@ The samples cover every tool and every action (`sdk6.test.ts`, `assertPartsCover
   so a write never reads mail its permission did not price.
 - **`notify` on every update and deletion**: Graph has no `sendUpdates` switch; Exchange mails the
   attendees of a meeting the account organises. The attendees are unknown before the call, so the
-  classifier always adds `event[e].notify.W`.
+  split always adds `notify-guests`.
 - **A move to Deleted Items is refused**: `deleteditems`, `recoverableitemsdeletions`,
-  `junkemail` and `outbox` by name in the classifier; a folder id is checked in the executor
+  `junkemail` and `outbox` by name in the call reader; a folder id is checked in the executor
   against their ids and walked up its parents (10 levels, deeper refused). No delete tool exists.
 - **Immutable ids**: every request sends `Prefer: IdType="ImmutableId"` (a message id otherwise
   changes when it moves); message and event reads add `outlook.body-content-type="text"`.
@@ -236,9 +211,8 @@ The samples cover every tool and every action (`sdk6.test.ts`, `assertPartsCover
   has no endpoint for one refresh token; `revokeSignInSessions` would sign the person out
   everywhere). The gateway erases its copy; `manualRevocation` tells the person where to remove
   the app.
-- **An address the slice grammar cannot carry** (`alice+ops@…`) makes the mailbox segment `[*]`;
-  an id holding `+` or `=` makes its segment `[*]`: classified on every instance, the value sent
-  unchanged.
+- **An address with `+`** (`alice+ops@…`) names its mailbox by ref (`alice+ops~…`); an id holding
+  `+` or `=` is sent unchanged, percent-encoded.
 
 ## 6. Credential, discovery, execution, tests
 
@@ -258,16 +232,16 @@ The samples cover every tool and every action (`sdk6.test.ts`, `assertPartsCover
 
 ## Identifiers
 
-| Grammar                                      | Accepts                                                    | Lands in                                                    |
-| -------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| `graphId`                                    | `[A-Za-z0-9+=_-]{1,512}` (no `/`, `.`, `%`)                | a path segment, percent-encoded; a slice via `identSegment` |
-| `folderRef`                                  | a well-known name (lower-cased) or a `graphId`             | a path segment; `destinationId` in a body                   |
-| mailbox                                      | a ref of the mission, or one address mapped to its ref     | the slice root; never a URL (`/me` is used)                 |
-| `parseAddress`                               | one bare address, ≤ 320 characters (Gmail's rules)         | JSON bodies; an OData literal (quote doubled)               |
-| `instantOf`, `localDateTime`, `timeZoneName` | RFC 3339 with offset; local date-time; Windows/IANA name   | query strings (`URLSearchParams`), JSON bodies              |
-| `queryWord`                                  | letters/digits first, then `. _ ' @ -`, not a KQL operator | `$search` inside quotes; client-side checks                 |
+| Grammar                                      | Accepts                                                    | Lands in                                         |
+| -------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
+| `graphId`                                    | `[A-Za-z0-9+=_-]{1,512}` (no `/`, `.`, `%`)                | a path segment, percent-encoded                  |
+| `folderRef`                                  | a well-known name (lower-cased) or a `graphId`             | a path segment; `destinationId` in a body        |
+| mailbox                                      | a ref of the mission, or one address mapped to its ref     | the part's resource; never a URL (`/me` is used) |
+| `parseAddress`                               | one bare address, ≤ 320 characters (Gmail's rules)         | JSON bodies; an OData literal (quote doubled)    |
+| `instantOf`, `localDateTime`, `timeZoneName` | RFC 3339 with offset; local date-time; Windows/IANA name   | query strings (`URLSearchParams`), JSON bodies   |
+| `queryWord`                                  | letters/digits first, then `. _ ' @ -`, not a KQL operator | `$search` inside quotes; client-side checks      |
 
-Undeclared arguments are refused in classify and in execute (one reader); requests are built
+Undeclared arguments are refused in `parts` and in `execute` (one reader); requests are built
 field by field.
 
 Two barriers, two roles: the grammar (`graphId`, `folderRef`) checks an id's shape and refuses

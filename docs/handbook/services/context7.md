@@ -13,28 +13,23 @@ last_reviewed: 2026-12-18
 rest ([rewrap-official-mcps](../../decisions/rewrap-official-mcps.md)). Rules common to every
 plugin: [services README](README.md).
 
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-teamspace  · root, the account itself
-│  (no action: nothing reaches the teamspace)
-└─ library index  · sorted by hand
-   │  ▸ Ask Context7 about library documentation
-   │  ▸ Uncategorized write
-   └─ library
+library index  · root, the account itself
+│  ▸ Ask Context7 about library documentation
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/context7/src/classify.ts) — `readCall`, the one reader.
+- [`src/call.ts`](../../../plugins/context7/src/call.ts) — `readCall`, the one reader, shared by
+  `parts` and `execute`.
 - [`src/execute.ts`](../../../plugins/context7/src/execute.ts) — JSON-RPC call, error probe,
   discovery.
 - [`src/usage.ts`](../../../plugins/context7/src/usage.ts) — the usage endpoint, `isQuotaSpent`.
@@ -43,21 +38,16 @@ teamspace  · root, the account itself
 
 ## Invariants
 
-- One resource per account, constant ref `docs`: no REST answer names the teamspace. `library`
-  stays an entity so the audit names the library read; `resolve-library-id` is always `[*]`.
-- One risk for both tools, with the vector of a documentation read (`reversible`, `single`,
+- One resource per account, constant ref `docs`: no REST answer names the teamspace.
+- One action for both tools, with the vector of a documentation read (`reversible`, `single`,
   `data`, `free`, `internal`: row 1, harmless). The disclosure of the agent's free text to a
   third party that keeps queries 30 days is said in the reason and the narrative; until
   2026-11-13 the vector priced it as `irreversible`, which put a read in "Cannot be repaired".
 - No identifier reaches a URL (one `POST` to a constant URL), so the identifier proof runs with
-  `pathIdentifiers: { none }`; `libraryId` still has a grammar because it lands in a slice.
+  `pathIdentifiers: { none }`; `libraryId` still has a grammar: a `..` or a glob has no
+  legitimate reading.
 - The gateway does not check that a library exists or that the key may read it: teamspace policies
   decide, Context7 answers 404/403.
-- **Nothing reaches the root** (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "teamspace". The docs lookup stays at the index, not at root, though the
-  index is the account's only resource: it carries the teamspace's private sources (P715). The
-  group and the fallback sit at `index`; the root card shows "nothing reaches the teamspace".
 
 ## SDK 6: tree, use cases and default limits
 
@@ -67,7 +57,8 @@ teamspace  · root, the account itself
   sorts libraries by hand. Both tools are one part on the index, action `context7.query-docs`
   ([`src/parts.ts`](../../../plugins/context7/src/parts.ts), read by `readCall`), the ref taken
   from the constant, never from the resources given: a call needs no resource argument (porting
-  guide, "What a refusal of parts() says").
+  guide, "What a refusal of parts() says"). `execute` still refuses a call with no index among
+  its resources (`NO_CONTEXT7_INDEX`).
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   `context7.query-docs` keeps its id; the fallback `context7.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/context7/src/demo.ts), replayed by
@@ -95,7 +86,7 @@ teamspace  · root, the account itself
   usage endpoint (401/403 → `UpstreamAuthError`; 429 or quota provably spent →
   `UpstreamHttpError(429)`; else a plain `Error` quoting at most 300 characters).
 - **The server accepts argument aliases** its schema does not declare (`userQuery`, `question`,
-  `libraryID`, `libraryName` on `query-docs`…): an alias would carry a library past the classifier,
+  `libraryID`, `libraryName` on `query-docs`…): an alias would carry a library past the reader,
   so the closed surface refuses them. A test pins each one.
 - Quota provably spent: Free plan with `requests >= includedInPlan`, or a teamspace spending limit
   reached. A paid plan past its included requests is billed overage, not blocked.

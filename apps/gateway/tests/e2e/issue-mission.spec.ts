@@ -67,9 +67,38 @@ async function sortSupabase(page: Page, request: APIRequestContext): Promise<voi
     labels: {
       staging: {
         when: ['name *-staging'],
-        levels: { query: 'trusting', 'change-data': 'careful' },
+        levels: {
+          'supabase.read-data': 'trusting',
+          'supabase.storage-object-read': 'trusting',
+          'supabase.storage-signed-url-read': 'trusting',
+          'supabase.functions-read': 'trusting',
+          'supabase.auth-read-users': 'trusting',
+          'supabase.read-managed-schemas': 'trusting',
+          'supabase.bulk-row-write': 'careful',
+          'supabase.storage-object-write-one': 'careful',
+          'supabase.storage-bulk-object-write': 'careful',
+          'supabase.auth-user-write-one': 'careful',
+          'supabase.auth-user-credential-write': 'careful',
+          'supabase.auth-generate-link': 'careful',
+        },
       },
-      prod: { when: ['name *-prod'], levels: { query: 'careful', 'change-data': 'careful' } },
+      prod: {
+        when: ['name *-prod'],
+        levels: {
+          'supabase.read-data': 'careful',
+          'supabase.storage-object-read': 'careful',
+          'supabase.storage-signed-url-read': 'careful',
+          'supabase.functions-read': 'careful',
+          'supabase.auth-read-users': 'careful',
+          'supabase.read-managed-schemas': 'careful',
+          'supabase.bulk-row-write': 'careful',
+          'supabase.storage-object-write-one': 'careful',
+          'supabase.storage-bulk-object-write': 'careful',
+          'supabase.auth-user-write-one': 'careful',
+          'supabase.auth-user-credential-write': 'careful',
+          'supabase.auth-generate-link': 'careful',
+        },
+      },
     },
   });
 }
@@ -84,10 +113,34 @@ test('create a mission card by card on one page, then replace its key and stop i
   const githubId = await seedOwnGithub(request, 'shop-org');
   // Each label decides its level (github 7.0.0): the branches' code, pushes and merges on
   // `code`; the repository as a whole (its reads, pull requests, releases) on root.
-  const shipping = { read: 'trusting', propose: 'careful', ship: 'careful' } as const;
+  const shipping = {
+    'github.read-code': 'trusting',
+    'github.branch-write': 'careful',
+    'github.git-push': 'careful',
+    'github.bulk-file-write': 'careful',
+    'github.create-pr': 'careful',
+    'github.branch-delete': 'careful',
+    'github.force-push': 'careful',
+  } as const;
   await setAccountLabels(request, githubId, {
     labels: { code: { when: ['name *'], levels: shipping } },
-    account: { 'read-repository': 'trusting', discuss: 'careful', release: 'careful' },
+    account: {
+      'github.read-meta': 'trusting',
+      'github.read-repository': 'trusting',
+      'github.pr-write': 'careful',
+      'github.comment-write': 'careful',
+      'github.label-write': 'careful',
+      'github.issue-write': 'careful',
+      'github.create-release': 'careful',
+      'github.delete-release': 'careful',
+      'github.release-edit': 'careful',
+      'github.release-publish': 'careful',
+      'github.release-asset-upload': 'careful',
+      'github.release-asset-delete': 'careful',
+      'github.tag-write': 'careful',
+      'github.git-push-tag': 'careful',
+      'github.force-push-tag': 'careful',
+    },
     quotas: { 'github.read-code': 42 },
   });
   await sortSupabase(page, request);
@@ -96,8 +149,18 @@ test('create a mission card by card on one page, then replace its key and stop i
   // environment, never on a project label.
   await setAccountLabels(request, await accountIdOf(page, 'Acme Vercel'), {
     level: 'project',
-    labels: { projects: { when: ['name *'], levels: { watch: 'careful' } } },
-    account: { 'browse-team': 'careful' },
+    labels: {
+      projects: {
+        when: ['name *'],
+        levels: {
+          'vercel.read-project': 'careful',
+          'vercel.read-deployment': 'careful',
+          'vercel.read-env-var': 'careful',
+          'vercel.firewall-read': 'careful',
+        },
+      },
+    },
+    account: { 'vercel.read-account': 'careful' },
   });
 
   await page.goto('/missions');
@@ -352,10 +415,10 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
   const githubId = await seedOwnGithub(request, 'pricing-org');
   await setAccountLabels(request, githubId, {
     labels: {
-      main: { when: ['name main'], levels: { read: 'trusting' } },
-      branches: { when: ['name *'], levels: { read: 'trusting' } },
+      main: { when: ['name main'], levels: { 'github.read-code': 'trusting' } },
+      branches: { when: ['name *'], levels: { 'github.read-code': 'trusting' } },
     },
-    account: { read: 'trusting' },
+    account: { 'github.read-code': 'trusting' },
   });
   await sortSupabase(page, request);
   await page.goto('/missions/new');

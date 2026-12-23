@@ -1,58 +1,74 @@
 ---
 title: Plugin handbooks — index
 tracks:
-  - plugins/*/src/risk-catalog.yaml
+  - plugins/*/src/actions.yaml
+  - plugins/*/src/resource-types.ts
+  - plugins/*/src/parts.ts
   - plugins/*/src/index.ts
   - apps/gateway/src/server/accounts/shipped-services.test.ts
   - apps/website/src/content/resource-trees.ts
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-23
 ---
 
 # Plugin handbooks
 
-One handbook per plugin (`plugins/<id>`): where to start, the classification invariants a reviewer
-checks, upstream traps, what to set up at the service, debug. Tools, slices, risks and macro-actions are
-read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: spec
-[`gateway-risk-model.md`](../../spec/gateway-risk-model.md) and
+One handbook per plugin (`plugins/<id>`): where to start, the invariants of the split a reviewer
+checks, upstream traps, what to set up at the service, debug. Tools, resource types, actions and
+the split are read in `src/tools.ts`, `src/resource-types.ts`, `src/actions.yaml` and
+`src/parts.ts`. Model: spec [`gateway-risk-model.md`](../../spec/gateway-risk-model.md) and
 [`vaubaan-gateway.md`](../../spec/vaubaan-gateway.md) §5; contract:
-[plugin-sdk](../plugin-sdk.md); new plugin: [`plugins/README.md`](../../../plugins/README.md).
+[plugin-sdk](../plugin-sdk.md), [porting to SDK 6](../plugin-sdk-6-porting.md); new plugin:
+[`plugins/README.md`](../../../plugins/README.md).
 
 ## Rules every plugin follows (not repeated per handbook)
 
-- The catalog is loaded with `catalogPathNextTo`; exactly one `<id>.uncategorized-write` fallback,
-  `fallback: true`, in no macro-action; a risk id is deprecated (`replaced_by`), never deleted.
-- A creator ticks macro-actions at a trust level (risk model §4.6); the persisted policy is always
-  the explicit list of risk ids. A catalog has no `presets` (retired).
-- Every entry but the fallback and deprecated ones is in exactly one macro-action, unqualified,
-  with a base budget; a new entry joins one in the same pull request
-  ([ADR](../../decisions/macro-actions-and-trust-levels-prefill-the-policy.md)).
-- **What is executed is what was classified**: one reader per plugin, shared by `classify` and
-  `execute`; an identifier outside its grammar is refused, never escaped; one the slice grammar
-  cannot carry is classified `[*]`
-  ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
-- Undeclared arguments are refused in `classify` and again in `execute` when the executor forwards
-  its arguments; a plugin that builds each request field by field ignores them.
-- What the executor declines is an `isError` result carrying the reason (no `upstream_error` in the
-  audit); a service failure is thrown: 401/403 `UpstreamAuthError`, other statuses
-  `UpstreamHttpError`.
-- A catalog qualifies a risk **only by a service label its `paths.ts` declares** (risk model §4.4):
-  Vercel's `prod`/`preview`/`development` (read on the path), Stripe's `test`/`live` (given at
-  discovery). Every other catalog is unqualified, each risk carrying the vector of its worst place
-  (production); the owner's labels choose a mission's holding and trust levels, never a risk. A
-  label-scoped risk runs only on an item carrying a label its entry lists (`action-not-granted`
-  otherwise). A word that is no service label is refused by `definePlugin`; a build made
-  before labels is replaced at the start, never run as it is (handbook plugin-loading).
-- A catalog, classifier or macro-action change updates the handbook in the same pull request and bumps
-  `catalog_version` and the plugin `version` (the guide's [versions](https://vaubaan.com/docs/plugins-guide/sign-and-deploy#versions)). A stricter
-  classification, or an executor refusing what it forwarded, is breaking (major; minor before 1.0).
+- **Resource types** in `src/resource-types.ts`: a tree from one root, the account itself
+  ([ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)). A place the service
+  names (Vercel's environments, Stripe's modes) is a type of its own or a **rule field** of a
+  type, never a qualifier of an action ([porting guide](../plugin-sdk-6-porting.md), step 1). A
+  build that declares no resource types is refused as built before labels and replaced at the
+  start, never run as it is ([plugin-loading](../plugin-loading.md)).
+- **Actions** in `src/actions.yaml`, loaded with
+  `loadActionsYaml(catalogPathNextTo(import.meta.url, 'actions.yaml'), resourceTypes)`: each id
+  `<service>.<name>`, once, on exactly one declared type, with a label, a reason, its five facts
+  (reversibility, blast, data, cost, visibility) and a `default_limit`; `rate_ceiling` (optional)
+  is the service's speed, answered `rate-limited`, never a user's right. No fallback, no
+  qualifier, no group: an act the plugin cannot name is refused by the plugin
+  ([`actions.ts`](../../../packages/plugin-sdk/src/actions.ts),
+  [ADR](../../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)). An action id
+  is never renamed nor removed: `deprecated: true`, with `replaced_by` when a successor exists.
+- **Default limits** follow the use cases of `src/demo.ts`: each action they reach has the
+  `suggestedLimit` `assertUseCases` returns; one no use case reaches keeps the limit it was
+  ported with ([porting guide](../plugin-sdk-6-porting.md), "Default limits").
+- **The split**: `parts(tool, args, resources, account?)` is pure and turns a call into parts
+  (one resource type, resource and action each) or `{ declined }`; `toolActions` maps each tool
+  to the actions its parts may carry. A call it cannot place is declined, never given a broader
+  part. Every sample of `src/examples.ts` is split by `definePlugin`, and `assertPartsCoverage`
+  holds every action of every tool reached by a sample of that tool.
+- **What is executed is what was split**: one reader per plugin, shared by `parts` and
+  `execute`; an identifier outside its grammar is refused, never escaped
+  ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md));
+  `assertIdentifiersRefused` runs both on hostile values.
+- Undeclared arguments are refused in `parts` and again in `execute` when the executor forwards
+  its arguments (`undeclaredArgumentDenial`); a plugin that builds each request field by field
+  ignores them.
+- **A refusal of `parts` names no resource and counts none**: it sees every resource of the
+  account, the mission's and the others (`assertDeclinesTellNothing`;
+  [porting guide](../plugin-sdk-6-porting.md), "What a refusal of parts() says").
+- What the executor declines is an `isError` result marked `declined`, carrying the reason
+  (`ExecutorRefusal`, `refusalResult`); a service failure is thrown: 401/403
+  `UpstreamAuthError`, other statuses `UpstreamHttpError`.
+- An action, resource type or split change updates the handbook in the same pull request and
+  bumps the plugin `version` (the guide's
+  [versions](https://vaubaan.com/docs/plugins-guide/sign-and-deploy#versions)). A stricter split,
+  or an executor refusing what it forwarded, is breaking (major; minor before 1.0).
 - Each handbook opens on its plugin's **resource tree**, between `<!-- resource-tree:begin -->` and
   `<!-- resource-tree:end -->`, in the model's twelve words: each line a resource type, ▸ the
-  actions on it. Rendered from `src/paths.ts` and the catalog by
+  actions on it. Rendered from `src/resource-types.ts` and `src/actions.yaml` by
   `npx tsx apps/website/scripts/resource-trees.ts` (`apps/website/src/content/resource-trees.ts`),
   never edited by hand; `resource-trees.test.ts` fails when a block no longer matches. A new
-  plugin's handbook gets its block from the same command. On an SDK 5 declaration, the actions of
-  a type are the risks of the macro-actions at its level, and the levels above the first one a
-  mission picks labels of are folded into root.
+  plugin's handbook gets its block from the same command. Each type hangs from its parent; a
+  deprecated action is left out.
 
 ## Index
 
@@ -83,9 +99,9 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | SSH                 | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |
 | Stripe              | [`stripe.md`](./stripe.md)                   | `api-key`  | One resource per mode (test / live).                                    |
 | Supabase            | [`supabase.md`](./supabase.md)               | `api-key`  | Management API; `execute_sql` read-only.                                |
-| Upstash Redis       | [`upstash-redis.md`](./upstash-redis.md)     | `api-key`  | Env from the owner's database label.                                    |
+| Upstash Redis       | [`upstash-redis.md`](./upstash-redis.md)     | `api-key`  | Databases under the account, labelled by their owner only.              |
 | Vaubaan             | [`vaubaan.md`](./vaubaan.md)                 | `host`     | The gateway's own management tools; one click, bound by the host.       |
-| Vercel              | [`vercel.md`](./vercel.md)                   | `api-key`  | Service labels read on the path (the `env[<label>]` segment).           |
+| Vercel              | [`vercel.md`](./vercel.md)                   | `api-key`  | Projects, each holding its environments as resources.                   |
 
 ## Revoking an account: what happens at the service
 

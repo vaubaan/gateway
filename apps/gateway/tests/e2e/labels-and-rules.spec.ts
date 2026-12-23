@@ -103,8 +103,8 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   expect(seeded.ok()).toBe(true);
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
   await setAccountLabels(request, accountId, {
-    labels: { stable: { when: ['name main'], levels: { read: 'autonomous' } } },
-    account: { read: 'autonomous' },
+    labels: { stable: { when: ['name main'], levels: { 'github.read-code': 'autonomous' } } },
+    account: { 'github.read-code': 'autonomous' },
   });
   await signIn(page, request, `/accounts/${accountId}`);
 
@@ -221,10 +221,10 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
   await setAccountLabels(request, accountId, {
     labels: {
-      stable: { when: ['name main'], levels: { read: 'autonomous' } },
-      wip: { when: ['name feature/*'], levels: { read: 'autonomous' } },
+      stable: { when: ['name main'], levels: { 'github.read-code': 'autonomous' } },
+      wip: { when: ['name feature/*'], levels: { 'github.read-code': 'autonomous' } },
     },
-    account: { read: 'autonomous' },
+    account: { 'github.read-code': 'autonomous' },
   });
   await signIn(page, request, '/missions/new');
   const mission = 'Hedwige’s work in progress';
@@ -318,8 +318,10 @@ test('the catch-all "unlabelled" shows a name made from what it holds; saved, th
   expect(seeded.ok()).toBe(true);
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
   await setAccountLabels(request, accountId, {
-    labels: { unlabelled: { when: ['name feature/*'], levels: { read: 'autonomous' } } },
-    account: { read: 'autonomous' },
+    labels: {
+      unlabelled: { when: ['name feature/*'], levels: { 'github.read-code': 'autonomous' } },
+    },
+    account: { 'github.read-code': 'autonomous' },
   });
   await signIn(page, request, '/missions/new');
   const mission = 'Hedwige’s catch-all';

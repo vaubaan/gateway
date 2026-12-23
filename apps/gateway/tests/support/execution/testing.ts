@@ -42,6 +42,7 @@ import { validEnv } from '../config/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { conditionHolds } from '../../../src/lib/labels/sorting';
 import { fieldsOfResource, unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import { conditionOf, levelOfService, sortAccount, type LabelSpec } from '../store/labels';
 import type {
   AccountRecord,
@@ -506,7 +507,7 @@ export async function executionInstance(
   // As connecting an account does: the Unsorted label of each type the plugin grants.
   root.store.accountSorting.ensureUnsortedLabels(
     account.id,
-    unsortedLevelsOf(root.registry.get(DEPOT)?.plugin.paths),
+    unsortedLevelsOf(labelPathsOf(root.registry.get(DEPOT)?.plugin ?? {})),
   );
   const resources = await root.store.accounts.syncDiscoveredResources(
     account.id,

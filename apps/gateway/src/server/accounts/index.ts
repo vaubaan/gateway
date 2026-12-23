@@ -426,7 +426,6 @@ export { userActRefusal } from './ownership';
 export {
   ACCOUNTS_PATH,
   AccountService,
-  toPluginResource,
   type Actor,
   type ConnectableService,
   type AlternativeView,

@@ -26,6 +26,7 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import type { AccountRecord } from '../../../src/server/store/types';
 import {
   keepMainApart,
@@ -59,12 +60,32 @@ export const BLANK_REPOSITORY = 'acme/blank';
  * halves (reading the repository, a clone included; discussing; its secrets).
  */
 export const DEVELOPER_TRUST_LEVELS: Readonly<Record<string, string>> = {
-  read: 'trusting',
-  'read-repository': 'trusting',
-  propose: 'trusting',
-  discuss: 'trusting',
-  administer: 'trusting',
-  'administer-repository': 'trusting',
+  // The 5.x group `read`.
+  'github.read-code': 'trusting',
+  // `read-repository`.
+  'github.read-meta': 'trusting',
+  'github.read-repository': 'trusting',
+  // `propose` (its `feature-branch-write` is SDK 6's `branch-write`, which `keepMainApart` keeps
+  // off main).
+  'github.branch-write': 'trusting',
+  'github.git-push': 'trusting',
+  'github.bulk-file-write': 'trusting',
+  'github.create-pr': 'trusting',
+  'github.branch-delete': 'trusting',
+  'github.force-push': 'trusting',
+  // `discuss`.
+  'github.pr-write': 'trusting',
+  'github.comment-write': 'trusting',
+  'github.label-write': 'trusting',
+  'github.issue-write': 'trusting',
+  // `administer`.
+  'github.branch-protection-write': 'trusting',
+  'github.workflow-write-via-file': 'trusting',
+  // `administer-repository`.
+  'github.secret-write': 'trusting',
+  'github.secret-delete': 'trusting',
+  'github.variable-write': 'trusting',
+  'github.variable-delete': 'trusting',
 };
 
 /**
@@ -228,7 +249,7 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     accounts.set(repository, await repositoryAccount(repository, ACCOUNT_TOKEN, []));
   }
   const github = accounts.get(REPOSITORY)!;
-  const catalog = instance.root.registry.get('github')!.plugin.catalog;
+  const catalog = catalogOfPlugin(instance.root.registry.get('github')!.plugin);
   /**
    * The account's labels for a mission with these rights (ADR
    * each-label-carries-its-rights-a-mission-picks-labels): `every-branch` holds every branch,

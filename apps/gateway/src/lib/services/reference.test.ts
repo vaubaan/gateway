@@ -1,6 +1,8 @@
 import { createRegistry } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
+
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 import { enumerateCatalog } from '../missions/catalog-view';
 import { actionReferencePath, servicePath, typeReferencePath } from './links';
@@ -60,10 +62,11 @@ describe('the cards of the shipped plugins', () => {
 });
 
 describe('riskExplainer', () => {
-  const explain = riskExplainer(registry);
+  const explain = riskExplainer(registry, catalogOfPlugin);
 
   it('finds the catalog row of an explicit id', () => {
-    expect(explain('github.read-code')).toMatchObject({ kind: 'read', env: null });
+    // `catalogOfPlugin` gives every action a `.W` pattern: a read action is of kind write.
+    expect(explain('github.read-code')).toMatchObject({ kind: 'write', env: null, row: 1 });
     expect(explain('supabase.bulk-row-write')?.vector.blast).toBe('bulk');
     // stripe is SDK 6: its modes are resources, its catalog qualifies no right.
     expect(explain('stripe.catalog-write')).toMatchObject({
@@ -73,7 +76,36 @@ describe('riskExplainer', () => {
     expect(explain('stripe[live].catalog-write')).toBeNull();
   });
 
-  it('answers null for an id no catalog declares', () => {
+  it("words each action as its plugin's actions do, the five labels SDK 6 changed included", () => {
+    // Before lot 7 step 4 these were read from the plugins' 5.x risk catalogs.
+    expect(
+      Object.fromEntries(
+        [
+          'brevo.read-domains',
+          'github-projects.item-add',
+          'gmail.read-from',
+          'gmail.draft-to',
+          'gmail.send-to',
+        ].map((id) => [id, explain(id)?.label]),
+      ),
+    ).toEqual({
+      // was: List the sending domains of the mission and their recipient zones
+      'brevo.read-domains': 'List the sending domains of the mission',
+      // was: Add an issue, a pull request or a draft to the project
+      'github-projects.item-add': 'Add a draft to the project',
+      // was: Read messages from the correspondents of a label
+      'gmail.read-from': 'Read messages from a correspondent',
+      // was: Create a draft to the correspondents of a label
+      'gmail.draft-to': 'Create a draft to a correspondent',
+      // was: Send a message to the correspondents of a label
+      'gmail.send-to': 'Send a message to a correspondent',
+    });
+  });
+
+  it('answers null for an id no plugin declares as an action, a 5.x-only one included', () => {
+    // The 5.x catch-all and Gmail's zone permissions are no action: a page shows the bare id.
+    expect(explain('fly.uncategorized-write')).toBeNull();
+    expect(explain('gmail.send-to-zone-self')).toBeNull();
     expect(explain('github.no-such-risk')).toBeNull();
     expect(explain('stripe[prod].catalog-write')).toBeNull();
     expect(explain('nowhere.read')).toBeNull();
@@ -84,7 +116,7 @@ describe('riskExplainer', () => {
 describe('the rows of the shipped catalogs (decision tree, 2026-11-13)', () => {
   const rowsById = new Map(
     REPOSITORY_PLUGINS.flatMap((plugin) =>
-      enumerateCatalog(plugin.catalog).map((risk) => [risk.risk_id, risk] as const),
+      enumerateCatalog(catalogOfPlugin(plugin)).map((risk) => [risk.risk_id, risk] as const),
     ),
   );
 
@@ -102,7 +134,8 @@ describe('the rows of the shipped catalogs (decision tree, 2026-11-13)', () => {
     ['railway.deploy', 3, 'costly-to-undo'],
     ['ssh.exec-service-control', 2, undefined],
     ['stripe.read-catalog', 2, undefined],
-    ['vercel.deploy', 2, undefined],
+    // Row 2 in its 5.x risk catalog; its SDK 6 facts put it in row 3 (lot 7 step 4).
+    ['vercel.deploy', 3, undefined],
     ['vercel.fetch-deployment-url', 2, undefined],
     ['vercel.firewall-write', 2, undefined],
     ['vercel.firewall-rule-write', 2, undefined],

@@ -11,6 +11,7 @@
  * until it is classified; a mutation is then driven on an ephemeral instance
  * and must leave the administrative entry named next to it.
  */
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { switchOnForTests } from '../../support/auth/testing';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -236,7 +237,7 @@ async function openRig(): Promise<Rig> {
      */
     held(account: AccountRecord, levels: MacroActionTrustLevels, gates: Record<string, Gate> = {}) {
       const rights = rightsAtTrustLevels(
-        root.registry.get(account.service)!.plugin.catalog,
+        catalogOfPlugin(root.registry.get(account.service)!.plugin),
         levels,
       );
       for (const [riskId, gate] of Object.entries(gates)) {
@@ -259,7 +260,7 @@ async function openRig(): Promise<Rig> {
       const account = await rig.connectByKey();
       const result = await root.missions.service.issue(alice.user, {
         name: 'Read the things',
-        accounts: [rig.held(account, { read: 'careful' })],
+        accounts: [rig.held(account, { 'keyco.read-things': 'careful' })],
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return result.mission;
@@ -291,7 +292,7 @@ async function openRig(): Promise<Rig> {
       const [carried] = mission.accounts;
       const account = carried ? await root.store.accounts.getById(carried.accountId) : null;
       if (!account) throw new Error('expected an account');
-      rig.held(account, { read: 'careful' }, { [riskId]: 'approval' });
+      rig.held(account, { 'keyco.read-things': 'careful' }, { [riskId]: 'approval' });
       const gated = await root.store.missions.getById(mission.id);
       if (!gated) throw new Error('the mission vanished');
       // The refusal the execution door would answer: it drops the request.
@@ -332,10 +333,13 @@ async function openRig(): Promise<Rig> {
         name: 'Platform management',
         accounts: [
           rig.held(started.account, {
-            read: 'careful',
-            prepare: 'careful',
-            rotate: 'careful',
-            stop: 'careful',
+            'vaubaan.read-setup': 'careful',
+            'vaubaan.read-missions': 'careful',
+            'vaubaan.mission-issue': 'careful',
+            'vaubaan.mission-rename': 'careful',
+            'vaubaan.mission-edit': 'careful',
+            'vaubaan.mission-key-rotate': 'careful',
+            'vaubaan.mission-revoke': 'careful',
           }),
         ],
       });
@@ -462,7 +466,7 @@ async function issuedByPlatform(rig: Rig): Promise<{ missionId: string; caller: 
   const caller = await rig.platformCaller();
   const issued = await rig.root.vaubaan.ports.issueMission(caller, {
     name: 'Read the things',
-    accounts: [rig.held(account, { read: 'careful' })],
+    accounts: [rig.held(account, { 'keyco.read-things': 'careful' })],
   });
   if (!issued.ok) throw new Error(`issue refused: ${issued.refusal.code}`);
   const data = issued.data as { mission: { mission_id: string } };
@@ -919,7 +923,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, account: AccountRecord) =>
       rig.root.missions.service.issue(rig.alice.user, {
         name: 'Read the things',
-        accounts: [rig.held(account, { read: 'careful' })],
+        accounts: [rig.held(account, { 'keyco.read-things': 'careful' })],
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice' },
   },
@@ -1808,7 +1812,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, prepared: { account: AccountRecord; caller: VaubaanCaller }) =>
       rig.root.vaubaan.ports.issueMission(prepared.caller, {
         name: 'Read the things',
-        accounts: [rig.held(prepared.account, { read: 'careful' })],
+        accounts: [rig.held(prepared.account, { 'keyco.read-things': 'careful' })],
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice', viaMission: true },
   },

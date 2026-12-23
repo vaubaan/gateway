@@ -493,9 +493,7 @@ export function AccountView({
               <span className={labelStyles.footNote}>{LABEL_WORDS.later}</span>
               {data.correspondents ? (
                 <span className={labelStyles.footNote} data-testid="connect-correspondents">
-                  {(data.correspondents.sorted
-                    ? CORRESPONDENT_WORDS.atConnectSorted
-                    : CORRESPONDENT_WORDS.atConnect)(
+                  {CORRESPONDENT_WORDS.atConnectSorted(
                     data.correspondents.parts.map((part) => part.word.other).join(' and '),
                   )}{' '}
                   {data.correspondents.parts.map((part, i, parts) => (

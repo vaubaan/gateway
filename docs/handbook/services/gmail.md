@@ -11,12 +11,9 @@ last_reviewed: 2026-12-18
 `@vaubaan/plugin-gmail`: reads, drafts and labels over IMAP (`imap.gmail.com:993`) and sends over
 SMTP (`smtp.gmail.com:465`, implicit TLS), both with the mailbox's app password
 ([gmail-over-imap-with-an-app-password](../../decisions/gmail-over-imap-with-an-app-password.md)).
-One resource, the mailbox, granted whole. In 5.x the owner's labels of the correspondents
-qualified the permissions (gmail 3.0.0, SDK 3.3); SDK 6 refuses a qualifying level, so
-`paths.ts` declares none and the 5.x catalog qualifies nothing (`gmail.send-to`, never
-`gmail[partners].send-to`). The correspondents screen reads the sorting labels of the
+The correspondents screen reads the sorting labels of the
 correspondent type (lot 7's route, `correspondentType`). Rules
-common to every plugin: [services README](README.md). Gmail 5.0.0 declares SDK 6 beside it
+common to every plugin: [services README](README.md). The plugin is SDK 6 only
 ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the mailbox is the root, the account
 itself, and the correspondent is a type under it, named by calls and sorted by the user's rules on
 its address and its `domain` (`src/resource-types.ts`, `src/parts.ts`, `src/actions.yaml`);
@@ -24,49 +21,37 @@ Migration 0083's frozen inputs say where each former id went. `parts` declines w
 when the mailbox is missing from the resources or two carry the root type (`rootResourceOf`:
 never the first; reconnect the account).
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
-
-The account holds one mailbox: a call naming none is a call on it.
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-google account  · root, the account itself
-│  (no action: nothing reaches the google account)
-└─ mailbox  · sorted by hand
-   │  ▸ Read mailbox structure (labels, threads, message headers)
-   │  ▸ Read messages from automated / notification senders
-   │  ▸ Read existing drafts
-   │  ▸ Read mail under a Gmail label you marked sensitive
-   │  ▸ Bulk read across the mailbox (non-discriminating query)
-   │  ▸ Read messages from the correspondents of a label
-   │  ▸ Create a draft addressed to the mailbox itself only
-   │  ▸ Create a draft to the correspondents of a label
-   │  ▸ Send a message to the mailbox itself only
-   │  ▸ Send a message to the correspondents of a label
-   │  ▸ Apply / remove labels on a thread or message (single)
-   │  ▸ Create a user label
-   │  ▸ Bulk apply / remove labels across many threads
-   │  ▸ Uncategorized Gmail write
-   └─ correspondent
-      └─ thread
-         └─ message
+mailbox  · root, the account itself
+│  ▸ Read mailbox structure (labels, threads, message headers)
+│  ▸ Read mail whoever sent it
+│  ▸ Read existing drafts
+│  ▸ Read mail under a Gmail label you marked sensitive
+│  ▸ Bulk read across the mailbox (non-discriminating query)
+│  ▸ Apply / remove labels on a thread or message (single)
+│  ▸ Create a user label
+│  ▸ Apply, remove or create a Gmail label you marked sensitive
+└─ correspondent  · sorted by rules or by hand; rule field: domain
+      ▸ Read messages from a correspondent
+      ▸ Create a draft to a correspondent
+      ▸ Send a message to a correspondent
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/gmail/src/classify.ts) — pure, fail closed; the labels of
-  each address (`correspondentLabels`, from `ClassifyAccount.labels`), sensitive labels (from the
-  account's setting, [`src/settings.ts`](../../../plugins/gmail/src/settings.ts)); [`src/q-parser.ts`](../../../plugins/gmail/src/q-parser.ts) and
-  [`src/address.ts`](../../../plugins/gmail/src/address.ts) are its parsers.
-- [`src/parts.ts`](../../../plugins/gmail/src/parts.ts) — the SDK 6 split, with the classifier's
-  own argument readers; [`src/demo.ts`](../../../plugins/gmail/src/demo.ts) — the use cases the
+- [`src/parts.ts`](../../../plugins/gmail/src/parts.ts) — the split, pure, fail closed, with the
+  argument readers `execute` shares ([`src/call.ts`](../../../plugins/gmail/src/call.ts)); sensitive
+  labels come from the account's setting ([`src/settings.ts`](../../../plugins/gmail/src/settings.ts));
+  [`src/q-parser.ts`](../../../plugins/gmail/src/q-parser.ts) and
+  [`src/address.ts`](../../../plugins/gmail/src/address.ts) are its parsers; [`src/demo.ts`](../../../plugins/gmail/src/demo.ts) — the use cases the
   default limits come from.
 - [`src/execute.ts`](../../../plugins/gmail/src/execute.ts) — `planOf()` checks every argument,
   then one IMAP session per call; `send_message` opens SMTP only, `send_draft` IMAP then SMTP.
@@ -88,15 +73,11 @@ google account  · root, the account itself
   is or may be sensitive is `sensitive-label-write`, not the fallback. The `self` rule is the only default
   rule, and it grants nothing: nobody is trusted before the user says so (§2.3). A right held for `unlabelled` in 5.x drops at the
   migration: Unsorted holds none.
-- **Nothing reaches the root** (SDK 5.0, root word "google account"): every macro-action and the
-  fallback sit at `mailbox`. Slices name no `mailbox[ref]`, so they reach the mailbox through
-  `singleResource` (kept until SDK 6.0); the root card still shows the "nothing reaches" line.
-- **A stale mailbox is refused at the classifier** (`staleMailboxDenial`): when the account's
-  public field `email` no longer is the mailbox's address, the call is denied, never left to fall
-  to root once the account holds no single live mailbox. `execute` checks the same against the
-  credential.
+- **A stale mailbox is refused at the split** (`staleMailboxDenial`): when the account's
+  public field `email` no longer is the mailbox's address, the call is declined. `execute` checks
+  the same against the credential.
 - **A refused call opens no IMAP and no SMTP connection**: execute re-reads every argument with
-  classify's functions before the session.
+  the split's functions before the session.
 - **A draft or a send is decided per recipient**, Bcc included: one `draft-to` / `send-to` part
   on each recipient's correspondent (`parts.ts`, `addressed`), decided on the label the account's
   rules put that address in; each must pass, and an address no rule matches is Unsorted and
@@ -112,21 +93,20 @@ google account  · root, the account itself
   the plugin's code only (ADR
   [provider-error-text-stays-with-the-agent](../../decisions/provider-error-text-stays-with-the-agent.md)).
 - **A search is bounded only** when it is a pure conjunction with a positive `from:` naming one full
-  address: it reads from that address's labels. Anything else (`OR`, parentheses, quotes,
-  `from:support`, a domain) also reads from `unlabelled` and costs `bulk-marker`. `get_thread` /
-  `get_attachment` always read from `unlabelled` (the sender is unknown before the fetch).
+  address: it reads from that address. Anything else (`OR`, parentheses, quotes, `from:support`,
+  a domain) also reads from any sender (`read-any-sender`), and `bulk-read` when nothing bounds
+  it. `get_thread` / `get_attachment` always read from any sender (the sender is unknown before
+  the fetch).
 - **Sensitive labels cannot be opted into**: once the owner names Gmail labels in the account's
   setting `sensitive_labels` ("Gmail labels treated as sensitive", comma-separated, sub-labels
-  count), a thread fetch always touches `sensitive-label[*]`, and a search only escapes it with
-  `-label:<l>` written for each of them. Writing a label that is or may be sensitive lands on the
-  fallback, which no macro-action offers. These are labels of the owner's Gmail, never the
-  gateway's labels of the correspondents; the setting is read at each call (`ClassifyAccount.settings`,
-  `ctx.settings` for `describe_zones`), never copied onto the mailbox. A list still in the
+  count), a thread fetch always has a `read-sensitive-label` part, and a search only escapes it
+  with `-label:<l>` written for each of them. Writing a label that is or may be sensitive (a user
+  label the split cannot resolve included) is `sensitive-label-write`. These are labels of the
+  owner's Gmail, never the gateway's labels of the correspondents; the setting is read at each
+  call (the account's `settings` at `parts`, `ctx.settings` for `describe_zones`), never copied onto the mailbox. A list still in the
   mailbox's metadata is ignored: migration 0068 moved it into the setting.
-- A label matches by its globs (comma-separated, `*` any run, case aside) or by the addresses given
-  by hand, exactly, never by substring; a no-reply local part is `automated` only on an address
-  that carries a label. With no label, every correspondent is `unlabelled`. Nothing suggests a
-  label from the mailbox's domain: `*@gmail.com` would make every Gmail user internal.
+- Nothing suggests a label from the mailbox's domain: `*@gmail.com` would make every Gmail user
+  internal.
 - **A label the permissions of a running mission name keeps its name**: the gateway refuses to
   rename or delete it; its globs and addresses may change, from the next call.
 - **`describe_zones` lists no correspondent** (P893): it answers the mailbox, the sensitive labels
@@ -215,10 +195,10 @@ The use cases, calls per run, and runs in a busy day:
 
 ## Debug
 
-- Search refused on `gmail[unlabelled].read-from` / `bulk-read` → not bounded by `from:<full address>`.
+- Search refused on `read-any-sender` / `bulk-read` → not bounded by `from:<full address>`.
 - Read refused on `read-sensitive-label` → add `-label:<name>` per declared label, or accept it.
-- Send refused on `gmail[unlabelled].send-to` while the mission sends to partners → one recipient
-  carries no label: label it, or accept "Send to anyone not labelled".
+- Send refused on `send-to` while the mission sends to partners → one recipient is Unsorted (no
+  rule puts its address in a label the mission holds): sort it.
 - `send_draft` answers `recipients_mismatch` → declare To, Cc and Bcc as `list_drafts` shows them.
 - `smtp_sign_in_refused` while reads work → the admin blocks SMTP or app passwords for the account.
 - `Gmail refused the IMAP sign-in of …` → wrong or revoked app password, disabled by the admin, or

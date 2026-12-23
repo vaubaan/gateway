@@ -16,21 +16,17 @@ export const LABEL_WORDS = {
 } as const;
 
 /**
- * The words of the correspondent labels on the account page (Gmail's; spec §2.3, §4.4,
- * `correspondents-section.tsx`): never granted, never a rule, named by a mission's permissions.
+ * The words of the correspondent labels on the account page (spec §2.3, §4.4,
+ * `correspondents-section.tsx`): labels of the account's sorting at each correspondent type,
+ * picked by missions, their rights set on the Labels page.
  */
 export const CORRESPONDENT_WORDS = {
   /** The section's anchor on the account page, linked from the last step of connecting. */
   anchor: 'correspondents',
   /** The anchor of one part of the section (one correspondent type). */
   partAnchor: (type: string): string => `correspondents-${type}`,
-  /** The last step of connecting Gmail: the labels of the correspondents are set elsewhere. */
-  atConnect: (other: string): string =>
-    `Your labels for the ${other} are no rule: name them further down this page, under`,
   /** "Correspondents". */
   title: (other: string): string => capitalizeFirst(other),
-  lede: (other: string, service: string): string =>
-    `Your labels for the ${other}. ${service} lists none of them: a call names them, and a mission's permissions are written with your labels.`,
   none: 'No label of yours yet.',
   newLabel: '+ New label',
   name: 'Name',
@@ -43,9 +39,6 @@ export const CORRESPONDENT_WORDS = {
   remove: 'Remove',
   matching: 'matching',
   byHand: 'by hand',
-  /** "named by Mail bot, Triage": the running missions whose permissions name it. */
-  namedBy: (missions: readonly string[]): string => `named by ${missions.join(', ')}`,
-  // SDK 6: the labels are the sorting's, at the plugin's correspondent type.
   /** The last step of connecting: the correspondents are sorted on this page too. */
   atConnectSorted: (other: string): string =>
     `Your labels for the ${other} sort the addresses a call names: write them further down this page, under`,

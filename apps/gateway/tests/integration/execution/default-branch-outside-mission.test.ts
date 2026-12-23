@@ -21,7 +21,7 @@ import {
   type RpcBody,
 } from '../../support/execution/testing';
 import { refusalShape } from '../../support/requests/rig';
-import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
+import { heldBy } from '../../support/store/labels';
 
 const REPOSITORY = 'acme/app';
 const PAT = 'github_pat_0123456789abcdefghijklmnopqrstuvwxyz';
@@ -48,9 +48,8 @@ describe('a call on the default branch, outside the mission or marked nowhere', 
           instance.root.store,
           accountId,
           [branchRef(REPOSITORY, 'feature/x')],
-          rightsAtTrustLevels(instance.root.registry.get('github')!.plugin.catalog, {
-            observe: 'autonomous',
-          }),
+          // No right: github never had an `observe` group, so its 5.x trust level granted none.
+          {},
         ),
       ],
     });

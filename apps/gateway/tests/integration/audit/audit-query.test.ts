@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { letReach, stopReach } from '../../support/missions/reach';
 import {
   BOOTSTRAP_ACTOR_ID,
@@ -571,8 +572,13 @@ describe('audit search: visibility, filters, paging', () => {
             rig.root.store,
             rig.seeded.supabase.account.id,
             'all',
-            rightsAtTrustLevels(rig.root.registry.get('supabase')!.plugin.catalog, {
-              query: 'trusting',
+            rightsAtTrustLevels(catalogOfPlugin(rig.root.registry.get('supabase')!.plugin), {
+              'supabase.read-data': 'trusting',
+              'supabase.storage-object-read': 'trusting',
+              'supabase.storage-signed-url-read': 'trusting',
+              'supabase.functions-read': 'trusting',
+              'supabase.auth-read-users': 'trusting',
+              'supabase.read-managed-schemas': 'trusting',
             }),
           ),
         ],

@@ -19,6 +19,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -79,7 +80,7 @@ async function openRig(
         github.id,
         ['acme/app:main'],
         rightsAtTrustLevels(
-          instance.root.registry.get('github')!.plugin.catalog,
+          catalogOfPlugin(instance.root.registry.get('github')!.plugin),
           trustLevels as MacroActionTrustLevels,
         ),
       ),
@@ -117,7 +118,10 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it('a release is read by its tag and the latest one under Read the repository', async () => {
-    rig = await openRig({ 'read-repository': 'autonomous' });
+    rig = await openRig({
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
+    });
     const byTag = await rig.call(rig.mission, 'github__get_release_by_tag', {
       ...repo,
       tag: 'v1.2.0',
@@ -132,7 +136,17 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it('editing, publishing, uploading and deleting a file are four permissions of Publish releases that ask first under Careful', async () => {
-    rig = await openRig({ release: 'careful' });
+    rig = await openRig({
+      'github.create-release': 'careful',
+      'github.delete-release': 'careful',
+      'github.release-edit': 'careful',
+      'github.release-publish': 'careful',
+      'github.release-asset-upload': 'careful',
+      'github.release-asset-delete': 'careful',
+      'github.tag-write': 'careful',
+      'github.git-push-tag': 'careful',
+      'github.force-push-tag': 'careful',
+    });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     for (const risk of [
       'github.release-edit',
@@ -158,15 +172,31 @@ describe('Publish a release with its files through the door: reads and acts at r
 
   it('a mission that ticked every verb but Publish releases is refused publishing a draft', async () => {
     rig = await openRig({
-      'read-repository': 'autonomous',
-      search: 'autonomous',
-      discuss: 'autonomous',
-      'administer-repository': 'autonomous',
-      read: 'autonomous',
-      propose: 'autonomous',
-      ship: 'autonomous',
-      'run-ci': 'autonomous',
-      administer: 'autonomous',
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
+      'github.search-global': 'autonomous',
+      'github.pr-write': 'autonomous',
+      'github.comment-write': 'autonomous',
+      'github.label-write': 'autonomous',
+      'github.issue-write': 'autonomous',
+      'github.secret-write': 'autonomous',
+      'github.secret-delete': 'autonomous',
+      'github.variable-write': 'autonomous',
+      'github.variable-delete': 'autonomous',
+      'github.read-code': 'autonomous',
+      'github.branch-write': 'autonomous',
+      'github.git-push': 'autonomous',
+      'github.bulk-file-write': 'autonomous',
+      'github.create-pr': 'autonomous',
+      'github.branch-delete': 'autonomous',
+      'github.force-push': 'autonomous',
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+      'github.branch-protection-write': 'autonomous',
+      'github.workflow-write-via-file': 'autonomous',
     });
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__update_release', { ...at, draft: false }),
@@ -177,7 +207,17 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it('under Autonomous a draft is published after the release is read on its branch', async () => {
-    rig = await openRig({ release: 'autonomous' });
+    rig = await openRig({
+      'github.create-release': 'autonomous',
+      'github.delete-release': 'autonomous',
+      'github.release-edit': 'autonomous',
+      'github.release-publish': 'autonomous',
+      'github.release-asset-upload': 'autonomous',
+      'github.release-asset-delete': 'autonomous',
+      'github.tag-write': 'autonomous',
+      'github.git-push-tag': 'autonomous',
+      'github.force-push-tag': 'autonomous',
+    });
     const body = await rig.call(rig.mission, 'github__update_release', { ...at, draft: false });
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
@@ -186,7 +226,17 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it("a file is uploaded to GitHub's upload host, and one is deleted", async () => {
-    rig = await openRig({ release: 'autonomous' });
+    rig = await openRig({
+      'github.create-release': 'autonomous',
+      'github.delete-release': 'autonomous',
+      'github.release-edit': 'autonomous',
+      'github.release-publish': 'autonomous',
+      'github.release-asset-upload': 'autonomous',
+      'github.release-asset-delete': 'autonomous',
+      'github.tag-write': 'autonomous',
+      'github.git-push-tag': 'autonomous',
+      'github.force-push-tag': 'autonomous',
+    });
     const uploaded = await rig.call(rig.mission, 'github__upload_release_asset', {
       ...at,
       name: 'app.zip',
@@ -207,7 +257,17 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it('a 1 MiB file asked first: the approval page shows it cut, not as a secret; the replay uploads every byte', async () => {
-    rig = await openRig({ release: 'careful' });
+    rig = await openRig({
+      'github.create-release': 'careful',
+      'github.delete-release': 'careful',
+      'github.release-edit': 'careful',
+      'github.release-publish': 'careful',
+      'github.release-asset-upload': 'careful',
+      'github.release-asset-delete': 'careful',
+      'github.tag-write': 'careful',
+      'github.git-push-tag': 'careful',
+      'github.force-push-tag': 'careful',
+    });
     // 1 MiB of printable bytes, none repeating at a short period: the upload body reads as text.
     const file = Buffer.from(
       Array.from({ length: 1024 * 1024 }, (_, i) => 33 + ((i * 7919 + (i >> 9)) % 94)),
@@ -248,7 +308,20 @@ describe('Publish a release with its files through the door: reads and acts at r
   });
 
   it('a release cut from a branch the mission does not hold is decided at root: it is published', async () => {
-    rig = await openRig({ release: 'autonomous' }, 'feature/x');
+    rig = await openRig(
+      {
+        'github.create-release': 'autonomous',
+        'github.delete-release': 'autonomous',
+        'github.release-edit': 'autonomous',
+        'github.release-publish': 'autonomous',
+        'github.release-asset-upload': 'autonomous',
+        'github.release-asset-delete': 'autonomous',
+        'github.tag-write': 'autonomous',
+        'github.git-push-tag': 'autonomous',
+        'github.force-push-tag': 'autonomous',
+      },
+      'feature/x',
+    );
     const body = await rig.call(rig.mission, 'github__update_release', {
       ...at,
       target_commitish: 'feature/x',

@@ -11,13 +11,11 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-resend`: sends, domains, contacts, segments and broadcasts. Recipients, envelope
 headers and the catalog rationale are product rules: spec [`resend.md`](../../spec/resend.md).
 
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
@@ -26,28 +24,26 @@ account  · root, the account itself
 │  ▸ List the segments of the mission
 │  ▸ List the broadcasts of the mission
 │  ▸ Read the contacts of the account (PII)
+│  ▸ Create a segment
 │  ▸ Create, update or delete contacts
 │  ▸ Add a sending domain
-│  ▸ Create a segment
-│  ▸ Uncategorized Resend write
-├─ domain  · sorted by rules on identifier (`*.acme.com`) or by hand
-│     ▸ Send a transactional email to internal recipients only
-│     ▸ Send a transactional email to pre-approved external recipients
-│     ▸ Send a transactional email to an arbitrary external recipient
-│     ▸ Send a batch of transactional emails (up to 100 per call)
-│     ▸ Read sending domains and DNS verification status
-│     ▸ Trigger DNS verification of a domain
-│     ▸ Update or remove a sending domain
-│     ▸ Uncategorized Resend write
+├─ domain  · sorted by rules on name (`*.acme.com`) or by hand
+│  │  ▸ Read sending domains and DNS verification status
+│  │  ▸ Send a transactional email from the domain
+│  │  ▸ Send a batch of transactional emails (up to 100 per call)
+│  │  ▸ Send a broadcast from the domain
+│  │  ▸ Update or remove a sending domain
+│  │  ▸ Trigger DNS verification of a domain
+│  └─ recipient  · sorted by rules or by hand; rule field: domain
+│        ▸ Send a transactional email to the recipient
 └─ segment  · sorted by rules on name (`newsletter-*`) or by hand
-      ▸ Read broadcast campaigns
       ▸ Read segments and their members (PII)
-      ▸ Add or remove the members of a segment
+      ▸ Read broadcast campaigns
       ▸ Delete a segment
+      ▸ Add or remove the members of a segment
       ▸ Create or update a broadcast (draft, not sent)
       ▸ Send a broadcast to its segment (mass email delivery)
       ▸ Delete a broadcast
-      ▸ Uncategorized Resend write
 ```
 
 <!-- resource-tree:end -->
@@ -67,10 +63,9 @@ account  · root, the account itself
   email's status on the root.
 - **`parts()`** ([`src/parts.ts`](../../../plugins/resend/src/parts.ts)) reads the call through
   `readResendCall` ([`src/call.ts`](../../../plugins/resend/src/call.ts)), the reader `execute`
-  and the 5.x classifier read through too, and declines what it refuses (attachments,
-  scheduling, envelope headers, a `from` on no domain of the mission, a malformed address or id,
-  an empty batch or more than 100 emails): what `parts` declines is never sent, and both layers
-  refuse the same calls while the 5.x catalog is carried.
+  reads through too, and declines what it refuses (attachments, scheduling, envelope headers, a
+  `from` on no domain of the mission, a malformed address or id, an empty batch or more than 100
+  emails): what `parts` declines is never sent (`tests/unit/refusals.test.ts`).
 - **A send** is `send-from` on its sending domain (the domain of `from`) and `send-to` on each
   distinct recipient, lower-cased and deduplicated over to, cc and bcc, its domain a rule field;
   each must pass, and the call counts once per (label, action) (§10). Without the domain part a
@@ -85,15 +80,15 @@ account  · root, the account itself
   with a `from`, carry that part. Sending it names the domain in a required argument,
   `sender_domain`, because `send_broadcast` carries no `from` and `parts()` reads only the call:
   `execute` reads the broadcast first and refuses with "broadcast N does not send from D: it is
-  not acted on" when its `from` is elsewhere. The 5.x classifier requires the argument too.
+  not acted on" when its `from` is elsewhere.
 - **Zone lists** (`internal_domains`, `allowlist_domains`, `allowlist_addresses` on each domain)
   become, at the release, the recipient labels `internal` and `allowlist` of each domain, one
   rule per entry naming the domain as parent, so one domain's list never opens another's sends
   (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json), lot 7's
   format, word for word brevo's; the 5.x zone rights go to `send-to`, the strictest when several
   meet). The external zone has no label: its recipients stay Unsorted and carry no rights.
-  Discovery keeps writing the lists while the 5.x catalog reads them; `describe_zones` never
-  answers them (P893): it gives the mission's domains (ref, env) and points to the mission's
+  Discovery still writes the lists, empty, and no rule reads them; `describe_zones` never
+  answers them (P893): it gives the mission's domains (their ref) and points to the mission's
   catalog (`GET /mcp/catalog`), where the recipient labels and their rules are read.
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   the three `send-email-<zone>` → `send-from` on the domain's label, declared `most_permissive`;
@@ -155,13 +150,11 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
 ## Start here
 
 - [`src/zones.ts`](../../../plugins/resend/src/zones.ts) — `parseAddress` and `collectRecipients`
-  (the recipients `parts` reads), and the zone of an address and worst zone of a send the 5.x
-  classifier still computes until 5.x is removed.
+  (the recipients `parts` reads).
 - [`src/resources.ts`](../../../plugins/resend/src/resources.ts) — resource kinds and every
-  identifier grammar, shared by classify and execute.
-- [`src/call.ts`](../../../plugins/resend/src/call.ts) — `readResendCall`, every refusal of a
-  call, shared by parts, execute and classify.
-- [`src/classify.ts`](../../../plugins/resend/src/classify.ts) — pure; `from` **is** the resource.
+  identifier grammar, shared by parts and execute.
+- [`src/call.ts`](../../../plugins/resend/src/call.ts) — `readResendCall`, pure, every refusal of
+  a call, shared by parts and execute; `from` **is** the resource.
 - [`src/execute.ts`](../../../plugins/resend/src/execute.ts) — reads the call first, builds each
   request field by field.
 
@@ -171,14 +164,11 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
   string a mail API could split into several recipients is refused (no `,` `;` `@` `"` `\`, angle
   bracket or control character in the display name; no `,` `;` in the local part). Several
   recipients are an array.
-- A recipient no rule matches is Unsorted and receives nothing (fail closed). Empty zone lists make
-  every recipient `external-unbounded` in the 5.x classifier until 5.x is removed; `parts` never
-  reads the zones.
-- The refusal of an external send is the **engine's** (`action-not-granted` when the mission did not
-  accept `send-email-external-unbounded`), not the classifier's: a touched risk is never dropped.
-  Pinned by `tests/unit/mission-evaluation.test.ts`.
-- A single send carries no recipient-count marker: a `single` / `multi` marker would hit the
-  fallback, which no macro-action carries.
+- A recipient no rule matches is Unsorted and receives nothing (fail closed); `parts` never reads
+  the zone lists.
+- The refusal of a send to a recipient is the **engine's** (`label-not-in-mission` or
+  `action-not-granted` on `send-to`), never the plugin's: `parts` names every recipient.
+- A single send carries no `send-batch` part; a batch carries one per sending domain.
 - Undeclared arguments are **ignored, not refused**: only what the tool's `inputSchema` declares is
   forwarded (`declaredFieldsOf`, per batch email too); resource arguments go in the path or are
   re-resolved, never copied into the body.
@@ -192,31 +182,23 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
   update is refused, even `false`.
 - `list_domains` / `list_segments` / `list_broadcasts` are filtered to the mission; `list_contacts`
   is not (contacts are account-level).
-- **The resource tree** (SDK 5.0, root word "account"; two grant levels, so a label has a
-  `labels.level`):
-  - root: "Check the account" (`read-email-status`, `list-domains`, `list-segments`,
-    `list-broadcasts`), "Manage contacts" (`read-contacts`, `contact-write`), "Add domains and
-    segments" (`domain-create`, `segment-create`);
-  - domain: "Send", "Check the domain" (`read-domains`), "Domains" (`domain-verify`,
-    `domain-write`);
-  - segment: "Check segments" (`read-segments`, `read-broadcasts`), "Campaign";
-  - the fallback at all three (`levels: [root, domain, segment]`).
-- **The listings emit root leaves** (`domains.R`, `segments.R`, `broadcasts.R`;
-  `describe_zones` too): a pattern cannot tell `domain[*].R` from `domain[x].R`, so only the
-  classifier keeps a listing off the domains' labels.
+- **The resource tree** (SDK 6, `src/resource-types.ts`): the account is the root, its sending
+  domains and segments under it, each send's recipients under the domain it leaves from.
+- **A listing names no resource** (`list_domains`, `describe_zones`, `list_segments`,
+  `list_broadcasts`): its one part is on the account, and it answers the mission's items only.
 - **Splits of catalog 10**, each new id `carries_rights_of` the old one: `list-domains` ←
   `read-domains`, `list-segments` and `read-contacts` ← `read-segments`, `list-broadcasts` ←
   `read-broadcasts`, `domain-create` ← `domain-write`, `segment-create` ← `segment-write`,
   `segment-member-write` ← `contact-write`. `create_contact` with a `segment_id` needs both
   `contact-write` (root) and `segment-member-write` (the segment).
 - **`get_email` declines an email whose `from` is on no domain of the mission** (re-read after the
-  `GET`; P715): its slice `email[id].R` names no domain, so the check lives in `execute`. A mission
-  holding root alone reads no email.
+  `GET`; P715): its part is on the account and names no domain, so the check lives in `execute`.
+  A mission holding root alone reads no email.
 
 ## Traps
 
-- Resend renamed audiences to segments (Nov 2025); the old risk ids stay as deprecated with
-  `replaced_by`.
+- Resend renamed audiences to segments (Nov 2025); the old ids `read-audiences` and
+  `audience-write` were ported to `read-segments` and `segment-write` (porting table above).
 - A 403 is a `validation_error` when the `from` domain is unverified, not an auth failure; any other
   403 is `UpstreamAuthError`.
 - The created-resource hook reads the new domain or segment from Resend's answer; the recipients of
@@ -241,4 +223,4 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
   sort it into a label by a rule, or grant the label; the mission's catalog shows the labels it
   holds and their rules.
 - `carries no domain_id` → refresh the account's resources.
-- A field missing upstream → not declared in `tools.ts`; declare and classify it.
+- A field missing upstream → not declared in `tools.ts`; declare it and read it in `call.ts`.

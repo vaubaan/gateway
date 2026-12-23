@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 
 const SEND_FROM = {
@@ -58,7 +59,7 @@ describe('one resource type per label', () => {
     // As connecting an account does: the Unsorted label of each type the plugin grants.
     rig.root.store.accountSorting.ensureUnsortedLabels(
       account.id,
-      unsortedLevelsOf(brevoPlugin.paths),
+      unsortedLevelsOf(labelPathsOf(brevoPlugin)),
     );
     const ada = { user: rig.ada, groups: await rig.root.store.groups.groupsOf(rig.ada.id) };
     expect(await rig.root.accounts.service.discover(ada, account.id)).toMatchObject({ ok: true });

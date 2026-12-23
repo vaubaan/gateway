@@ -62,6 +62,7 @@ import type { TrustLevel } from '@vaubaan/policy-engine';
 import { ROOT_LEVEL } from '@vaubaan/shared';
 
 import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
+import { catalogOfPlugin } from '../../src/server/accounts/actions-catalog';
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
 import type { AccountRecord } from '../../src/server/store/types';
@@ -411,9 +412,15 @@ interface AccountLabelsBody {
  * first, at its base budget of 50).
  */
 const DEVELOPER_TRUST_LEVELS = {
-  read: 'trusting',
-  propose: 'trusting',
-  administer: 'careful',
+  'github.read-code': 'trusting',
+  'github.branch-write': 'trusting',
+  'github.git-push': 'trusting',
+  'github.bulk-file-write': 'trusting',
+  'github.create-pr': 'trusting',
+  'github.branch-delete': 'trusting',
+  'github.force-push': 'trusting',
+  'github.branch-protection-write': 'careful',
+  'github.workflow-write-via-file': 'careful',
 } as const;
 
 /**
@@ -422,16 +429,23 @@ const DEVELOPER_TRUST_LEVELS = {
  * repository at Careful.
  */
 const DEVELOPER_ROOT_TRUST_LEVELS = {
-  'read-repository': 'trusting',
-  discuss: 'trusting',
-  'administer-repository': 'careful',
+  'github.read-meta': 'trusting',
+  'github.read-repository': 'trusting',
+  'github.pr-write': 'trusting',
+  'github.comment-write': 'trusting',
+  'github.label-write': 'trusting',
+  'github.issue-write': 'trusting',
+  'github.secret-write': 'careful',
+  'github.secret-delete': 'careful',
+  'github.variable-write': 'careful',
+  'github.variable-delete': 'careful',
 } as const;
 
 /**
  * Sorts a GitHub account into the label `develop`, every branch but main now and later (main
  * in its own label, `keepMainApart`), with the
- * rights the plugin's branch macro-actions give at `DEVELOPER_TRUST_LEVELS`, and root with
- * those its root macro-actions give at `DEVELOPER_ROOT_TRUST_LEVELS` (each label decides its
+ * rights the plugin's branch actions give at `DEVELOPER_TRUST_LEVELS`, and root with
+ * those its root actions give at `DEVELOPER_ROOT_TRUST_LEVELS` (each label decides its
  * level); returns the draft account picking both.
  */
 function developerLabels(
@@ -440,14 +454,13 @@ function developerLabels(
 ): { account_id: string; labels: string[] } {
   const github = root.registry.get('github');
   if (!github) throw new Error('the github plugin is not registered');
-  const catalog = github.plugin.catalog;
-  // SDK 6 keeps main apart by its label: main's branch-write is the 5.x merge-protected right.
+  const catalog = catalogOfPlugin(github.plugin);
+  // SDK 6 keeps main apart by its label: no branch-write on main (no 5.x merge-protected).
   const branches = rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS);
-  const write = branches['github.feature-branch-write'];
+  const write = branches['github.branch-write'];
   // Each label offers its type's actions (risk model §4.7): the branches' rights on the branch
   // labels, the repository's on root.
   sortAccount(root.store, accountId, {
-    // main is kept apart on the 5.x ids, before the port merges them into branch-write.
     labels: Object.fromEntries(
       Object.entries(keepMainApart(branches, 'develop')).map(([name, label]) => [
         name,
@@ -795,11 +808,11 @@ async function main(): Promise<void> {
         const plugin = root.registry.get(account.service);
         if (!plugin) throw new Error(`the ${account.service} plugin is not registered`);
         const rightsAt = (levels: MacroActionTrustLevels, root: boolean) => {
-          // SDK 6, one level on every group of the label (each macro-action of its level named):
-          // that template over the plugin's actions, as the rights editor shows it; otherwise the
-          // 5.x macro-actions' rights, ported when written. A group left out grants nothing.
+          // One level on every action of the label's side (each named): that template over the
+          // plugin's actions, as the rights editor shows it; otherwise each named action's right
+          // at its level (`catalogOfPlugin`). An action left out grants nothing.
           const one = [...new Set(Object.values(levels))];
-          const groups = (plugin.plugin.catalog.macro_actions ?? [])
+          const groups = (catalogOfPlugin(plugin.plugin).macro_actions ?? [])
             .filter((macro) => (macro.level === ROOT_LEVEL) === root)
             .map((macro) => macro.id);
           const everyGroup = groups.every((id) => id in levels);
@@ -807,7 +820,7 @@ async function main(): Promise<void> {
           const rights =
             actions !== undefined && one.length === 1 && everyGroup
               ? rightsAtTemplate(actions, one[0] as TrustLevel)
-              : rightsAtTrustLevels(plugin.plugin.catalog, levels);
+              : rightsAtTrustLevels(catalogOfPlugin(plugin.plugin), levels);
           for (const [risk, quota] of Object.entries(body.quotas ?? {})) {
             const right = rights[risk];
             if (right === undefined) continue;
@@ -938,7 +951,9 @@ async function main(): Promise<void> {
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
         // Each label offers its type's actions (risk model §4.7).
-        const read = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        const read = rightsAtTrustLevels(catalogOfPlugin(github.plugin), {
+          'github.read-code': 'autonomous',
+        });
         const reads = rightsOfType(read, github.plugin, 'branch');
         sortAccount(root.store, account.id, {
           labels: {
@@ -993,7 +1008,7 @@ async function main(): Promise<void> {
         if (!github) throw new Error('the github plugin is not registered');
         // A branch label offers the branches' actions (risk model §4.7).
         const reads = rightsOfType(
-          rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' }),
+          rightsAtTrustLevels(catalogOfPlugin(github.plugin), { 'github.read-code': 'autonomous' }),
           github.plugin,
           'branch',
         );
@@ -1147,7 +1162,9 @@ async function main(): Promise<void> {
               root.store,
               github.id,
               'all',
-              rightsAtTrustLevels(githubPlugin.plugin.catalog, { read: 'careful' }),
+              rightsAtTrustLevels(catalogOfPlugin(githubPlugin.plugin), {
+                'github.read-code': 'careful',
+              }),
             ),
             heldBy(root.store, supabase.id, 'all', {
               'supabase.read-data': { quota: 10 },

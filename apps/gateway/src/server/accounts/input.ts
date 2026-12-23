@@ -258,19 +258,6 @@ export function parseListValue(
 }
 
 /**
- * What a plugin returned as resources (`discoverResources`, `createdResources`), as the
- * store keeps them: a resource of another service or without a ref is left out (and
- * counted), a name is cleaned, no service label is kept (SDK 6: `Resource.env` is not read;
- * a word the service gives is a field of the type, `Resource.fields`); a level (`Resource.level`) is kept only
- * when it is one of the levels the plugin grants. One rule for the discovery merge and for a
- * created resource.
- */
-/**
- * The level a resource is stored at: the one the plugin lists, when it grants it; on a plugin
- * granting one level, that level when it lists none, as the rules already read it
- * (`levelOfResource`; handbook labels-migration, "One resource type per label").
- */
-/**
  * The rule fields a resource is stored with (`Resource.fields`): each non-empty string value,
  * `null` when none is left.
  */
@@ -282,40 +269,28 @@ function fieldsListed(fields: unknown): Readonly<Record<string, string>> | null 
   return kept.length > 0 ? Object.fromEntries(kept) : null;
 }
 
-/**
- * The types a plugin's resources are stored at: the resource types an SDK 6 plugin declares,
- * each resource naming one of them (`required`), else the levels an SDK 5.x plugin grants
- * (`paths.grant`), the one level standing for a resource that names none.
- */
+/** The types a plugin's resources are stored at: the resource types it declares (none: SDK 5.x). */
 export interface StoredTypes {
   readonly types: readonly string[];
-  readonly required: boolean;
 }
 
 export function storedTypesOf(plugin: {
   readonly resourceTypes?: readonly { readonly id: string }[];
-  readonly paths?: { readonly grant?: readonly string[] };
 }): StoredTypes {
-  if (plugin.resourceTypes !== undefined) {
-    return { types: plugin.resourceTypes.map((t) => t.id), required: true };
-  }
-  return { types: plugin.paths?.grant ?? [], required: false };
+  return { types: (plugin.resourceTypes ?? []).map((t) => t.id) };
 }
 
+/** The type a resource is stored at: the one it names, when its plugin declares it. */
 function levelListed(r: Resource, stored: StoredTypes): string | null {
-  if (stored.required) {
-    // SDK 6: a resource is stored at the type it names; the placement reads no other.
-    return typeof r.type === 'string' && stored.types.includes(r.type) ? r.type : null;
-  }
-  const level = r.type ?? r.level;
-  if (typeof level === 'string' && stored.types.includes(level)) return level;
-  return stored.types.length === 1 ? (stored.types[0] ?? null) : null;
+  return typeof r.type === 'string' && stored.types.includes(r.type) ? r.type : null;
 }
 
 /**
- * The resources a plugin listed that the gateway can store, and the count of the others: of
- * another service, without a ref, or, from an SDK 6 plugin, naming none of its types (no
- * label's rule could catch it: spec risk model §4.7).
+ * What a plugin returned as resources (`discoverResources`, `createdResources`), as the
+ * store keeps them: a resource of another service, without a ref, or naming none of the
+ * plugin's types is left out (and counted: no label's rule could catch it, risk model §4.7), a name is cleaned, no service label is kept
+ * (SDK 6: a word the service gives is a field of the type, `Resource.fields`). One rule for
+ * the discovery merge and for a created resource.
  */
 export function usableResourcesOf(
   serviceId: string,
@@ -331,7 +306,7 @@ export function usableResourcesOf(
       continue;
     }
     const level = levelListed(r, stored);
-    if (stored.required && level === null) {
+    if (level === null) {
       unusable += 1;
       continue;
     }

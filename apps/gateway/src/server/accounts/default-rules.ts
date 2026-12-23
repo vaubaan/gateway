@@ -11,7 +11,7 @@
  * would have caught stays Unsorted, with no rights (P783). A negated `from` in an OR rule is
  * refused when the plugin is built and loaded (`resourceTypeIssues`): it never reaches here.
  */
-import type { ResourceType, ServicePlugin } from '@vaubaan/plugin-sdk';
+import type { ResourceType } from '@vaubaan/plugin-sdk';
 
 import type { RuleCondition, RuleOperator } from '../../lib/labels/sorting';
 import type { SortingInput } from '../store/repositories/account-sorting';
@@ -24,7 +24,7 @@ export interface DiscoveredForRules {
 
 /** The sorting to write at connection, or `null` for a plugin without resource types. */
 export function defaultSortingOf(
-  plugin: Pick<ServicePlugin, 'resourceTypes'>,
+  plugin: { readonly resourceTypes?: readonly ResourceType[] },
   discovered: readonly DiscoveredForRules[],
 ): SortingInput | null {
   const types = plugin.resourceTypes;

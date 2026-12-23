@@ -27,13 +27,11 @@ lowercased, as a list; without one the rule is not written (P783: no built-in co
 account out, so the rule catches nothing today. `execute` holds a change or a deletion to the people the call
 names: anybody else the event concerns refuses it, whatever their zone.
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
@@ -45,19 +43,16 @@ account  · root, the account itself
    │  ▸ Create events
    │  ▸ Change events (time, title, place, description, attendees)
    │  ▸ Delete events
-   │  ▸ Invite, update or cancel attendees inside the company domains
-   │  ▸ Invite, update or cancel attendees on the allowlist
-   │  ▸ Invite, update or cancel attendees outside the company and the allowlist
-   │  ▸ Uncategorized CalDAV write
-   └─ event
+   └─ attendee  · sorted by rules or by hand; rule field: domain
+         ▸ Invite, update or cancel an attendee
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/caldav/src/classify.ts) — grammars, attendee zoning, shared
-  with execute.
+- [`src/call.ts`](../../../plugins/caldav/src/call.ts) — `readCaldavCall`, the grammars and the
+  people a write states, shared by `parts` and `execute`.
 - [`src/dav.ts`](../../../plugins/caldav/src/dav.ts) — every request over `ctx.fetch`, the host
   check (`isAllowedTarget`, `isHomeHost`, `pinnedTo`), multistatus.
 - [`src/event.ts`](../../../plugins/caldav/src/event.ts) — event views and writes, the checks
@@ -66,10 +61,6 @@ account  · root, the account itself
 
 ## Invariants
 
-- **Nothing reaches the root** (SDK 5.0, root word "account"): the three macro-actions and the
-  fallback sit at `calendar`; every slice is rooted at `calendar[<ref>]`, `list_calendars`
-  included (one slice per mission calendar, never the calendar home). The data model keeps its
-  `account` entity (the principal), but it is no level of `paths`.
 - **The credential goes only to the host the person typed, and to one pinned home host.** The
   principal and its redirects stay on the typed host; the calendar home the principal announces may
   be a sibling under the same parent domain (`isHomeHost`; iCloud homes live on
@@ -84,12 +75,13 @@ account  · root, the account itself
   public internet only; a server on a private address (or `localhost`) is refused at connect
   unless `plugins.private_hosts` lists it (ADR
   [plugins-reach-the-public-internet-only](../../decisions/plugins-reach-the-public-internet-only.md)).
-- **Who a write notifies is what is priced**: a server with scheduling mails the attendees. Zones as
-  Gmail's (account `none`, `internal`, `allowlist`, anybody else or a non-`mailto:` address
-  `external`); the call's zone is the worst of its people. Zone lists are discovered empty: until
-  the owner fills them, everyone else is `external`.
+- **Discovery keeps at most `MAX_CALENDARS` (50) calendars**: past it, the list is flagged as cut
+  (`truncated`), so no calendar past the ceiling is marked gone.
+- **Who a write notifies is what is priced**: a server with scheduling mails the attendees. Each
+  person a write states is an attendee part, the account itself (`account_addresses`) left out;
+  the zone lists still discovered empty on a calendar decide nothing.
 - **A change or deletion states the people it concerns** (`attendees`, `removed_attendees`), since
-  the pure classifier cannot read the event. The executor reads it first and declines when one of
+  the pure split cannot read the event. The executor reads it first and declines when one of
   its current people (every `ORGANIZER` and `ATTENDEE` of every `VEVENT`, the account aside) is not
   stated, or is no `mailto:` address, when the etag differs from the agent's, or when someone else
   organizes it (`update_event` only; deleting an invitation declines it and names the organizer).

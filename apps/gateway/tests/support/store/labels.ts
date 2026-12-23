@@ -31,6 +31,8 @@ import {
   prefillOfTrustLevels,
   type MacroActionTrustLevels,
 } from '../../../src/lib/missions/macro-actions.ts';
+import type { ResourceType } from '@vaubaan/plugin-sdk';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope.ts';
 import { UnknownRiskIdError, WrongTypeRightsError } from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import {
@@ -377,11 +379,27 @@ export function portedRights(
  * every branch, as two labels, main first. Main's `github.branch-write` is the old
  * `merge-protected` right, the other branches' the old `feature-branch-write` right, each
  * written as the SDK 6 id (none when the old id was not held).
+ *
+ * Rights already in SDK 6 ids (`github.branch-write` held, no 5.x id): the other branches get
+ * them all, main every one but `github.branch-write`, unless `mainWrite` gives main its own
+ * (the old `merge-protected`); never main's write by default, as 5.x without `merge-protected`.
  */
 export function keepMainApart(
   rights: Readonly<Record<string, RightSpec>>,
   branches = 'every-branch',
+  mainWrite?: RightSpec,
 ): Record<string, LabelSpec> {
+  const fiveX = 'github.feature-branch-write' in rights || 'github.merge-protected' in rights;
+  if (!fiveX && 'github.branch-write' in rights) {
+    const { ['github.branch-write']: _write, ...others } = rights;
+    return {
+      [MAIN_LABEL]: {
+        when: ['name main'],
+        rights: mainWrite === undefined ? others : { ...others, 'github.branch-write': mainWrite },
+      },
+      [branches]: { when: ['name *'], rights: { ...rights } },
+    };
+  }
   const writing = (keep: string, drop: string): Record<string, RightSpec> => {
     const out: Record<string, RightSpec> = {};
     for (const [id, spec] of Object.entries(rights)) {
@@ -503,17 +521,19 @@ export function knownType(store: Pick<Store, 'db'>, accountId: string): string {
 }
 
 /**
- * The one type a service's plugin grants, as `AccountLabelsSpec.level`, read from a root's
- * registry; nothing on a plugin granting none or two (the test says `level` then).
+ * The one type a service's labels hold, as `AccountLabelsSpec.level`, read from its SDK 6
+ * resource types (`labelPathsOf`); nothing on a plugin whose labels hold none or two (the test
+ * says `level` then).
  */
 export function levelOfService(
   registry: {
     get(
       id: string,
-    ): { readonly plugin: { readonly paths?: { readonly grant: readonly string[] } } } | undefined;
+    ): { readonly plugin: { readonly resourceTypes?: readonly ResourceType[] } } | undefined;
   },
   service: string,
 ): { readonly level?: string } {
-  const grant = registry.get(service)?.plugin.paths?.grant ?? [];
+  const plugin = registry.get(service)?.plugin;
+  const grant = plugin ? labelPathsOf(plugin).grant : [];
   return grant.length === 1 && grant[0] !== undefined ? { level: grant[0] } : {};
 }

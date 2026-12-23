@@ -53,7 +53,20 @@ describe('missions: HTTP handlers', () => {
           ],
         },
       },
-      work: { when: ['name *'], with: { trustLevels: { read: 'trusting', propose: 'trusting' } } },
+      work: {
+        when: ['name *'],
+        with: {
+          trustLevels: {
+            'github.read-code': 'trusting',
+            'github.branch-write': 'trusting',
+            'github.git-push': 'trusting',
+            'github.bulk-file-write': 'trusting',
+            'github.create-pr': 'trusting',
+            'github.branch-delete': 'trusting',
+            'github.force-push': 'trusting',
+          },
+        },
+      },
     });
   });
   afterEach(async () => {

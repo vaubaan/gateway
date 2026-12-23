@@ -20,51 +20,43 @@ root first (type `account`, ref the account's address); `readDriveCall` never re
 and `parts` declines with `ROOT_UNKNOWN` when the root is missing (an account discovered before
 2.0.0: reconnect it). Rules common to every plugin: [services README](README.md).
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 microsoft account  · root, the account itself
 │  (no action: nothing reaches the microsoft account)
 └─ drive or folder  · sorted by rules on name (`*@contoso.com`) or by hand
-   │  ▸ List folders and search files (names, types, dates, links)
-   │  ▸ Read what a file holds
-   │  ▸ Create a folder
-   │  ▸ Upload a file
-   │  ▸ Uncategorized write
-   └─ folder
-      └─ file
+      ▸ List folders and search files (names, types, dates, links)
+      ▸ Read what a file holds
+      ▸ Create a folder
+      ▸ Upload a file
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/call.ts`](../../../plugins/onedrive/src/call.ts) — `readDriveCall`, shared by classify and
-  execute; undeclared arguments refused.
+- [`src/call.ts`](../../../plugins/onedrive/src/call.ts) — `readDriveCall`, shared by `parts` and
+  `execute`; undeclared arguments refused.
 - [`src/execute.ts`](../../../plugins/onedrive/src/execute.ts) — one Graph request per tool (two for
   `read_file`: the item, then its download address), discovery from `GET /me`.
-- [`src/risk-catalog.yaml`](../../../plugins/onedrive/src/risk-catalog.yaml) — the same four risks
-  and two macro-actions as [Google Drive](google-drive.md).
-- SDK 6: [`src/resource-types.ts`](../../../plugins/onedrive/src/resource-types.ts) (root
+- [`src/resource-types.ts`](../../../plugins/onedrive/src/resource-types.ts) (root
   `account`, then `drive`), [`src/actions.yaml`](../../../plugins/onedrive/src/actions.yaml) (the
-  same four ids), [`src/parts.ts`](../../../plugins/onedrive/src/parts.ts) (one part per call, on the
+  same four actions as [Google Drive](google-drive.md)), [`src/parts.ts`](../../../plugins/onedrive/src/parts.ts) (one part per call, on the
   drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/onedrive/src/demo.ts)
   and [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) (only the
   fallback `onedrive.uncategorized-write` falls).
 
 ## Invariants
 
-- **Nothing reaches the root** (SDK 5.0, root word "microsoft account"): both macro-actions and
-  the fallback sit at `drive`. **The drive is never `[*]`**: a slice `drive[*]` would name no
-  drive and land on root, so the shared reader (`resolveDrive` in `readDriveCall`) refuses a ref
-  the slice grammar cannot carry before it looks the drive up, for classify, parts and execute
-  alike (`driveRefOutsideGrammar`, a ref a gateway stored before discovery refused it), and
+- **Nothing reaches the root** (root word "microsoft account"): every part is on a drive or a
+  folder. **A drive ref always fits the SDK's ref grammar** (`isSliceIdent`): a ref outside it
+  could be named by no rule, so the shared reader (`resolveDrive` in `readDriveCall`) refuses it
+  before it looks the drive up, for `parts` and `execute` alike (`driveRefOutsideGrammar`, a ref a gateway stored before discovery refused it), and
   discovery refuses an address that would make one
   (`ADDRESS_OUTSIDE_GRAMMAR`: a `+`, `'` or `%` before the `@`). A folder ref always fits (the
   `!` written `.`).
@@ -72,8 +64,8 @@ microsoft account  · root, the account itself
   (`file-read`); writes only create (`folder-create`, `file-upload`, the latter `costly`, so it asks
   first at Careful and Trusting); sharing, deleting and permissions are `excludedTools`.
 - Identifiers: an item id is `[A-Za-z0-9!_-]{1,256}` (`root` included); personal ids hold a `!`,
-  which the slice grammar cannot carry: such a file or folder id is classified `[*]` (below the
-  drive, which still names the item). A file name is checked
+  which the ref grammar cannot carry: such an id is an argument, never a resource ref (the part is
+  on the drive or folder). A file name is checked
   against OneDrive's forbidden characters plus `%` and `#`, then becomes a path segment of the
   upload (`…/items/{parent}:/{name}:/content`). The plugin builds each request field by field.
 - **Two barriers, two roles**: the grammar (`itemId`) checks the id's shape and refuses `a b`, `*`;
@@ -99,7 +91,7 @@ Same model as [Google Drive](google-drive.md#folders)
   resolved at Graph (`/me/drive/root:/a/b`) at discovery and again at each call to check the
   setting still names the folder. A share link (`1drv.ms`, `:f:/g/…`) names nothing. A path follows
   the folder's name: renamed, it no longer resolves and the folder leaves.
-- The ref writes the id's `!` as `.` (`alice~contoso.com/D4648F06C91D9D3D.54927`), which the slice
+- The ref writes the id's `!` as `.` (`alice~contoso.com/D4648F06C91D9D3D.54927`), which the ref
   grammar carries; an agent may write either.
 - The walk reads `parentReference.id` (`$select=id,parentReference,remoteItem`); the top of the drive
   has none. An item with a `remoteItem` (another drive's, shared with the person) is refused, at

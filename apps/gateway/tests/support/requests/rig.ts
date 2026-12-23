@@ -20,6 +20,7 @@ import {
 } from '../notifications/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
 
@@ -92,7 +93,7 @@ export async function requestRig(options: ExecutionInstanceOptions = {}): Promis
       for (const other of others) await store.accountUsers.add(account.id, other.id);
       store.accountSorting.ensureUnsortedLabels(
         account.id,
-        unsortedLevelsOf(rig.root.registry.get(service)?.plugin.paths),
+        unsortedLevelsOf(labelPathsOf(rig.root.registry.get(service)?.plugin ?? {})),
       );
       await store.accounts.syncDiscoveredResources(
         account.id,

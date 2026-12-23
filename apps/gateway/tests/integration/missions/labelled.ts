@@ -6,6 +6,7 @@
  */
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { AccountRecord } from '../../../src/server/store/types';
@@ -34,7 +35,7 @@ export function rightsOn(
   const registered = root.registry.get(account.service);
   if (!registered) throw new Error(`no plugin ${account.service}`);
   return rightsAtTrustLevels(
-    registered.plugin.catalog,
+    catalogOfPlugin(registered.plugin),
     composition.trustLevels as MacroActionTrustLevels,
   );
 }

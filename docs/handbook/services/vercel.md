@@ -17,7 +17,7 @@ SDK 6 its environments are resources under it (production, preview, development)
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 team  · root, the account itself
@@ -27,25 +27,22 @@ team  · root, the account itself
    │  ▸ Read project metadata
    │  ▸ Read deployments + build/runtime logs
    │  ▸ Read env vars (encrypted values only)
-   │  ▸ Read firewall / WAF configuration
-   │  ▸ Trigger a deployment
+   │  ▸ Read env vars in plaintext (`decrypt=true`)
    │  ▸ HTTP fetch to a Vercel deployment URL
    │  ▸ Mint a deployment-protection bypass token
-   │  ▸ Read env vars in plaintext (`decrypt=true`)
-   │  ▸ Write / update / delete env vars
    │  ▸ Write env var on every env in one call (prod included)
+   │  ▸ Update project settings (framework, build cmd, node version, root dir)
+   │  ▸ Read firewall / WAF configuration
    │  ▸ Toggle the project firewall on/off
    │  ▸ Create / update / remove a custom firewall rule
    │  ▸ Add / remove an IP blocking rule
-   │  ▸ Update project settings (framework, build cmd, node version, root dir)
    │  ▸ Attach / verify / detach a custom domain
-   │  ▸ Uncategorized Vercel write
-   └─ environment
+   └─ environment  · sorted by rules or by hand
+         ▸ Trigger a deployment
+         ▸ Write / update / delete env vars
 ```
 
 <!-- resource-tree:end -->
-
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
 
 ## Start here
 

@@ -22,7 +22,7 @@ import { MEMORY_PATH } from '../store/db';
 import type { Store } from '../store/index';
 import { planResourceTree, type ServiceTree, type TreePlan, type TreeSnapshot } from './plan';
 import { treeReport } from './report';
-import { serviceTreesOf } from './services';
+import { releaseTrees } from './release-trees';
 
 export interface TreeStepsOutcome {
   readonly plan: TreePlan;
@@ -80,10 +80,21 @@ export function planAndReport(input: {
   return { plan, report };
 }
 
+/**
+ * The frozen trees of this release (`release-trees.json`, the plugins' SDK 5.x trees) of the
+ * plugins the registry holds: an account of a plugin not loaded waits for it.
+ */
+function loadedReleaseTrees(
+  registry: Pick<PluginRegistry, 'ids'>,
+): ReadonlyMap<string, ServiceTree> {
+  const loaded = new Set(registry.ids);
+  return new Map([...releaseTrees()].filter(([id]) => loaded.has(id)));
+}
+
 /** At start: the steps, their audit and their report; nothing said when nothing changed. */
 export async function resourceTreeAtStart(input: {
   readonly store: Pick<Store, 'resourceTree'>;
-  readonly registry: Pick<PluginRegistry, 'ids' | 'get'>;
+  readonly registry: Pick<PluginRegistry, 'ids'>;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   readonly audit: AuditWriter;
   readonly logger: Logger;
@@ -93,7 +104,7 @@ export async function resourceTreeAtStart(input: {
   const now = (input.now ?? (() => new Date()))();
   const { plan, report } = planAndReport({
     snapshot: input.store.resourceTree.snapshot(),
-    trees: serviceTreesOf(input.registry),
+    trees: loadedReleaseTrees(input.registry),
     selfResources: input.selfResources,
     now,
     dryRun: false,

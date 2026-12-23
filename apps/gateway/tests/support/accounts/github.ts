@@ -8,6 +8,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord } from '../../../src/server/store/types';
 
@@ -46,7 +47,10 @@ export async function createGithubAccount(
     }),
     metadata: { fields: { repository: input.repository } },
   });
-  store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(githubPlugin.paths));
+  store.accountSorting.ensureUnsortedLabels(
+    account.id,
+    unsortedLevelsOf(labelPathsOf(githubPlugin)),
+  );
   await syncGithubBranches(store, account.id, input.repository, input.branches ?? ['main'], {
     protectedBranches: input.protectedBranches,
   });

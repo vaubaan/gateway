@@ -13,6 +13,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -69,7 +70,7 @@ async function openRig(
         github.id,
         ['acme/app:main'],
         rightsAtTrustLevels(
-          instance.root.registry.get('github')!.plugin.catalog,
+          catalogOfPlugin(instance.root.registry.get('github')!.plugin),
           trustLevels as MacroActionTrustLevels,
         ),
       ),
@@ -98,7 +99,14 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
   });
 
   it('each act is a permission of Run CI that asks first under Careful and runs freely under Autonomous', async () => {
-    rig = await openRig({ read: 'careful', 'run-ci': 'careful' });
+    rig = await openRig({
+      'github.read-code': 'careful',
+      'github.workflow-start': 'careful',
+      'github.workflow-rerun': 'careful',
+      'github.workflow-cancel': 'careful',
+      'github.artifact-delete': 'careful',
+      'github.deployment-review': 'careful',
+    });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates).toMatchObject({
       'github.workflow-start': 'approval',
@@ -117,7 +125,15 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
   });
 
   it('a mission that ticked Propose and Ship but not Run CI is refused the act', async () => {
-    rig = await openRig({ read: 'autonomous', propose: 'autonomous', ship: 'autonomous' });
+    rig = await openRig({
+      'github.read-code': 'autonomous',
+      'github.branch-write': 'autonomous',
+      'github.git-push': 'autonomous',
+      'github.bulk-file-write': 'autonomous',
+      'github.create-pr': 'autonomous',
+      'github.branch-delete': 'autonomous',
+      'github.force-push': 'autonomous',
+    });
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__run_workflow', { ...repo, workflow_id: 'deploy.yml' }),
     );
@@ -127,7 +143,13 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
   });
 
   it('under Autonomous a start on the default branch and a re-run of a run on main reach GitHub', async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' });
+    rig = await openRig({
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+    });
     const started = await rig.call(rig.mission, 'github__run_workflow', {
       ...repo,
       workflow_id: 'deploy.yml',
@@ -151,7 +173,16 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
   });
 
   it('a re-run on a branch the mission does not hold is refused, its request citing the branch; nothing leaves', async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' }, 'feature/x');
+    rig = await openRig(
+      {
+        'github.workflow-start': 'autonomous',
+        'github.workflow-rerun': 'autonomous',
+        'github.workflow-cancel': 'autonomous',
+        'github.artifact-delete': 'autonomous',
+        'github.deployment-review': 'autonomous',
+      },
+      'feature/x',
+    );
     const body = await rig.call(rig.mission, 'github__cancel_workflow_run', {
       ...repo,
       run_id: 42,
@@ -169,7 +200,16 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
   });
 
   it("a re-run declared on main whose run is on another branch is declined naming the run's branch", async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' }, 'feature/x');
+    rig = await openRig(
+      {
+        'github.workflow-start': 'autonomous',
+        'github.workflow-rerun': 'autonomous',
+        'github.workflow-cancel': 'autonomous',
+        'github.artifact-delete': 'autonomous',
+        'github.deployment-review': 'autonomous',
+      },
+      'feature/x',
+    );
     const body = await rig.call(rig.mission, 'github__rerun_workflow_run', {
       ...repo,
       run_id: 42,

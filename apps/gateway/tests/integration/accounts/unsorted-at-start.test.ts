@@ -3,20 +3,30 @@
  * model §4.7; handbook labels-migration, "Unsorted, the label of what no rule places"): a type
  * no label or resource held yet gets one, root never does, and a second start writes nothing.
  */
+import type { ResourceType } from '@vaubaan/plugin-sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { unsortedAtStart } from '../../../src/server/compose/unsorted-at-start.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import { openTestStore } from '../../support/store/testing.ts';
 
-const GRANTS: Record<string, readonly string[]> = {
-  brevo: ['domain', 'list'],
-  github: ['root', 'branch'],
-  plain: [],
+const word = (one: string) => ({ one, other: `${one}s` });
+/** Each plugin's resource types (SDK 6); `plain` declares none (SDK 5.x): root alone. */
+const TYPES: Record<string, readonly ResourceType[] | undefined> = {
+  brevo: [
+    { id: 'account', word: word('account') },
+    { id: 'sending-domain', parent: 'account', word: word('domain') },
+    { id: 'list', parent: 'account', word: word('list') },
+  ],
+  github: [
+    { id: 'repository', word: word('repository') },
+    { id: 'branch', parent: 'repository', word: word('branch') },
+  ],
+  plain: undefined,
 };
 const registry = {
   get: (service: string) =>
-    service in GRANTS ? { plugin: { paths: { grant: GRANTS[service] } } } : undefined,
+    service in TYPES ? { plugin: { resourceTypes: TYPES[service] } } : undefined,
 } as never;
 
 describe('Unsorted labels at start', () => {
@@ -55,7 +65,7 @@ describe('Unsorted labels at start', () => {
     ];
     store.accountSorting.ensureUnsortedLabels(brevo, ['list']);
     expect(await unsortedAtStart({ store, registry, logger })).toBe(2);
-    expect(unsortedOf(brevo)).toEqual(['domain', 'list']);
+    expect(unsortedOf(brevo)).toEqual(['list', 'sending-domain']);
     expect(unsortedOf(github)).toEqual(['branch']);
     expect(unsortedOf(plain)).toEqual([]);
     expect(unsortedOf(gone)).toEqual([]);

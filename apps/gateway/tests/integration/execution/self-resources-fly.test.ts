@@ -13,6 +13,7 @@ import { APP_MISSING, flyPlugin } from '@vaubaan/plugin-fly';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { serializeSecret } from '../../../src/server/accounts';
 import {
   executionInstance,
@@ -63,10 +64,19 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
       metadata: { org_slug: ORG },
     })),
   );
-  const rights = rightsAtTrustLevels(instance.root.registry.get('fly')!.plugin.catalog, {
-    'browse-org': 'autonomous',
-    observe: 'autonomous',
-    operate: 'autonomous',
+  const rights = rightsAtTrustLevels(catalogOfPlugin(instance.root.registry.get('fly')!.plugin), {
+    'fly.read-org': 'autonomous',
+    'fly.read-app': 'autonomous',
+    'fly.read-runtime': 'autonomous',
+    'fly.read-secret-names': 'autonomous',
+    'fly.read-logs': 'autonomous',
+    'fly.deploy': 'autonomous',
+    'fly.machine-power': 'autonomous',
+    'fly.scale': 'autonomous',
+    'fly.volume-snapshot': 'autonomous',
+    'fly.volume-backup-settings': 'autonomous',
+    'fly.certificate-write': 'autonomous',
+    'fly.machine-exec': 'autonomous',
   });
   sortAccount(instance.root.store, account.id, {
     // Each label the rights of its type (risk model §4.7): browsing the organization is root's.

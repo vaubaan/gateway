@@ -17,6 +17,7 @@ import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-act
 import { budgetMissionOf } from '../../../src/server/budget';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, type IssuedMission } from '../../support/execution/testing';
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { rightsAtTrustLevels, sortAccount, withBranchCreate } from '../../support/store/labels';
 import {
   ACCOUNT_TOKEN,
@@ -185,7 +186,7 @@ describe('push', () => {
       workflows: 'write',
     });
     const rights = rightsAtTrustLevels(
-      rig.root.registry.get('github')!.plugin.catalog,
+      catalogOfPlugin(rig.root.registry.get('github')!.plugin),
       DEVELOPER_TRUST_LEVELS as MacroActionTrustLevels,
     );
     sortAccount(rig.root.store, account.id, {

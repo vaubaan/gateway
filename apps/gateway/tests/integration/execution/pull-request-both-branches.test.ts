@@ -28,6 +28,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -71,23 +72,36 @@ describe('opening a pull request from feat/x into main', () => {
       repository: 'acme/app',
       branches: ['main', 'feat/x', 'docs/a'],
     });
-    const catalog = rig.root.registry.get('github')!.plugin.catalog;
+    const catalog = catalogOfPlugin(rig.root.registry.get('github')!.plugin);
     const root = adjusted(
       rightsAtTrustLevels(catalog, {
-        'read-repository': 'autonomous',
-        search: 'autonomous',
-        discuss: 'autonomous',
+        'github.read-meta': 'autonomous',
+        'github.read-repository': 'autonomous',
+        'github.search-global': 'autonomous',
+        'github.pr-write': 'autonomous',
+        'github.comment-write': 'autonomous',
+        'github.label-write': 'autonomous',
+        'github.issue-write': 'autonomous',
       }),
       adjust.root,
     );
     const rights = rightsAtTrustLevels(catalog, {
-      read: 'autonomous',
-      propose: 'autonomous',
-      ship: 'autonomous',
-      'run-ci': 'autonomous',
-      administer: 'autonomous',
+      'github.read-code': 'autonomous',
+      'github.branch-write': 'autonomous',
+      'github.git-push': 'autonomous',
+      'github.bulk-file-write': 'autonomous',
+      'github.create-pr': 'autonomous',
+      'github.branch-delete': 'autonomous',
+      'github.force-push': 'autonomous',
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+      'github.branch-protection-write': 'autonomous',
+      'github.workflow-write-via-file': 'autonomous',
     });
-    const reads = rightsAtTrustLevels(catalog, { read: 'autonomous' });
+    const reads = rightsAtTrustLevels(catalog, { 'github.read-code': 'autonomous' });
     sortAccount(rig.root.store, github.id, {
       labels: {
         prod: {

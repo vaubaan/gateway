@@ -79,6 +79,7 @@ import {
 } from '@/server/audit';
 import { actionReferencePath } from '@/lib/services/links';
 import { riskExplainer } from '@/lib/services/reference';
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 
 import styles from '../activity.styles';
 import { changeLines, type ChangeNames } from '../change-lines';
@@ -424,7 +425,7 @@ export default async function ActivityPage({ searchParams }: Props) {
     root.audit.query.search(principal, query.filters, at.position),
     root.audit.query.filterOptions(principal),
   ]);
-  const explain = riskExplainer(root.registry);
+  const explain = riskExplainer(root.registry, catalogOfPlugin);
   // The one change a person opened is printed in words: the names behind its ids.
   const openedChange = page.entries.find(
     (entry): entry is AuditAdminView => entry.kind === 'admin' && entry.id === opened,

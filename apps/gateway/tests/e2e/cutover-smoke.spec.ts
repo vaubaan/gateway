@@ -141,13 +141,28 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   // The default branch alone in `main` at Read Trusting (SDK 6: no write on it, branch-write is
   // one action), every other in `branches` at Read Trusting and Propose Careful. Root, the whole repository, at Read the repository Trusting and Discuss
   // Careful, with a limit small enough to be reached in this test on read-repository.
-  const levels = { read: 'trusting', propose: 'careful' } as const;
+  const levels = {
+    'github.read-code': 'trusting',
+    'github.branch-write': 'careful',
+    'github.git-push': 'careful',
+    'github.bulk-file-write': 'careful',
+    'github.create-pr': 'careful',
+    'github.branch-delete': 'careful',
+    'github.force-push': 'careful',
+  } as const;
   await setAccountLabels(request, accountId, {
     labels: {
-      main: { when: ['name main'], levels: { read: 'trusting' } },
+      main: { when: ['name main'], levels: { 'github.read-code': 'trusting' } },
       branches: { when: ['name *'], levels },
     },
-    account: { 'read-repository': 'trusting', discuss: 'careful' },
+    account: {
+      'github.read-meta': 'trusting',
+      'github.read-repository': 'trusting',
+      'github.pr-write': 'careful',
+      'github.comment-write': 'careful',
+      'github.label-write': 'careful',
+      'github.issue-write': 'careful',
+    },
     quotas: { [READ_REPOSITORY]: QUOTA },
   });
   await page.goto('/missions/new');

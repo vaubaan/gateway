@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import {
   budgetMissionOf,
@@ -361,7 +362,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     it('labels the risk from the plugin catalog', async () => {
       await exhaust();
       const [request] = await root.requests.service.inbox(seeded.ada);
-      const catalog = root.registry.get('github')?.plugin.catalog;
+      const catalog = catalogOfPlugin(root.registry.get('github')!.plugin);
       const label = catalog?.risks.find((risk) => risk.id === RISK)?.label;
       expect(label).toBeTruthy();
       expect(request?.risk_label).toBe(label);

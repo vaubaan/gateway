@@ -12,38 +12,34 @@ last_reviewed: 2026-12-18
 v3, email only. The model is Resend's, on Brevo's API: spec [`brevo.md`](../../spec/brevo.md);
 Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both share.
 
-> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  ▸ List the sending domains of the mission and their recipient zones
+│  ▸ Read delivery events of sent emails
+│  ▸ List the sending domains of the mission
 │  ▸ List the contact lists of the mission
 │  ▸ List the campaigns of the mission
 │  ▸ List the transactional templates of the mission
-│  ▸ Read delivery events of sent emails
 │  ▸ Create contacts
-│  ▸ Uncategorized write
-├─ domain  · sorted by rules on identifier (`*.acme.com`) or by hand
-│     ▸ Send an email to internal recipients
-│     ▸ Send an email to allow-listed recipients
-│     ▸ Send an email to any address
-│     ▸ Send a batch of up to 100 emails
-│     ▸ Read transactional email templates
-│     ▸ Create and change transactional email templates
-│     ▸ Uncategorized write
+├─ domain  · sorted by rules on name (`*.acme.com`) or by hand
+│  │  ▸ Send email from this domain
+│  │  ▸ Send campaigns from this domain
+│  │  ▸ Send a batch of up to 100 emails
+│  │  ▸ Read transactional email templates
+│  │  ▸ Create and change transactional email templates
+│  └─ recipient  · sorted by rules or by hand; rule field: domain
+│        ▸ Send an email to this recipient
 └─ list  · sorted by rules on name (`newsletter-*`) or by hand
       ▸ Read the contacts of a list
       ▸ Read campaigns and their statistics
       ▸ Change the membership of a list
       ▸ Draft a campaign
       ▸ Send a campaign to its list
-      ▸ Uncategorized write
 ```
 
 <!-- resource-tree:end -->
@@ -51,7 +47,8 @@ account  · root, the account itself
 ## Start here
 
 - [`src/zones.ts`](../../../plugins/brevo/src/zones.ts) — address grammar and resource kinds, and
-  the zone lists and worst zone the 5.x reader still computes until 5.x is removed; copied from
+  the zone lists and worst zone `readCall` still writes in a send's slice (the split reads no zone
+  from it); copied from
   Resend's `zones.ts` and `resources.ts` (plugins share no code).
 - [`src/call.ts`](../../../plugins/brevo/src/call.ts) — `readCall`, the one reader: the slices and
   the action `execute` runs (a request, a local answer, a filtered list, a checked campaign).
@@ -70,12 +67,9 @@ account  · root, the account itself
 - **The sender is the resource**: its domain must be a mission domain, exactly; a subdomain is
   another domain. Each recipient is a `recipient` under that domain, decided on the label the
   account's rules put it in (`send-to`); one no rule matches is Unsorted and receives nothing. The
-  zone lists discovery still writes on the domain feed only the 5.x classifier, until 5.x is
-  removed.
+  zone lists discovery still writes on the domain decide nothing.
 - **At most 50 recipients per email**, 1 to 100 versions per batch; a batch adds `send-batch` on
   the sending domain beside each recipient's `send-to`.
-- No risk is qualified by a label (spec §8): `send-email-external-unbounded` is one risk a mission
-  accepts or not; the trust level per label of the domain sets whether it asks first.
 - **A campaign targets one list**: `create_campaign` sets `recipients.listIds` to the named list;
   `get_campaign` and `send_campaign` read the campaign first and decline unless its lists are
   exactly the named one and it targets no segment.
@@ -86,21 +80,8 @@ account  · root, the account itself
   move writes on both domains. No tool sends a template.
 - `list_domains`, `list_lists`, `list_campaigns` and `list_templates` are filtered to the mission; contacts and email
   events are account-level and are not.
-- **The resource tree** (SDK 5.0, root word "account"; two grant levels, so a label has a
-  `labels.level`):
-  - root: "Check the account" (`read-domains`, `list-lists`, `list-campaigns`, `list-templates`),
-    "Read delivery events" (`read-email-events`), "Create contacts" (`contact-write`);
-  - domain: "Send emails", "Read email templates" (`read-templates`), "Write email templates";
-  - list: "Check lists and campaigns" (`read-lists`, members only, and `read-campaigns`), "Run
-    campaigns" (`list-member-write`, `campaign-draft`, `campaign-send`);
-  - the fallback at all three (`levels: [root, domain, list]`).
-- **The listings emit root leaves** (`domains.R` for `list_domains` and `describe_zones`,
-  `lists.R`, `campaigns.R`, `templates.R`): a pattern cannot tell a listing from a read of one
-  item, so only the classifier keeps a listing off the items' labels.
-- **Splits of catalog 4**, each new id `carries_rights_of` the old one: `list-lists` ←
-  `read-lists`, `list-campaigns` ← `read-campaigns`, `list-templates` ← `read-templates`,
-  `list-member-write` ← `contact-write`. `create_contact` with `list_ids` needs both
-  `contact-write` (root) and `list-member-write` (each list).
+- `create_contact` with `list_ids` needs both `contact-write` (root) and `list-member-write`
+  (each list).
 - **`get_email_events` reads every domain of the account** (P715: not filtered, it would take a
   lookup per `messageId`): a root right whose group says "all domains of the account".
 - Attachments, schedules, a `templateId` on a send, custom headers and `messageVersions` as such are
@@ -170,7 +151,8 @@ Use cases (runs per busy day): send one customer a transactional email (a receip
 - Brevo may restrict API keys to **authorised IP addresses** (Security › Authorised IPs): the
   instance's outbound address must be authorised, or every call answers 401.
 - `sendNow` answers 204 with no body; a campaign already sent answers 400.
-- Brevo pages lists by 50: discovery reads at most 500.
+- Brevo pages lists by 50: discovery reads at most 500. When the last page it reads is full, the
+  list is flagged as cut (`truncated`), so no contact list past it is marked gone.
 - `read-domains` matches `domain[*].R`, not `domain[**].R`: a trailing `[**]` also matches deeper
   paths, so every template read would have touched it too.
 - `PUT /smtp/templates/{id}` answers 204; a template body under 10 characters answers 400, so the
@@ -191,7 +173,7 @@ Use cases (runs per busy day): send one customer a transactional email (a receip
   the address is Unsorted or in a label the mission does not hold or does not grant `send-to`:
   sort it into a label by a rule, or grant the label; the mission's catalog shows the labels it
   holds and their rules.
-- The agent asks who a domain sends to → `describe_zones` answers the mission's domains (ref, env)
+- The agent asks who a domain sends to → `describe_zones` answers the mission's domains (ref)
   and points to the mission's catalog (`GET /mcp/catalog`), where the recipient labels and their
   rules are read (P893); it never answers the zone lists, which decide nothing in SDK 6.
 - `campaign N does not target list L alone` → the campaign was edited in Brevo to add a list or a

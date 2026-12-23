@@ -21,49 +21,45 @@ carries the vector it had on production. Rules common to every plugin:
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 organization  · root, the account itself
 │  ▸ List the apps and regions of the organization
 │  ▸ Create an app in the organization
 └─ app  · sorted by rules on name (`*-staging`) or by hand
-   │  ▸ Read an app
-   │  ▸ Read machines, volumes, snapshots, IP addresses and certificates
-   │  ▸ List the names of the app secrets
-   │  ▸ Read the app logs
-   │  ▸ Change the image a machine runs
-   │  ▸ Start, stop, restart, suspend or cordon a machine
-   │  ▸ Resize a machine
-   │  ▸ Take a volume snapshot
-   │  ▸ Change automatic snapshots of a volume
-   │  ▸ Request or re-check a certificate
-   │  ▸ Run a command inside a machine
-   │  ▸ Create a machine
-   │  ▸ Set a machine configuration
-   │  ▸ Create an empty volume
-   │  ▸ Extend a volume
-   │  ▸ Create a volume from a snapshot or another volume
-   │  ▸ Allocate an IP address
-   │  ▸ Set or remove app secrets
-   │  ▸ Destroy a machine
-   │  ▸ Destroy a volume
-   │  ▸ Destroy an app
-   │  ▸ Release an IP address
-   │  ▸ Remove a certificate
-   │  ▸ Uncategorized write
-   └─ machine
-      └─ volume
+      ▸ Read an app
+      ▸ Read machines, volumes, snapshots, IP addresses and certificates
+      ▸ List the names of the app secrets
+      ▸ Read the app logs
+      ▸ Destroy an app
+      ▸ Create a machine
+      ▸ Set a machine configuration
+      ▸ Change the image a machine runs
+      ▸ Resize a machine
+      ▸ Start, stop, restart, suspend or cordon a machine
+      ▸ Destroy a machine
+      ▸ Run a command inside a machine
+      ▸ Create an empty volume
+      ▸ Create a volume from a snapshot or another volume
+      ▸ Extend a volume
+      ▸ Change automatic snapshots of a volume
+      ▸ Take a volume snapshot
+      ▸ Destroy a volume
+      ▸ Set or remove app secrets
+      ▸ Allocate an IP address
+      ▸ Release an IP address
+      ▸ Request or re-check a certificate
+      ▸ Remove a certificate
 ```
 
 <!-- resource-tree:end -->
 
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
-
 ## Start here
 
-- [`src/call.ts`](../../../plugins/fly/src/call.ts) — `readFlyCall`, shared by classify and
-  execute; app resolution, image guard.
+- [`src/call.ts`](../../../plugins/fly/src/call.ts) — `readFlyCall`, shared by `parts` and
+  `execute`; app resolution, image guard.
+- [`src/parts.ts`](../../../plugins/fly/src/parts.ts) — the split, `toolActions`.
 - [`src/identifiers.ts`](../../../plugins/fly/src/identifiers.ts) — one grammar per kind.
 - [`src/execute.ts`](../../../plugins/fly/src/execute.ts) — requests, app identity, snapshot,
   lease, secret redaction, discovery.
@@ -71,10 +67,9 @@ This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.y
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree: **`organization`**, the root, listed
-first by discovery with the constant ref `organization` and the account's org slug as its name
-(the slug as a ref would be read by 5.x as an app wherever a slice names `org[<slug>]`); and
+The plugin follows the [porting guide](../plugin-sdk-6-porting.md). The tree: **`organization`**,
+the root, listed first by discovery with the constant ref `organization` and the account's org
+slug as its name (the slug is never a ref, so it is never taken for an app); and
 **`app`** under it. Machines, volumes, secrets, addresses and certificates are actions on the
 app, not resources: Fly makes and destroys machines on every deploy, so no label could keep
 them. Every app starts in `apps`, with no rights. `ownApps` (in `call.ts`) leaves the root out,
@@ -86,9 +81,8 @@ points to `list_apps` (handbook plugin-sdk-6-porting, "What a refusal of parts()
 [`src/parts.ts`](../../../plugins/fly/src/parts.ts) first runs `readFlyCall` (the reader
 `execute` sends from, the image checked against the account's allowed prefixes) and declines what
 it refuses with the same sentence. The organization's tools are one part on the root, a new app
-naming itself (`creates`); every other call is parts on its app, one per thing it does, as the
-5.x slices were (checked sample by sample against the 5.x classifier). The actions keep their
-5.x ids; the catch-all `fly.uncategorized-write` drops (migration 0083's frozen inputs).
+naming itself (`creates`); every other call is parts on its app, one per thing it does. The
+actions keep their ids; the catch-all `fly.uncategorized-write` drops (migration 0083's frozen inputs).
 
 Use cases ([`src/demo.ts`](../../../plugins/fly/src/demo.ts), the invented Nordwind
 organization), one agent operating a Vaubaan gateway app on a heavy working day; its image is
@@ -155,8 +149,7 @@ Trusting, Autonomous). The rate ceilings are Fly's speed, unchanged.
 - **Nothing hands out a Fly credential**: `deploy_token`, `/tokens/*` (beyond the paste check),
   `/secretkeys/*`, custom certificate upload and organization-wide lists stay out.
 - **The organization is the account's** `org_slug`, never an argument: `create_app` and
-  discovery cannot leave it. It changes what a refusal or audit line says, never which risk is
-  touched (every pattern matches `org[*]`).
+  discovery cannot leave it. The parts are on the constant root or the app whatever the slug.
 - **App names are reused after destruction**: before every write the executor reads the app and
   declines when its id or organization differs from the recorded `app_id`, or none is recorded.
 - **Image guard**: every image a call gives a machine (`deploy_image`, a config's `image`,
@@ -164,29 +157,29 @@ Trusting, Autonomous). The rate ceilings are Fly's speed, unchanged.
   account's `image_prefixes` (default `ghcr.io/vaubaan/gateway`) at a path boundary
   (`…/gateway-evil` refused, registry with a port refused). `image_prefixes` is an **account
   setting**, not a field of the key form ([ADR](../../decisions/account-settings-live-outside-the-key.md)):
-  the owner changes it on the account's page, and classify (`ClassifyAccount.settings`) and execute
+  the owner changes it on the account's page, and `parts` (the account's `settings`) and execute
   (`ctx.settings`) both read it at each call. No copy sits on the apps: nothing to refresh.
 - **Image changes need a fresh snapshot**: each mounted volume must have one from the last 60
   minutes; `deploy_image` and `scale_machine` write under a lease, released even on failure.
 - **Secret values never come back**: `show_secrets` is no argument and every secret answer passes an
   allow-list (name, digest, dates, version); `set_secrets` values are
   [masked on the approval page](../../decisions/secret-arguments-masked-in-the-approval-view.md).
-- `update_machine` takes a whole config a pure classifier cannot diff, so it is priced as config +
-  image + guest. `exec` is one risk, `data: secret`, not classified by its text: on a gateway
+- `update_machine` takes a whole config a pure split cannot diff, so it is priced as config +
+  image + guest. `exec` is one action, `data: secret`, not split by its text: on a gateway
   instance even a read reaches the master key.
 - `create_app` without `network` is refused: the default network reaches every app of the org.
 - Restores read from the same app only (source volume or snapshot listed under its volumes).
 
 ## Traps
 
-- **The tree** (SDK 5.0, ADR
+- **The tree** (ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "organization". Root holds `browse-org` (`read-org`: the regions, which hold no
-  data of the organization, and the app list) and `create-apps` (`app-create`). `list_apps` reads
-  the collection `org[o].app.R`, not `app[*]`: a pattern on `app[*]` also matches the wildcard
-  ident, so it could not tell the list from one app. `get_app` (`org[o].app[<name>].R`) touches
-  `fly.read-app` in `observe`, which carries the rights of `read-org`. Every other group and the
-  fallback sit at `app`.
+  the root is the organization: `read-org` (the regions, which hold no data of the organization,
+  and the app list) and `app-create` are on it; `get_app` is `read-app` on the app, like every
+  other action.
+- Discovery stops at `MAX_DISCOVERED_APPS` (2,000): when Fly still gives a next cursor, the list is
+  flagged as cut (`truncated`), so no app past the ceiling is marked gone; nothing is deleted.
+  `list_apps` reads the same pages and answers the mission's apps among them.
 - `GET …/secrets?show_secrets=true` returns values (unlike `fly secrets list`).
 - `POST …/lease` answers `{ status, data: { nonce, expires_at, owner, version } }`: the nonce is
   under `data` (fly-go's `MachineLease`), never at the top.

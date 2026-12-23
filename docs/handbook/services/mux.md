@@ -11,27 +11,21 @@ last_reviewed: 2026-12-18
 `@vaubaan/plugin-mux`: Mux Video and Mux Data over `https://api.mux.com`. The model and its reasons
 are product rules: spec [`mux.md`](../../spec/mux.md).
 
-> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-account  · root, the account itself
-│  (no action: nothing reaches the account)
-└─ environment  · sorted by rules on name (`prod*`) or by hand
-   │  ▸ Read videos, uploads, live streams and playback metrics
-   │  ▸ Import a video from a URL, open an upload, or rename a video
-   │  ▸ Add or remove a playback id
-   │  ▸ Make a video or live stream public
-   │  ▸ Delete a video
-   │  ▸ Create, enable, disable a live stream, or reset its key
-   │  ▸ Delete a live stream
-   │  ▸ Uncategorized write
-   └─ asset
+environment  · root, the account itself
+│  ▸ Read videos, uploads, live streams and playback metrics
+│  ▸ Import a video from a URL, open an upload, or rename a video
+│  ▸ Delete a video
+│  ▸ Add or remove a playback id
+│  ▸ Make a video or live stream public
+│  ▸ Create, enable, disable a live stream, or reset its key
+│  ▸ Delete a live stream
 ```
 
 <!-- resource-tree:end -->
@@ -40,8 +34,8 @@ account  · root, the account itself
 
 - [`src/call.ts`](../../../plugins/mux/src/call.ts) — `readCall`, the one reader: declared
   arguments, environment, then the tool (an unknown one refused by `readTool`'s default) and
-  grammars, then the slices **and** the request.
-- [`src/parts.ts`](../../../plugins/mux/src/parts.ts) — SDK 6: the parts of a call, read off the
+  grammars, then the slices `parts` reads its actions from **and** the request.
+- [`src/parts.ts`](../../../plugins/mux/src/parts.ts) — the parts of a call, read off the
   same `readCall`; [`src/actions.yaml`](../../../plugins/mux/src/actions.yaml) and
   [`src/resource-types.ts`](../../../plugins/mux/src/resource-types.ts) declare what they name.
 - [`src/demo.ts`](../../../plugins/mux/src/demo.ts) — the demo environment and the use cases the
@@ -61,22 +55,18 @@ account  · root, the account itself
   not tools.
 - **Publishing is its own call**: `create_asset`, `create_direct_upload` and a live stream's
   recordings get no playback policy; a playback id is added by `create_playback_id`, or by
-  `create_live_stream` with `playback_policy`, which then also emits the playback slice.
-- **Playback slices are keyed by the asset or live stream**, under `playback`, not under `asset`:
-  `asset[**].W` would otherwise make every playback change touch `asset-write`.
-- **Layered deletions**: `asset[a].delete.W` touches `asset-write` and `asset-delete`;
-  `live-stream[l].delete.W` (`delete` is the virtual last leaf there) `live-write` and
-  `live-delete`. In SDK 6 the same calls give both parts, and a public playback id gives
-  `playback-write` with `playback-public`: a label allowing only the harder act gains nothing
-  the port did not give it before.
+  `create_live_stream` with `playback_policy`, which then also has the playback parts.
+- **Playback is its own action**: a playback change is `playback-write`, never `asset-write`.
+- **Layered deletions**: deleting an asset is `asset-write` and `asset-delete`; a live stream
+  `live-write` and `live-delete`; a public playback id gives `playback-write` with
+  `playback-public`: a label allowing only the harder act gains nothing.
 - An import URL is `https`, without credentials; Mux fetches it from its own network.
 - Requests are built field by field; undeclared arguments are refused by the shared reader.
 - **The environment is the root** (SDK 6, single-resource account, risk model §4.7): every
   part is on it, and its default label holds everything. Discovery gives it the type
   `environment`. A call runs on it without naming it; an `environment` argument must be it, and
   a refusal names and counts no environment. The root is read with the SDK's `rootResourceOf`: a
-  resource without the type is none, and of two, neither (`ROOT_UNKNOWN`). The 5.x declaration (`paths.ts`, `risk-catalog.yaml`, `classify`) stays beside
-  it until the host switches; its `account` root reached nothing.
+  resource without the type is none, and of two, neither (`ROOT_UNKNOWN`).
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every id is kept but the fallback `mux.uncategorized-write`, which drops (`tombe`).
 

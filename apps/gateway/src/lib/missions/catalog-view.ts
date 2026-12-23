@@ -47,7 +47,6 @@ function riskOf(entry: RiskEntry, service: string, riskId: RiskId): CatalogRisk 
     fallback: isFallbackEntry(entry, service),
     deprecated: entry.deprecated === true,
     rate_ceiling_per_minute: entry.infra_limits?.calls_per_minute_max ?? null,
-    ...(typeof entry.qualified_by === 'string' ? { qualified_by: entry.qualified_by } : {}),
   };
 }
 
@@ -59,14 +58,9 @@ function riskOf(entry: RiskEntry, service: string, riskId: RiskId): CatalogRisk 
  * an authority holds are one list by construction.
  */
 export function enumerateCatalog(catalog: RiskCatalog): CatalogRisk[] {
-  return catalog.risks.flatMap((entry) => {
-    // Qualified by a user's label (Gmail's correspondents) and read on no account: one
-    // row under its base id, which no authority holds and no mission line names.
-    if (typeof entry.qualified_by === 'string' && (entry.acceptable_in_envs ?? []).length === 0) {
-      return [{ ...riskOf(entry, catalog.service, entry.id), env: null }];
-    }
-    return explicitRiskIdsOf(entry).map((riskId) => riskOf(entry, catalog.service, riskId));
-  });
+  return catalog.risks.flatMap((entry) =>
+    explicitRiskIdsOf(entry).map((riskId) => riskOf(entry, catalog.service, riskId)),
+  );
 }
 
 /** The label a holding holds now and later, as resolvability reads it. */
@@ -79,20 +73,17 @@ export interface HeldLabel {
 }
 
 /**
- * Can this id ever be touched with these resources? An unqualified id always can, and so
- * can one qualified by a user's label of a level that qualifies risks. A
+ * Can this id ever be touched with these resources? An unqualified id always can. A
  * qualified id (`vercel[prod].deploy`) can when the holding holds the service label it
  * names, or when one item reached carries it (risk model §4.4: only a service label
  * qualifies a risk).
  */
 export function isResolvable(
-  risk: Pick<CatalogRisk, 'env' | 'qualified_by'>,
+  risk: Pick<CatalogRisk, 'env'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
   held: HeldLabel | null = null,
 ): boolean {
   if (risk.env === null) return true;
-  // A user's label at a level that qualifies risks (Gmail's correspondents): the call names it.
-  if (risk.qualified_by !== undefined) return true;
   if (held?.on_path === true) return held.name === risk.env;
   if (held?.service === true && held.name === risk.env) return true;
   return selected.some((r) => r.env === risk.env);

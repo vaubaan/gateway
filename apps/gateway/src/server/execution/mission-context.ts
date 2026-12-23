@@ -69,8 +69,6 @@ export function missionResourceOf(
     account_id: account.id,
     service: account.service,
     ref: record.ref,
-    // The service label discovery gave it: the only label a catalog's risk reads (§6).
-    env: record.serviceLabel,
     labels: record.labels,
     displayName: record.displayName,
     discovered_at: record.discoveredAt,

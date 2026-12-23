@@ -29,13 +29,11 @@ two zone invitations drop in the porting table; migration 0083's frozen inputs t
 `internal_domains` into the attendee label `internal`. On the attendee, a default rule `name is <account_email>` (the value read from the calendar's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent) (an invitation leaves the account out, so it catches nothing today). A meeting room, internal in 5.x by its
 Google domain, is Unsorted until the user sorts it.
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 google account  · root, the account itself
@@ -47,11 +45,9 @@ google account  · root, the account itself
    │  ▸ Change events (time, title, description, place, guests)
    │  ▸ Delete events
    │  ▸ Answer invitations (accept, maybe, decline)
-   │  ▸ Invite people of the company
-   │  ▸ Invite people outside the company
    │  ▸ Let Google email the guests about a change or a cancellation
-   │  ▸ Uncategorized Google Calendar write
-   └─ event
+   └─ attendee  · sorted by rules or by hand; rule field: domain
+         ▸ Invite an attendee
 ```
 
 <!-- resource-tree:end -->
@@ -59,29 +55,27 @@ google account  · root, the account itself
 ## Start here
 
 - [`src/call.ts`](../../../plugins/google-calendar/src/call.ts) — `readCalendarCall`, shared by
-  classify and execute: calendar, event id, attendee zones, argument rules, `sendUpdates` default.
+  `parts` and `execute`: calendar, event id, attendees, argument rules, `sendUpdates` default.
+- [`src/parts.ts`](../../../plugins/google-calendar/src/parts.ts) — the parts of a checked call.
 - [`src/execute.ts`](../../../plugins/google-calendar/src/execute.ts) — one REST request per tool
   (two for `update_event` with guests and `respond_to_event`), discovery.
 - [`src/tools.ts`](../../../plugins/google-calendar/src/tools.ts) — the tool schemas, ours.
 
 ## Invariants
 
-- **Who is invited decides the risk**: each attendee must parse as exactly one address (Gmail's
-  rules); each zone present emits its marker, so a colleague and a customer need both
-  `invite-internal` and `invite-external`. Rooms (`…@resource.calendar.google.com`) are internal; a
-  calendar without `internal_domains` treats everyone as external.
+- **Who is invited decides**: each attendee must parse as exactly one address (Gmail's rules) and
+  is an `invite` part of its own on the attendee, decided on the label the account's rules put its
+  address in; the account itself is left out.
 - **An update or delete emails the current guests** unless `sendUpdates: none`; the gateway
   sends `all` when the agent says nothing (`externalOnly` still emails outsiders). The guests are
   unknown before the call, so without `none` it adds `notify-guests`. A response defaults to `none`.
-- One risk per write slice, not layered: deleting does not need `event-change`.
-- **Two groups sit at root** (SDK 5.0, root word "google account"): "List calendars"
-  (`calendar-list`) and "Find free time" (`free-busy-read`). "Read the agenda" (`event-read` only),
-  "Schedule", "Invite" and the fallback sit at `calendar`.
+- One action per write, not layered: deleting does not need `event-change`.
+- **Two actions are on the root**, the Google account: `calendar-list` and `free-busy-read`; every
+  other is on the calendar (or its attendees).
 - `list_calendars` is answered by the gateway from the mission's calendars; Google's calendarList
-  (every calendar of the account) serves discovery only. Its slice is the root leaf
-  `calendars-list.R`, naming no calendar, so it is decided at root and not on each calendar's
-  label.
-- `suggest_time` (`free-busy.R`, root) reads the busy slots of the primary calendar even when the
+  (every calendar of the account) serves discovery only. It names no calendar, so it is decided at
+  root and not on each calendar's label.
+- `suggest_time` (`free-busy-read`, root) reads the busy slots of the primary calendar even when the
   mission does not hold it (P715: accepted, free/busy is not content); its group says so.
 - A calendar ref is its id with `@` written `~`; calendars whose id holds a `#` (holidays,
   birthdays, contacts) are not discovered. The path carries the id, percent-encoded, after
@@ -171,6 +165,9 @@ The use cases, calls per run, and runs in a busy day:
   `calendar.events` (which covers events and freeBusy). The broker's allowlist holds these two only
   (broker 0.2.2).
 - Discovery seeds `internal_domains` with the account's domain unless it is a consumer one.
+- Discovery reads at most 5 pages and keeps at most 250 calendars (`MAX_DISCOVERED_CALENDARS`):
+  when Google still gives a next page, the list is flagged as cut (`truncated`), so no calendar
+  past the limit is marked gone.
 - Service facts read through Context7 (`/websites/developers_google_workspace_calendar_api`,
   2026-11-02): reference pages `calendarList/list`, `events/list`, `events/get`, `events/insert`,
   `events/patch`, `events/delete`, `freebusy/query`, the `events` resource (attendees, `self`,

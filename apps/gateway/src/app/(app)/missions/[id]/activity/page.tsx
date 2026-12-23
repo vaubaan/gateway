@@ -53,6 +53,7 @@ import {
 } from '@/lib/vocabulary';
 import { holderParam, type MissionLogView, type MissionLogHolderView } from '@/server/audit';
 import { riskExplainer } from '@/lib/services/reference';
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 
 import styles from '../../missions.styles';
 import { missionMark, periodSecondsOf } from '../../mission-view';
@@ -336,7 +337,7 @@ export default async function MissionLogPage({ params }: Props) {
         >
           <PermissionsUsage
             detail={detail}
-            explain={riskExplainer(root.registry)}
+            explain={riskExplainer(root.registry, catalogOfPlugin)}
             periodSeconds={periodSeconds}
           />
         </Disclosure>

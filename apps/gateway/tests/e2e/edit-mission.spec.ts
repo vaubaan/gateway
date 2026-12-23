@@ -48,8 +48,8 @@ test('the creator edits a running mission, the same key sees it at its next call
   const accountId = await seedOwnGithub(request, 'billing-org');
   await setAccountLabels(request, accountId, {
     labels: {
-      main: { when: ['name main'], levels: { read: 'trusting' } },
-      branches: { when: ['name *'], levels: { read: 'trusting' } },
+      main: { when: ['name main'], levels: { 'github.read-code': 'trusting' } },
+      branches: { when: ['name *'], levels: { 'github.read-code': 'trusting' } },
     },
   });
   const card = 'GitHub · billing-org';

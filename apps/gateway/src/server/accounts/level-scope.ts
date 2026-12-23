@@ -30,6 +30,16 @@ export function levelOfLabel(
 
 const LABEL_PATHS = new WeakMap<object, PathsDeclaration>();
 
+/** The view of a plugin without resource types: root alone, in the gateway's word. */
+const NO_LABEL_PATHS: PathsDeclaration = Object.freeze({
+  root: { word: { one: 'account', other: 'accounts' } },
+  levels: [],
+  grant: [],
+  userLabels: [],
+  ruleCanName: [],
+  presets: [],
+});
+
 /**
  * The paths the sorting reads for a plugin's labels. An SDK 6 plugin's, built from its
  * resource types alone (risk model §4.7), nothing read from its `paths`: its labels hold every
@@ -39,13 +49,14 @@ const LABEL_PATHS = new WeakMap<object, PathsDeclaration>();
  * label, no qualifying level, no preset (its default rules are written at connection, risk
  * model §2.3), no 5.x `ruleFields`: the sorting reads the types' fields from `resourceTypes`
  * (`sorting-declared.ts`). The name field's word is the one the label types share; absent when
- * they say `name` or differ. An SDK 5.x plugin: its `paths` as declared.
+ * they say `name` or differ. A plugin that declares no resource types (SDK 5.x): no label but
+ * root, as its catalog is empty (`catalogOfPlugin`); nothing of its `paths` is read.
  */
-export function labelPathsOf(
-  plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'>,
-): PathsDeclaration {
+export function labelPathsOf(plugin: {
+  readonly resourceTypes?: readonly ResourceType[];
+}): PathsDeclaration {
   const types = plugin.resourceTypes;
-  if (types === undefined) return plugin.paths;
+  if (types === undefined) return NO_LABEL_PATHS;
   const known = LABEL_PATHS.get(plugin);
   if (known) return known;
   const paths = pathsOfTypes(types);
@@ -95,7 +106,7 @@ export function labelledRootTypeOf(
 
 /** How a person reads the built-in label of this plugin's accounts: its root word. */
 export function rootWordOf(
-  plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'> | undefined,
+  plugin: { readonly resourceTypes?: readonly ResourceType[] } | undefined,
 ): string {
   return plugin ? labelPathsOf(plugin).root.word.one : 'account';
 }

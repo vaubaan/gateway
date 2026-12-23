@@ -8,8 +8,13 @@
  * Everything here is a read-only projection of the plugin registry — the
  * single service list. Pure: no IO, no store, no credential.
  */
-import type { PluginRegistry, RegisteredPlugin, ServiceIcon } from '@vaubaan/plugin-sdk';
-import type { CredentialKind, RiskId } from '@vaubaan/shared';
+import type {
+  PluginRegistry,
+  RegisteredPlugin,
+  ServiceIcon,
+  ServicePlugin,
+} from '@vaubaan/plugin-sdk';
+import type { CredentialKind, RiskCatalog, RiskId } from '@vaubaan/shared';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import { alphabetical } from '../alphabetical';
@@ -77,11 +82,14 @@ export function serviceCards(registry: PluginRegistry): ServiceCard[] {
 
 /**
  * Looks up the catalog row of any explicit risk id, for the pages that list a
- * persisted policy (a mission, a share). Each service's catalog is enumerated
- * once. `null` for an id no shipped catalog declares: the page then shows the
- * bare id.
+ * persisted policy (a mission, a share). Each service's catalog — its plugin's actions, as
+ * `catalogOf` (the server's `catalogOfPlugin`) builds it — is enumerated once. `null` for an
+ * id no loaded plugin declares as an action: the page then shows the bare id.
  */
-export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => CatalogRisk | null {
+export function riskExplainer(
+  registry: Pick<PluginRegistry, 'get'>,
+  catalogOf: (plugin: ServicePlugin) => RiskCatalog,
+): (riskId: RiskId) => CatalogRisk | null {
   const cache = new Map<string, ReadonlyMap<RiskId, CatalogRisk>>();
   return (riskId) => {
     const service = parseRiskId(riskId)?.service;
@@ -90,7 +98,7 @@ export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => Cat
     if (!rows) {
       const registered = registry.get(service);
       rows = new Map(
-        (registered ? enumerateCatalog(registered.plugin.catalog) : []).map((risk) => [
+        (registered ? enumerateCatalog(catalogOf(registered.plugin)) : []).map((risk) => [
           risk.risk_id,
           risk,
         ]),

@@ -20,6 +20,7 @@ import { APP_TYPE, flyPlugin, ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
 import type { ExecuteContext, ServicePlugin } from '@vaubaan/plugin-sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { serializeSecret } from '../../../src/server/accounts';
 import {
   executionInstance,
@@ -67,10 +68,19 @@ describe("the account's root, handed to execute", () => {
         parentRef: ORG,
       })),
     ]);
-    const rights = rightsAtTrustLevels(instance.root.registry.get('fly')!.plugin.catalog, {
-      'browse-org': 'autonomous',
-      observe: 'autonomous',
-      operate: 'autonomous',
+    const rights = rightsAtTrustLevels(catalogOfPlugin(instance.root.registry.get('fly')!.plugin), {
+      'fly.read-org': 'autonomous',
+      'fly.read-app': 'autonomous',
+      'fly.read-runtime': 'autonomous',
+      'fly.read-secret-names': 'autonomous',
+      'fly.read-logs': 'autonomous',
+      'fly.deploy': 'autonomous',
+      'fly.machine-power': 'autonomous',
+      'fly.scale': 'autonomous',
+      'fly.volume-snapshot': 'autonomous',
+      'fly.volume-backup-settings': 'autonomous',
+      'fly.certificate-write': 'autonomous',
+      'fly.machine-exec': 'autonomous',
     });
     // Root carries rights too: a refused root call is refused for the label, not for a right.
     sortAccount(instance.root.store, accountId, {

@@ -12,36 +12,30 @@ last_reviewed: 2026-12-18
 
 `@vaubaan/plugin-axonaut`: the CRM, sales documents, projects and tickets of one Axonaut account,
 through Axonaut's REST API v2 with the API key of one Axonaut user. One resource per account: the
-account. Tools, slices and the catalog are tabled in the
-[plugin README](../../../plugins/axonaut/README.md); rules common to every plugin:
+account. Rules common to every plugin:
 [services README](README.md).
-
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-axonaut account  · root, the account itself
-│  (no action: nothing reaches the axonaut account)
-└─ company file  · sorted by rules on name (`acme-*`) or by hand
-      ▸ Read the CRM
-      ▸ Read quotes, invoices and payments
-      ▸ Read projects, tasks and tickets
-      ▸ Read the product catalog
-      ▸ Create or modify companies, contacts and CRM events
-      ▸ Create or modify opportunities
-      ▸ Mark an opportunity won or lost
-      ▸ Create or modify tasks and tickets
-      ▸ Create a quotation
-      ▸ Mark a quotation accepted or refused
-      ▸ Create an invoice
-      ▸ Record a payment on an invoice
-      ▸ Delete a company, contact, opportunity or task
-      ▸ Uncategorized write
+company file  · root, the account itself
+│  ▸ Read the CRM
+│  ▸ Read quotes, invoices and payments
+│  ▸ Read projects, tasks and tickets
+│  ▸ Read the product catalog
+│  ▸ Create or modify companies, contacts and CRM events
+│  ▸ Create or modify opportunities
+│  ▸ Mark an opportunity won or lost
+│  ▸ Create or modify tasks and tickets
+│  ▸ Create a quotation
+│  ▸ Mark a quotation accepted or refused
+│  ▸ Create an invoice
+│  ▸ Record a payment on an invoice
+│  ▸ Delete a company, contact, opportunity or task
 ```
 
 <!-- resource-tree:end -->
@@ -49,7 +43,7 @@ axonaut account  · root, the account itself
 ## Start here
 
 - [`src/call.ts`](../../../plugins/axonaut/src/call.ts) — `readCall`, the one reader: the account,
-  the slices and the request of a call. `classify` returns its slices, `execute` sends its request.
+  the slices and the request of a call. `parts` turns its slices into parts, `execute` sends its request.
 - [`src/fields.ts`](../../../plugins/axonaut/src/fields.ts) — the argument kinds, `axonautId`,
   `readArguments`.
 - [`src/tools.ts`](../../../plugins/axonaut/src/tools.ts) — one spec per tool; schema, title and
@@ -57,95 +51,27 @@ axonaut account  · root, the account itself
 - [`src/execute.ts`](../../../plugins/axonaut/src/execute.ts) — transport (`userApiKey` header,
   `page` header), `readMe`, discovery.
 
-## 1. Data model
-
-One plane, `erp`, rooted at `account` (the resource). Every other entity is a direct child of the
-account, because Axonaut's endpoints are flat: `company`, `contact` (Axonaut's "employee"),
-`opportunity`, `quotation`, `invoice`, `payment`, `project`, `task`, `ticket`, `event` (a CRM note,
-call, meeting or e-mail log on a company), `product`. Verb leaves: `delete` under `company`,
-`contact`, `opportunity`, `task`; `outcome` under `opportunity` and `quotation`; `comment` under
-`ticket`. No service label: Axonaut has no test mode.
-
-## 2. Tool → slice mapping
-
-Every slice is rooted at `axonaut.account[<ref>]`. A read of one record is `<entity>[<id>].R`, a
-list `<entity>[*].R`; a list filtered on a company (or payments on an invoice) also reads that
-record (`company[<id>].R`), because the filter names it. A creation is `<entity>.W`, an update
-`<entity>[<id>].W`. A deletion emits two slices, `<entity>[<id>].W` and `<entity>[<id>].delete.W`.
-An outcome (`won` / `lost`, `accepted` / `refused`) is the `outcome` leaf alone; a ticket comment the
-`comment` leaf. The full table is in the plugin README.
+## 1. Identifiers and undeclared arguments
 
 - **Identifiers.** One grammar, `axonautId` (`^(0|[1-9][0-9]{0,14})$`, a string or a safe
-  integer), for every identifier: the account ref (a slice only; Axonaut's paths never carry the
+  integer), for every identifier: the account ref (a part only; Axonaut's paths never carry the
   account, the key selects it), record ids (a URL path segment), ids in a body (sent as the JSON
   number Axonaut's schemas declare), ids in a query (`company_id` of `/tickets`, `invoice_id` of
-  `/payments`) and product ids nested in quotation and invoice lines. No leading zero, so the slice,
+  `/payments`) and product ids nested in quotation and invoice lines. No leading zero, so the reading,
   the path and the number in a body name the same record. Free text (`search`, `name`, `city`)
   goes into the query through `URLSearchParams`, never into a path. The outcome verbs reach the
   path only as one value of a closed enum.
 - **Undeclared arguments.** The executor builds every request field by field from the arguments
-  the tool declares; an undeclared argument is never read, never classified, never sent, so the
+  the tool declares; an undeclared argument is never read, never split, never sent, so the
   plugin does not refuse it.
 
-## 3. Catalog and macro-actions
-
-13 named risks and the fallback, four macro-actions (`read`, `crm`, `sell`, `clean-up`), each
-with its `narrative` in the catalog. Choices that are not
-obvious:
-
-- **The tree (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)).**
-  The root is worded "axonaut account"; the grant level keeps the entity `account` (every slice
-  and pattern) but is worded "company file", so the owner's label and the root card never both
-  read "account". Every call names the company file: every group and the fallback sit at
-  `account`, and the root card shows "nothing reaches the axonaut account".
-
-- `read-crm` is `pii`: contact people, e-mail addresses, phone numbers, notes about people. It is
-  row 2, so a Careful read of the CRM asks first, while sales, work and catalog reads run freely.
-- `invoice-create` is `irreversible` and `public`: a numbered invoice is a legal accounting
-  document addressed to a customer, which French rules forbid deleting (it is cancelled by a credit
-  note). It is left out at Careful and asks first at every other level.
-- `quotation-outcome` and `opportunity-outcome` are `costly`: an accepted quotation creates an order;
-  a closed deal changes the reporting. Both are verb leaves matched by their own entry only (the
-  write patterns use `[*]`, not `[**]`).
-- `payment-record` is `costly`: an accounting entry that marks an invoice paid.
-- `delete-record` is `irreversible` (Axonaut documents no restore) and `pii`; layered on the
-  record's write risk.
-- Budgets are moderate (reads 30 a minute, writes 2 to 20 a minute): Axonaut documents no rate
-  limit but meters API time (`api_time_consumed` in `/me`).
-
-## 4. Coverage
-
-Every tool is covered by a named risk; the test's `fallbackHits` and `risksUntouched` are empty.
-
-| Tools                                                                                  | Risks                                      |
-| -------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `list_companies`, `get_company`, `get_contact`, `get_opportunity`                      | `read-crm`                                 |
-| `list_contacts`, `list_events`                                                         | `read-crm` (company and collection)        |
-| `list_opportunities`                                                                   | `read-crm`                                 |
-| `list_quotations`, `list_invoices`, `list_tickets` with a company                      | `read-sales` / `read-work`, and `read-crm` |
-| `get_quotation`, `get_invoice`, `list_payments`                                        | `read-sales`                               |
-| `list_projects`, `get_project`, `list_tasks`, `get_task`, `get_ticket`                 | `read-work`                                |
-| `list_products`, `get_product`                                                         | `read-catalog`                             |
-| `create_company`, `update_company`, `create_contact`, `update_contact`, `create_event` | `crm-write`                                |
-| `create_opportunity`, `update_opportunity`                                             | `opportunity-write`                        |
-| `set_opportunity_outcome`                                                              | `opportunity-outcome`                      |
-| `create_task`, `update_task`, `create_ticket`, `update_ticket`, `add_ticket_comment`   | `work-write`                               |
-| `create_quotation`                                                                     | `quotation-create`                         |
-| `set_quotation_outcome`                                                                | `quotation-outcome`                        |
-| `create_invoice`                                                                       | `invoice-create`                           |
-| `record_payment`                                                                       | `payment-record`                           |
-| `delete_company`, `delete_contact`                                                     | `crm-write` + `delete-record`              |
-| `delete_opportunity`                                                                   | `opportunity-write` + `delete-record`      |
-| `delete_task`                                                                          | `work-write` + `delete-record`             |
-
-## 5. Edge cases
+## 2. Edge cases
 
 - **The account is the only boundary.** Axonaut's records are flat: a contact's company, an
   invoice's customer, a task's project are fields of the record, not segments of its path. Nothing
-  binds a contact to a company slice, and the plugin cannot narrow a mission to one customer: a
+  binds a contact to a company, and the plugin cannot narrow a mission to one customer: a
   mission that may read the CRM reads every company of the account. Filtering a list on a company
-  adds `company[<id>].R` because the call names it, not because it confines anything.
+  adds `read-crm` because the call names it, not because it confines anything.
 - **`/me` answers the key itself** (`user_api_key`). `readMe` copies the user's name and e-mail
   address and the first account's id and name out of the answer and drops the rest; no tool calls
   `/me`, and discovery metadata never holds the key (tests assert it).
@@ -165,7 +91,7 @@ Every tool is covered by a named risk; the test's `fallbackHits` and `risksUntou
   file describes; the answer carries a `public_path` and a `customer_portal_url`, links the agent
   could pass on.
 - **Ticket comments.** The file does not say whether a comment is shown to or mailed to the
-  customer; it is classified as a team-visible write.
+  customer; it is split as a team-visible write (`work-write`).
 - **Booleans of `company.post`.** `is_customer` / `is_prospect` reference a schema `boolean` that
   the file declares as `type: string, enum: [true, false]`; the plugin sends JSON booleans, as for
   the other boolean fields. Not verified against Axonaut.
@@ -190,7 +116,7 @@ Every tool is covered by a named risk; the test's `fallbackHits` and `risksUntou
 - Custom fields: their definitions change every form of the account.
 - Delivery forms: a first version keeps to quotations and invoices.
 
-## 6. Credential, discovery, execution, tests
+## 3. Credential, discovery, execution, tests
 
 - **Credential.** `api-key`, one secret field `api_key` (printable, no whitespace, 8 to 256
   characters), sent in the `userApiKey` header (the `securitySchemes.userApiKey` of the file, `in:
@@ -203,7 +129,8 @@ header`). No permission choice: the key acts as its user, with the user's rights
 - **Execution.** `readCall` again, then `httpJson`. A deletion answered without content (202 for a
   company, an empty 200 otherwise) returns `{ deleted, id }`. Declines are `refusalResult` before any
   request; service failures are thrown typed.
-- **Tests.** `plugin.test.ts` (kit, macro-actions), `classify.test.ts` (every branch and refusal),
+- **Tests.** `plugin.test.ts` (kit), `sdk6.test.ts` (the split, the use cases), `refusals.test.ts`
+  (every refusal of the split),
   `execute.test.ts` (requests, failures, discovery), `identifiers.test.ts` (hostile ids on both
   sides), `credential.test.ts`.
 

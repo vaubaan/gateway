@@ -20,6 +20,7 @@ import { NOT_REACHED, type CallAuditEntry } from '@vaubaan/gateway-core';
 import { APP_TYPE, flyPlugin, ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { serializeSecret } from '../../../src/server/accounts';
 import {
   executionInstance,
@@ -61,8 +62,11 @@ describe('a value the account lists nowhere, answered as a resource outside the 
         parentRef: ORG,
       })),
     ]);
-    const rights = rightsAtTrustLevels(instance.root.registry.get('fly')!.plugin.catalog, {
-      observe: 'autonomous',
+    const rights = rightsAtTrustLevels(catalogOfPlugin(instance.root.registry.get('fly')!.plugin), {
+      'fly.read-app': 'autonomous',
+      'fly.read-runtime': 'autonomous',
+      'fly.read-secret-names': 'autonomous',
+      'fly.read-logs': 'autonomous',
     });
     sortAccount(instance.root.store, accountId, {
       labels: {

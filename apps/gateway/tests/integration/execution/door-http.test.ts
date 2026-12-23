@@ -19,6 +19,7 @@ import { jsonBytes } from '@vaubaan/gateway-core';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import { SURFACE_RATE_LIMITED_RPC_CODE, type MissionCatalog } from '../../../src/server/execution';
 import {
@@ -93,7 +94,13 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
     github,
     logs,
     // Read the branch and the repository (github 7.0.0: the branch list sits at root).
-    async issueGithub(trustLevels = { read: 'careful', 'read-repository': 'careful' }) {
+    async issueGithub(
+      trustLevels = {
+        'github.read-code': 'careful',
+        'github.read-meta': 'careful',
+        'github.read-repository': 'careful',
+      },
+    ) {
       const result = await instance.root.missions.service.issue(instance.ada, {
         name: 'Read the app repository',
         accounts: [
@@ -102,7 +109,7 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
             github.id,
             ['acme/app:main'],
             rightsAtTrustLevels(
-              instance.root.registry.get('github')!.plugin.catalog,
+              catalogOfPlugin(instance.root.registry.get('github')!.plugin),
               trustLevels as MacroActionTrustLevels,
             ),
           ),
@@ -199,7 +206,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
   }
 
   it('hands the client the whole refusal: code, fields and hint in the JSON-RPC error data', async () => {
-    const mission = await instance.issueGithub({ read: 'careful' });
+    const mission = await instance.issueGithub({ 'github.read-code': 'careful' });
     const client = await connect(instance, mission.token);
 
     const outside = await client
@@ -341,7 +348,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
           .sort(),
       );
       // SDK 6 has no `Resource.env` (ADR plugin-sdk-6-declares-resource-types-actions-and-parts):
-      // `env` is a rule field of the space, not a service label, so the catalog's `env` is null.
+      // `env` is a rule field of the space, not a service label; the catalog names none.
       expect(catalog.accounts).toEqual([
         {
           id: instance.account.id,
@@ -349,8 +356,8 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
           name: 'Depot main',
           status: 'active',
           resources: [
-            { ref: 'app-staging', env: null, display_name: 'app-staging' },
-            { ref: 'scratch', env: null, display_name: 'scratch' },
+            { ref: 'app-staging', display_name: 'app-staging' },
+            { ref: 'scratch', display_name: 'scratch' },
           ],
           // The label the mission holds and its rule (spec §4.1 "Catalog", P893).
           labels: [
@@ -546,7 +553,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
   });
 
   it('rejects a call whose arguments JSON cannot carry (`1e999`): the approver would have read `null`', async () => {
-    const mission = await instance.issueGithub({ read: 'careful' });
+    const mission = await instance.issueGithub({ 'github.read-code': 'careful' });
     // Written by hand: `JSON.stringify` would already have turned the number into `null`.
     const body =
       '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"github__list_branches",' +

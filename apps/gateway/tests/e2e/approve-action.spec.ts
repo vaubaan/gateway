@@ -28,7 +28,7 @@ import { permissionRow } from './mission-pages';
 const MISSION = 'Develop the app repository';
 const TOOL = 'github__create_or_update_file';
 const GATED = 'github.workflow-write-via-file';
-/** The 5.x `github.feature-branch-write` of the developer levels, ported. */
+/** The branch write of the developer levels. */
 const UNGATED = 'github.branch-write';
 /** In the arguments, and nowhere else once the request is decided. */
 const MARKER = 'WORKFLOW-BODY-MARKER-3b9f';

@@ -24,78 +24,57 @@ Organization endpoints only, `/orgs/{org}/projectsV2/{project_number}/…`; no G
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-organization  · root, the account itself
-│  (no action: nothing reaches the organization)
-└─ project  · sorted by rules on name (`roadmap-*`) or by hand
-   │  ▸ Read the project, its fields, views and items
-   │  ▸ Add an issue, a pull request or a draft to the project
-   │  ▸ Change an item's fields (status, iteration, dates…)
-   │  ▸ Remove an item from the project
-   │  ▸ Create a field or a view
-   │  ▸ Uncategorized write
-   └─ item
+project  · root, the account itself
+│  ▸ Read the project, its fields, views and items
+│  ▸ Add a draft to the project
+│  ▸ Change an item's fields (status, iteration, dates…)
+│  ▸ Remove an item from the project
+│  ▸ Create a field or a view
 ```
 
 <!-- resource-tree:end -->
 
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
-
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github-projects/src/call.ts) — every grammar and
-  `readProjectCall`, the one reader of `classify` and `execute`.
-- [`src/classify.ts`](../../../plugins/github-projects/src/classify.ts) — what a checked call
-  touches.
+  `readProjectCall`, the one reader of `parts` and `execute`.
+- [`src/parts.ts`](../../../plugins/github-projects/src/parts.ts) — the one part of a checked
+  call.
 - [`src/execute.ts`](../../../plugins/github-projects/src/execute.ts) — requests built field by
   field, list cursors, discovery.
 - [`src/credential.ts`](../../../plugins/github-projects/src/credential.ts) — the token, a copy of
   the GitHub plugin's, adapted.
 
-## Data model
-
-One plane, `project`: `project[<org>/<number>]` (the resource), `field[<id>]`, `view[<number>]`,
-`item[<id>]`, `item[<id>].value[<field id>]` (one field on one item), and the verb leaf
-`item[<id>].delete`. Repositories are not entities: an item links an issue or a pull request the
-GitHub plugin models.
-
-## Tool → slice
+## Tool → action
 
 `project` is `<org>/<number>`; absent, the account's root, the one project
 (`rootResourceOf`, never "the only resource" of the list). Ids are positive integers,
-as a JSON number or its digits.
+as a JSON number or its digits. Every call is one part on the project.
 
-| Tool                      | Request                          | Slice                                          | Risk          |
-| ------------------------- | -------------------------------- | ---------------------------------------------- | ------------- |
-| `get_project`             | `GET …/{n}`                      | `project[p].R`                                 | `read`        |
-| `list_project_fields`     | `GET …/{n}/fields`               | `project[p].field[*].R`                        | `read`        |
-| `get_project_field`       | `GET …/{n}/fields/{id}`          | `project[p].field[f].R`                        | `read`        |
-| `list_project_items`      | `GET …/{n}/items`                | `project[p].item[*].R`                         | `read`        |
-| `get_project_item`        | `GET …/{n}/items/{id}`           | `project[p].item[i].R`                         | `read`        |
-| `list_project_view_items` | `GET …/{n}/views/{number}/items` | `project[p].view[v].R`, `project[p].item[*].R` | `read`        |
-| `add_project_item`        | `POST …/{n}/drafts`              | `project[p].item.W`                            | `item-add`    |
-| `add_project_draft`       | `POST …/{n}/drafts`              | `project[p].item.W`                            | `item-add`    |
-| `update_project_item`     | `PATCH …/{n}/items/{id}`         | `project[p].item[i].value[f].W`, one per field | `item-write`  |
-| `delete_project_item`     | `DELETE …/{n}/items/{id}`        | `project[p].item[i].delete.W`                  | `item-delete` |
-| `create_project_field`    | `POST …/{n}/fields`              | `project[p].field.W`                           | `board-shape` |
-| `create_project_view`     | `POST …/{n}/views`               | `project[p].view.W`                            | `board-shape` |
+| Tool                      | Request                          | Action        |
+| ------------------------- | -------------------------------- | ------------- |
+| `get_project`             | `GET …/{n}`                      | `read`        |
+| `list_project_fields`     | `GET …/{n}/fields`               | `read`        |
+| `get_project_field`       | `GET …/{n}/fields/{id}`          | `read`        |
+| `list_project_items`      | `GET …/{n}/items`                | `read`        |
+| `get_project_item`        | `GET …/{n}/items/{id}`           | `read`        |
+| `list_project_view_items` | `GET …/{n}/views/{number}/items` | `read`        |
+| `add_project_item`        | `POST …/{n}/drafts`              | `item-add`    |
+| `add_project_draft`       | `POST …/{n}/drafts`              | `item-add`    |
+| `update_project_item`     | `PATCH …/{n}/items/{id}`         | `item-write`  |
+| `delete_project_item`     | `DELETE …/{n}/items/{id}`        | `item-delete` |
+| `create_project_field`    | `POST …/{n}/fields`              | `board-shape` |
+| `create_project_view`     | `POST …/{n}/views`               | `board-shape` |
 
 Excluded (`excludedTools`): `list_projects` — it reads every project of the organization, outside
-the account's one project. Macro-actions: `read` (read), `track` (item-add, item-write), `remove`
-(item-delete), `shape` (board-shape). No tool lands on the fallback.
-
-Every group and "Anything else" sit at the project, the grant level (1.0.0, SDK 5.0,
-[ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)): every call names its
-project. The root, the **organization**, holds no group, and its card reads "nothing reaches the
-organization" (P715 §1.2). `shape` (fields and views) stays at the project although it changes
-the board as a whole (P715 §4): the project is the grant, and its label carries those rights.
+the account's one project.
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree is one type, **`project`**, the root:
+The plugin is SDK 6 only ([porting guide](../plugin-sdk-6-porting.md)). The tree is one type, **`project`**, the root:
 the account is one project, the item, field and view ids are things a call changes inside it,
 never resources someone sorts. Each call is one part on the project
 ([`src/parts.ts`](../../../plugins/github-projects/src/parts.ts)), read by `readProjectCall`, the
@@ -109,12 +88,11 @@ writing a card is `item-write` whatever its fields: SDK 5 could narrow a mission
 request is a copy of a resource of a repository, and this plugin has no repository type: its
 source cannot be judged. `readProjectCall` declines any call carrying `type`, `content_id`,
 `owner`, `repo` or `number`, a title beside them or not, with one fixed sentence (`DRAFT_ONLY`)
-that names nothing the call gave; `parts()`, the 5.x classifier and `execute` all read it, so no
+that names nothing the call gave; `parts()` and `execute` both read it, so no
 request is sent. A call with a `title` (and an optional `body`) adds a draft, as
 `add_project_draft` does (`POST …/{n}/drafts`). The tool's schema and description say so: what
-the agent sees changed (`title`, `body`; no content arguments). The 5.x risk catalog's label
-(`src/risk-catalog.yaml`, the generated tree above) still says "an issue, a pull request or a
-draft" until 5.x is removed; `src/actions.yaml` says "a draft".
+the agent sees changed (`title`, `body`; no content arguments); `src/actions.yaml` says "a
+draft".
 
 Use cases ([`src/demo.ts`](../../../plugins/github-projects/src/demo.ts), invented Nordwind
 roadmap board), one agent on one board on a heavy working day, not an average one:
@@ -150,13 +128,10 @@ through the API: creating one destroys nothing.
 
 ## Invariants
 
-- **The write patterns do not overlap**: adding (`item.W`), changing (`item[**].value[**].W`) and
-  removing (`item[**].delete.W`) are three decisions, and a removal touches `item-delete` alone.
-  A new write slice under `item` needs its own entry, or it lands on the fallback.
-- **One slice per field written**: a mission can be narrowed to `item[**].value[<Status id>].W`
-  ("move cards, nothing else"); a call that also writes another field is refused.
+- **Adding, changing and removing a card are three actions** (`item-add`, `item-write`,
+  `item-delete`): a removal is `item-delete` alone.
 - **Removal is priced irreversible** (row 4, asks first or stays out): `DELETE` deletes a draft
-  with its text and drops an issue's values on the board, and the classifier cannot tell which
+  with its text and drops an issue's values on the board, and the split cannot tell which
   without a read.
 - **Identifiers**: `project` by `projectRef` (organization `^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`, a
   number without leading zero), then compared exactly with the mission's refs; item, field, view

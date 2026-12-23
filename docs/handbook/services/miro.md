@@ -15,13 +15,11 @@ the gateway registers itself
 One resource per board; no service label. Rules common to every plugin:
 [services README](README.md).
 
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 team  · root, the account itself
@@ -29,26 +27,24 @@ team  · root, the account itself
 │  ▸ Read Miro's format guides
 │  ▸ Create a board
 └─ board  · sorted by rules on name (`workshop-*`) or by hand
-   │  ▸ Read what is on a board
-   │  ▸ Read a board's details
-   │  ▸ See who can open a board
-   │  ▸ Add and edit content on a board
-   │  ▸ Add many items in one call
-   │  ▸ Record a narrated walkthrough
-   │  ▸ Delete items
-   │  ▸ Delete frames
-   │  ▸ Rename a board
-   │  ▸ Share a board, or change who can open it
-   │  ▸ Uncategorized Miro write
-   └─ item
+      ▸ Read what is on a board
+      ▸ Read a board's details
+      ▸ See who can open a board
+      ▸ Add and edit content on a board
+      ▸ Add many items in one call
+      ▸ Delete items
+      ▸ Delete frames
+      ▸ Rename a board
+      ▸ Share a board, or change who can open it
+      ▸ Record a narrated walkthrough
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/call.ts`](../../../plugins/miro/src/call.ts) — `readMiroCall`, shared by classify and
-  execute.
+- [`src/call.ts`](../../../plugins/miro/src/call.ts) — `readMiroCall`, shared by `parts` and
+  `execute`.
 - [`src/identity.ts`](../../../plugins/miro/src/identity.ts) — offered and left-out tools and
   arguments, locators.
 - [`src/execute.ts`](../../../plugins/miro/src/execute.ts) — execution, discovery (`boardsIn`), the
@@ -60,28 +56,24 @@ team  · root, the account itself
 
 - **The gateway owns the locator**: agents never send `miro_url` (refused as undeclared); tools
   take `board` and `item_id`, and the executor writes `miro_url` (and `?moveToWidget=`) from the
-  classified board. A board URL is read strictly: `https:`, host exactly `miro.com`, path
+  board the split read. A board URL is read strictly: `https:`, host exactly `miro.com`, path
   `/app/board/<id>/`. `content_item_list_roles`'s `content_item_url` is written the same way.
 - **Board ref = Miro id with each trailing `=` written `~`** (`boardRefOf` / `miroIdOf`, one to
-  one), so slices, audit and approvals name the board on multi-board missions. A `board` ref in
+  one), so parts, audit and approvals name the board on multi-board missions. A `board` ref in
   Miro's `=` spelling is refused, never converted; a discovered id outside the grammar is skipped
   with a warning.
-- **The module refuses to load** a tool list with an unclassified tool, a board tool without its
+- **The module refuses to load** a tool list with an unmodelled tool, a board tool without its
   locator, or an unmodelled locator-like argument (`…url`, `…_id`, `board…`).
 - `canvas_update_from_svg` applies a diff: what the new document no longer holds is deleted, so
-  every call touches `item-delete` and `frame-delete` on `[*]` (`scribe` cannot update the canvas).
-  Many-item creators also touch `bulk-create`. Writes are layered on `content-write`.
-- **`board-share` is an exfiltration path**: whoever is named reads everything from then on. It is
-  in `facilitator` only, behind an approval bound to the call's arguments.
-- **The tree (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
-  root is the "team". "List boards" (`read-boards`, `read-format-guide`) and "Create boards"
-  (`board-create`) sit at root, since their slices name no board; `look`, `draw`, `rework`,
-  `manage` and the fallback sit at the board.
+  every call has `item-delete` and `frame-delete` parts. Many-item creators also have
+  `bulk-create`. Writes are layered on `content-write`.
+- **`board-share` is an exfiltration path**: whoever is named reads everything from then on.
 - `list_boards` answers from the mission's boards (`board_search_boards`, every board of the team,
-  serves discovery only). It emits the root leaf `boards-list.R`, never the boards it lists: a
-  list naming boards would be decided on their labels. Upload-URL tools and telemetry arguments are never offered.
-- `connector`, `tag`, `tag-link` have no tool but stay: catalog patterns name them.
+  serves discovery only). It is a part on the root, never on the boards it lists: a list naming
+  boards would be decided on their labels. Upload-URL tools and telemetry arguments are never offered.
+- Discovery stops past `MAX_DISCOVERED_BOARDS` (500): when Miro still has boards, the list is
+  flagged as cut (`truncated`), so no board past the ceiling is marked gone. A server that ignores
+  `offset` ends discovery on the page that adds nothing, unflagged.
 
 ## SDK 6: tree, use cases and default limits
 
@@ -167,7 +159,7 @@ team  · root, the account itself
 - **The tool list captured**: recapture with a Miro account,
   `npm run capture-upstream-tools --workspace @vaubaan/plugin-miro` (throw-away client, loopback
   redirect, PKCE; the token never leaves the process; prints the differences). Then run the tests,
-  align `LOCATOR`, `call.ts`, `classify.ts`, bump the version. **Trap:** Miro's `tools/list`
+  align `LOCATOR`, `call.ts`, `parts.ts`, bump the version. **Trap:** Miro's `tools/list`
   depends on the team chosen at consent (tables, prototypes and blog posts are missing for a team
   without those features), so a `gone` tool is usually not retired: the script keeps it (2026-11-19:
   10 tools kept); `--drop-gone` only once Miro announced the removal. Every discovery compares the live

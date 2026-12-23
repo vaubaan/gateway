@@ -885,10 +885,9 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
 describe('views', () => {
   it('an account shows its labels in order, what each holds and the rights its users gave it', () => {
     const view = accountView(acmeAccount());
-    expect(view).toMatchObject({
-      account_id: 'conn-acme',
-      label_read_on_call: false,
-    });
+    expect(view).toMatchObject({ account_id: 'conn-acme' });
+    // No service label is read on the call since SDK 6: the 5.x field left the answer.
+    expect(view).not.toHaveProperty('label_read_on_call');
     expect(view.labels.map((l) => [l.name, l.builtin])).toEqual([
       ['staging', false],
       ['prod', false],

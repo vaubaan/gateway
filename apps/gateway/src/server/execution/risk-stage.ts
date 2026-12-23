@@ -95,7 +95,7 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
           ...(placeOnAccount ? { placeOnAccount } : {}),
         });
       }
-      deps.onNoParts?.(plugin.id);
+      deps.onNoParts?.(registered.plugin.id);
       return {
         kind: 'parts-declined',
         reason: NO_PARTS_PLUGIN_REASON,

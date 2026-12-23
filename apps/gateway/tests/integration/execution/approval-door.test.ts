@@ -15,6 +15,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { budgetMissionOf } from '../../../src/server/budget';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
@@ -29,8 +30,6 @@ import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const GATED = 'github.workflow-write-via-file';
 const UNGATED = 'github.branch-write';
-/** The 5.x id the trust level writes `UNGATED`'s right under; the label's rights port it. */
-const FORMER_UNGATED = 'github.feature-branch-write';
 const TOOL = 'github__create_or_update_file';
 /** Never stored in clear, never in the audit, never in a log. */
 const WORKFLOW_BODY = 'name: ci\non: push\n# WORKFLOW-CONTENT-MARKER-5d2e\n';
@@ -82,10 +81,16 @@ async function openRig(): Promise<Rig> {
   });
   // The macro-actions as the plugin ships them, at a trust level: nothing adjusted. They are
   // the rights of the account's label the mission picks.
-  let rights = rightsAtTrustLevels(instance.root.registry.get('github')!.plugin.catalog, {
-    read: 'trusting',
-    propose: 'trusting',
-    administer: 'trusting',
+  let rights = rightsAtTrustLevels(catalogOfPlugin(instance.root.registry.get('github')!.plugin), {
+    'github.read-code': 'trusting',
+    'github.branch-write': 'trusting',
+    'github.git-push': 'trusting',
+    'github.bulk-file-write': 'trusting',
+    'github.create-pr': 'trusting',
+    'github.branch-delete': 'trusting',
+    'github.force-push': 'trusting',
+    'github.branch-protection-write': 'trusting',
+    'github.workflow-write-via-file': 'trusting',
   });
   const removed = new Map<string, (typeof rights)[string]>();
   const issued = await missions.service.issue(instance.ada, {
@@ -236,7 +241,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
 
   it('a call touching two gated risks: one refusal, one request listing both, one grant, one replay', async () => {
     // An owner also gates the branch write: the workflow write now touches two gated risks.
-    rig.setGate(FORMER_UNGATED, 'approval');
+    rig.setGate(UNGATED, 'approval');
     const lines = (await rig.root.store.missions.getById(rig.mission.mission.id))?.lines ?? [];
     expect(lines.find((l) => l.riskId === UNGATED)?.gate).toBe('approval');
 

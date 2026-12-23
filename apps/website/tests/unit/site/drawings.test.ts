@@ -1,6 +1,6 @@
 /**
- * The site's drawings (website spec §2.1; `drawings/gen.py`): drawn from the
- * catalogs as they are today, in the shared palette, light and dark, for both
+ * The site's drawings (website spec §2.1; `drawings/gen.py`): drawn from facts frozen from
+ * SDK 5.x (`src/content/drawing-facts.ts`), in the shared palette, light and dark, for both
  * projects, each with its text alternative, and served by the site.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,31 +10,22 @@ import { describe, expect, it } from 'vitest';
 
 import { TOKENS } from '@vaubaan/design-tokens';
 
-import { DRAWING_FACTS_FILE, drawingFacts } from '../../../src/content/drawing-facts';
-import { discoverPluginDirs, importPlugin } from '../../../src/content/plugins';
+import {
+  DRAWING_FACTS_FILE,
+  DRAWN_SERVICES,
+  type DrawingFacts,
+} from '../../../src/content/drawing-facts';
 import { REPO_ROOT } from '../../../src/content/repo';
 import { DRAWING_NAMES, drawingAssets, drawingInfo, PROJECTS } from '../../../src/site/drawings';
 
-const REGENERATE =
-  'npx tsx apps/website/scripts/drawing-facts.ts && python3 apps/website/drawings/gen.py';
-
 describe('the drawings', () => {
-  it(`are drawn from the catalogs as they are today (else: ${REGENERATE})`, async () => {
-    const committed: unknown = JSON.parse(
+  it(`read the frozen facts of the drawn services (${DRAWING_FACTS_FILE})`, () => {
+    const facts = JSON.parse(
       readFileSync(join(REPO_ROOT, DRAWING_FACTS_FILE), 'utf8'),
-    );
-    expect(committed).toEqual(
-      JSON.parse(
-        JSON.stringify(
-          drawingFacts(
-            await Promise.all(
-              discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }, 60_000);
+    ) as DrawingFacts;
+    expect(Object.keys(facts.services)).toEqual([...DRAWN_SERVICES]);
+    expect(facts.totals.services).toBeGreaterThan(0);
+  });
 
   it('use the shared tokens only: one accent, red for refused, no orange or yellow', () => {
     const prims = readFileSync(join(REPO_ROOT, 'apps/website/drawings/prims.py'), 'utf8');

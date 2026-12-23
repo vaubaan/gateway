@@ -55,24 +55,50 @@ async function gapAboveMissions(page: Page): Promise<number> {
   return Math.round((missions?.y ?? 0) - ((card?.y ?? 0) + (card?.height ?? 0)));
 }
 
-/** Every group of a branch label at one level (github 7.0.0). */
+/** Every action of a branch label at one level (github 7.0.0). */
 const ALL = (level: 'careful' | 'trusting' | 'autonomous') =>
   ({
-    read: level,
-    propose: level,
-    ship: level,
-    'run-ci': level,
-    administer: level,
+    'github.read-code': level,
+    'github.branch-write': level,
+    'github.git-push': level,
+    'github.bulk-file-write': level,
+    'github.create-pr': level,
+    'github.branch-delete': level,
+    'github.force-push': level,
+    'github.workflow-start': level,
+    'github.workflow-rerun': level,
+    'github.workflow-cancel': level,
+    'github.artifact-delete': level,
+    'github.deployment-review': level,
+    'github.branch-protection-write': level,
+    'github.workflow-write-via-file': level,
   }) as const;
 
-/** Every group of root, the whole repository, at one level (github 7.0.0). */
+/** Every action of root, the whole repository, at one level (github 7.0.0). */
 const ALL_ROOT = (level: 'careful' | 'trusting' | 'autonomous') =>
   ({
-    'read-repository': level,
-    search: level,
-    discuss: level,
-    release: level,
-    'administer-repository': level,
+    'github.read-meta': level,
+    'github.read-repository': level,
+    'github.search-global': level,
+    'github.pr-write': level,
+    'github.comment-write': level,
+    'github.label-write': level,
+    'github.issue-write': level,
+    'github.create-release': level,
+    'github.delete-release': level,
+    'github.release-edit': level,
+    'github.release-publish': level,
+    'github.release-asset-upload': level,
+    'github.release-asset-delete': level,
+    'github.tag-write': level,
+    'github.git-push-tag': level,
+    'github.force-push-tag': level,
+    'github.secret-write': level,
+    'github.secret-delete': level,
+    'github.variable-write': level,
+    'github.variable-delete': level,
+    // The root action no 5.x group held.
+    'github.branch-create': level,
   }) as const;
 
 test.beforeEach(async ({ context, request }) => {

@@ -28,6 +28,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -78,7 +79,10 @@ describe('an Outlook draft to a correspondent, decided on its label', () => {
         metadata: {},
       }),
     });
-    store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(outlookPlugin.paths));
+    store.accountSorting.ensureUnsortedLabels(
+      account.id,
+      unsortedLevelsOf(labelPathsOf(outlookPlugin)),
+    );
     // As discovery lists them: the root, then the mailbox under it with its zoning.
     await store.accounts.syncDiscoveredResources(account.id, [
       {

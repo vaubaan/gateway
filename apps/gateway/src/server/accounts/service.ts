@@ -13,7 +13,6 @@
  * connect time and merged by `syncDiscoveredResources`, which never overwrites a user's edit
  * and never deletes a row.
  */
-import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { toIso } from '../store/clock';
 import type { AccountRecord, AccountResourceRecord } from '../store/types';
@@ -285,16 +284,4 @@ export class AccountService {
   nowIso(): string {
     return toIso(this.deps.clock.now());
   }
-}
-
-/** The plugin-facing `Resource` of a stored row (what `classify` and `execute` receive): `env` is the service label the discovery gave it. */
-
-export function toPluginResource(service: string, record: AccountResourceRecord): Resource {
-  return {
-    service,
-    ref: record.ref,
-    env: record.serviceLabel,
-    displayName: record.displayName,
-    ...(record.metadata ? { metadata: record.metadata } : {}),
-  };
 }

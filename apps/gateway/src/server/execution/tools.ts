@@ -133,7 +133,6 @@ export interface CatalogTool {
 
 export interface CatalogResource {
   readonly ref: string;
-  readonly env: string | null;
   readonly display_name: string;
   /**
    * The repository's remote on this instance (spec §4.1 ter), for a resource
@@ -270,7 +269,6 @@ export function buildCatalog(
         .filter((r) => r.account_id === account.id)
         .map((r) => ({
           ref: r.ref,
-          env: r.env ?? null,
           display_name: r.displayName,
           ...(gitRemote && registry.gitRemoteOf(account.service)
             ? { git_remote: gitRemote.remoteUrl(account.service, topRefOf(r.ref)) }

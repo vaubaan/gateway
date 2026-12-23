@@ -10,6 +10,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
@@ -36,9 +37,10 @@ describe('a repository-wide call on a mission that picks only root', () => {
       repository: 'acme/app',
       branches: ['main', 'feature/x'],
     });
-    const rights = rightsAtTrustLevels(rig.root.registry.get('github')!.plugin.catalog, {
-      read: 'autonomous',
-      'read-repository': 'autonomous',
+    const rights = rightsAtTrustLevels(catalogOfPlugin(rig.root.registry.get('github')!.plugin), {
+      'github.read-code': 'autonomous',
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
     });
     const ids = sortAccount(rig.root.store, github.id, {
       // Each label the rights of its type (risk model §4.7): `branch-list` is root's.

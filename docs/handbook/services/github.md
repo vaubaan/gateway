@@ -19,19 +19,20 @@ repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
 2026-11-16); a mission holds **branches** of it (6.0.0, rules in
 [risk model §7.4](../../spec/gateway-risk-model.md)); its root, the account itself, is the
-**whole repository** (7.0.0, SDK 5.0). No risk is label-scoped. Rules common to every plugin: [services README](README.md).
+**whole repository** (7.0.0, SDK 5.0). Rules common to every plugin: [services README](README.md).
 
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 whole repository  · root, the account itself
-│  ▸ Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables
 │  ▸ Read commits by id, tags, the branch list; clone or fetch with git
+│  ▸ Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables
 │  ▸ Global GitHub search (code / issues, beyond the mission resources)
+│  ▸ Create a branch
 │  ▸ Open or edit a pull request
 │  ▸ Comment on an issue or PR, or reply to a code comment
 │  ▸ Add labels to an issue or PR
@@ -42,30 +43,28 @@ whole repository  · root, the account itself
 │  ▸ Publish a draft release
 │  ▸ Upload a file to a release
 │  ▸ Delete a file of a release
-│  ▸ Push or delete a tag with git
-│  ▸ Push a tag with git through the gateway
-│  ▸ Move a tag with git (force-push)
 │  ▸ Set a repository secret
 │  ▸ Delete a repository secret
 │  ▸ Create or update a repository variable
 │  ▸ Delete a repository variable
-└─ branch  · sorted by rules on name (`feat/*`) or by hand
+│  ▸ Push a tag with git through the gateway
+│  ▸ Move a tag with git (force-push)
+│  ▸ Push or delete a tag with git
+└─ branch  · sorted by rules on name (`feat/*`) or by hand; rule field: protection
       ▸ Read a branch: files, commits, protection, run artifacts
-      ▸ Create/modify branches under feature/*, fix/*, chore/*, …
-      ▸ Push with git through the gateway
-      ▸ Bulk multi-file push (push_files)
-      ▸ Propose a branch into another
-      ▸ Delete a branch with git
-      ▸ Force-push (rewrite the history of a branch)
-      ▸ Write on main / master / release-* (direct commit OR PR merge)
+      ▸ Write on a branch (a commit, a file, a merge into it)
+      ▸ Modify a GitHub Actions workflow (.github/workflows/*.yml)
       ▸ Start a workflow on a branch (workflow_dispatch)
       ▸ Re-run a workflow run, or only its failed jobs
       ▸ Cancel a workflow run
       ▸ Delete an artifact of a workflow run
       ▸ Approve or reject a run waiting on an environment
+      ▸ Bulk multi-file push (push_files)
+      ▸ Propose a branch into another
       ▸ Modify branch protection
-      ▸ Modify a GitHub Actions workflow (.github/workflows/*.yml)
-      ▸ Uncategorized GitHub write (fallback)
+      ▸ Push with git through the gateway
+      ▸ Force-push (rewrite the history of a branch)
+      ▸ Delete a branch with git
 ```
 
 <!-- resource-tree:end -->
@@ -75,8 +74,10 @@ whole repository  · root, the account itself
 - [`src/scope.ts`](../../../plugins/github/src/scope.ts) — the account's repository and the
   branches shown (`GithubScope`), the default branch, the "not served"
   sentence (`NOT_ONE_REPOSITORY`).
+- [`src/parts.ts`](../../../plugins/github/src/parts.ts) — the split: each call's actions on the
+  repository and on its branches (`partsOfGithub`, `gitPartsOf`), and `toolActions`.
 - [`src/call.ts`](../../../plugins/github/src/call.ts) — every grammar and `readGithubCall`, shared
-  by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
+  by `parts` and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
   [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts), the CI acts (start, re-run, cancel) in
   [`src/ci-act.ts`](../../../plugins/github/src/ci-act.ts), sent and guarded by
   [`src/ci-act-dispatch.ts`](../../../plugins/github/src/ci-act-dispatch.ts); the artifact tools
@@ -106,31 +107,18 @@ whole repository  · root, the account itself
 
 ## Invariants
 
-- **Two levels: root, the whole repository, and the branch** (7.0.0, SDK 5.0,
-  [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md), P714). A slice naming a
-  branch (`branch[B]`, `propose-to[B]`) is decided on that branch's label, any other on root.
-  Root groups: `read-repository` (`read-meta`, `read-repository`), `search`, `discuss`
-  (`pr-write`, comments, labels, issue edits), `release` (releases, their files, `tag-write`,
-  `git-push-tag`, `force-push-tag`), `administer-repository` (secrets, variables). Branch groups:
-  `read` (`read-code`), `propose`, `ship` (`merge-protected` alone), `run-ci`, `administer`
-  (`branch-protection-write`, `workflow-write-via-file`); "Anything else" on the branch only.
-  The four risks once reached at both levels were split, the root id carrying the old one's
-  rights at the start (`carries_rights_of`): `read-repository` ← `read-code` (commits by SHA,
-  tags, `branch-list.R`, `git-clone.R`), `pr-write` ← `create-pr` (`pull_request[**].W`),
-  `git-push-tag` ← `git-push`, `force-push-tag` ← `force-push`. `branch-protection-write` kept its
-  id and moved to the branch (`branch[B].protection.W`): the gateway's start copies root's right
-  on it to the branch labels holding `merge-protected` or `feature-branch-write`
-  (`MOVED_TO_GRANT_LEVEL`, `apps/gateway/src/server/resource-tree/plan.ts`) — renaming either
-  breaks that copy. The install-token ids stay deprecated (the website's tests name them).
-- **A list naming no branch has its own leaf**: `branch[**].R` spans the list form `branch.R`
-  (`[**]` is zero or more segments), so `list_branches` is `branch-list.R` and a clone
-  `git-clone.R`; `read-repository` reads commits as `repo[*].commit[**].R`, the repository alone,
-  never a branch's commits. A new leaf goes by its own first name, never under a `[**]` node.
+- **Two resource types: the repository, root, and the branch** (`resource-types.ts`,
+  [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md), P714). An action on a
+  branch is decided on that branch's labels, any other on the repository; `actions.yaml` gives
+  each its type. The install-token actions stay deprecated (the website's tests name them). The
+  gateway's start (`MOVED_TO_GRANT_LEVEL`, `apps/gateway/src/server/resource-tree/plan.ts`) still
+  names the 5.x ids `merge-protected` and `feature-branch-write` of stored rights; the plugin no
+  longer declares them.
 - **The dispatcher takes every identifier from the checked call**, never from raw `args`; `args`
   only supply contents, titles, flags, page sizes, the search `q` and a file write's blob `sha`.
   Requests are built field by field, so an undeclared argument is ignored, not refused.
-- **One spelling per risk-selecting argument**: file paths canonical (no leading `/`, `.`, `..`,
-  empty segment or backslash), so the `workflow-via-file` marker never depends on how GitHub
+- **One spelling per action-selecting argument**: file paths canonical (no leading `/`, `.`, `..`,
+  empty segment or backslash), so `workflow-write-via-file` never depends on how GitHub
   resolves a path; branches are bare names (`refs/…`, `heads/…` refused).
 - **The source of a copy is read** (risk model §2.1, 2026-12-23): `create_branch` reads the branch
   it copies (`from_branch`, or the default branch discovery marks; the dispatcher sends that base,
@@ -143,39 +131,32 @@ whole repository  · root, the account itself
   or a fork deleted since: `head.repo` null).
 - **`create_release` from a branch that is also a tag is refused** before anything is created:
   GitHub could cut it from the tag, not the branch the parts read (`octokit-dispatch.ts`).
-- **A CI act is classified on the branch it runs on** (risk model §7.2bis):
-  `branch[B].workflow-dispatch[W].W` (`run_workflow`, `ref` or the default branch),
-  `branch[B].run-rerun[N].W` (`rerun_workflow_run`, `rerun_failed_jobs`, one risk
-  `workflow-rerun`: the same commit runs again with the same secrets, failed jobs or all),
-  `branch[B].run-cancel[N].W` (`cancel_workflow_run`). A run id names no branch, so a re-run or a
+- **A CI act is split on the branch it runs on** (risk model §7.2bis): `workflow-start`
+  (`run_workflow`, `ref` or the default branch), `workflow-rerun` (`rerun_workflow_run`,
+  `rerun_failed_jobs`: the same commit runs again with the same secrets, failed jobs or all),
+  `workflow-cancel` (`cancel_workflow_run`). A run id names no branch, so a re-run or a
   cancel **requires `branch`** (the run's `head_branch`): the host checks it is held, then the
   dispatcher reads the run and declines unless `head_repository` is this repository and
   `head_branch` is that branch (merge-base pattern, §7.3). A start is sent as
   `ref: refs/heads/<branch>`, so a tag of the same name never runs; a commit or a `refs/…`
-  spelling is refused (§7.4: no branch to check). All three risks are in the macro-action
-  `run-ci` (row 3, `costly`): approval under Careful and Trusting.
+  spelling is refused (§7.4: no branch to check).
 - **What a run produced is read on the run's branch** (risk model §7.2bis): `list_run_artifacts`
-  `branch[B].run-artifacts[N].R`, `read_artifact` `branch[B].artifact[A].R`, both `read-code`
-  (its `branch[**].R` spans everything read beneath a branch: no pattern of their own), and
-  `delete_artifact` `branch[B].artifact-delete[A].W`, risk `artifact-delete` in `run-ci`, row 3
-  (`costly`, like the other Run CI acts: a re-run makes the artifacts again, and GitHub expires
-  them anyway): approval under Careful and Trusting, free under Autonomous. Each
+  and `read_artifact` are `read-code` on the branch, `delete_artifact` is `artifact-delete` on it
+  (`costly`, like the other CI acts: a re-run makes the artifacts again, and GitHub expires
+  them anyway). Each
   **requires `branch`**, checked like a re-run: the run (`list`) or the artifact's
   `workflow_run` (`read`, `delete`: `head_repository_id` must equal `repository_id`, a fork's
   run is declined) is read first, then the tag check, before anything is downloaded or deleted.
-- **Deployments and environments are repository-wide reads** (risk model §7.4), under
-  `read-meta`: `list_deployments` `deployment.R`, `list_deployment_statuses`
-  `deployment[D].deployment-status.R`, `list_environments` `environment.R`,
-  `list_pending_deployments` `workflow[*].workflow-run[N].pending-deployment.R`. The `ref` and
+- **Deployments and environments are repository-wide reads** (risk model §7.4): `read-meta` on
+  the repository for `list_deployments`, `list_deployment_statuses`, `list_environments` and
+  `list_pending_deployments`. The `ref` and
   `environment` filters of `list_deployments` narrow a listing the mission may read whole: they
   are sent as given (`ref` held to the revision grammar), never checked as a held branch, like the
   `branch` filter of `list_workflow_runs`. A deployment's `payload` is never returned.
-  "Environment" is GitHub's word: an entity of the data model, not a level, a label or a grant.
+  "Environment" is GitHub's word: no resource type, label or grant.
 - **Reviewing a waiting run is an act on the run's branch** (§7.2bis):
-  `review_pending_deployments` is classified `branch[B].environment-review[E].W`, risk
-  `deployment-review` in `run-ci`, row 3 (`costly`): approval under Careful and Trusting, free
-  under Autonomous. One environment per call, named in the slice (`[*]` when the name is outside
-  the slice grammar, `Prod EU`), so the audit entry's slices and an approval request name it. It
+  `review_pending_deployments` is `deployment-review` on the branch (`costly`). One environment
+  per call, named in the arguments, which the audit entry and an approval request show. It
   **requires `branch`**, checked like a re-run (`assertRunOnDeclaredBranch`: fork and branch/tag
   clash declined). Then `GET …/runs/N/pending_deployments` is read: the call is declined, naming
   the environment, unless the run waits on it (name compared exactly, then case aside, as GitHub
@@ -183,15 +164,12 @@ whole repository  · root, the account itself
   barred by "prevent self-review"). Only then is the review posted, with that one environment's
   id and the required `comment`.
 - **Secrets and variables are the repository's, repository-wide** (risk model §7.2bis, §7.4):
-  `list_secrets` `secret.R` (names and dates: GitHub returns no value), `list_variables`
-  `variable.R` and `get_variable` `variable[V].R` (with their values, which are not secrets) under
-  `read-meta`; `set_secret` `secret[S].set.W`, `delete_secret` `secret[S].delete.W`,
-  `set_variable` `variable[V].set.W`, `delete_variable` `variable[V].delete.W`, risks
-  `secret-write`, `secret-delete`, `variable-write`, `variable-delete` in
-  `administer-repository` (root), each row 3 (`costly`: GitHub keeps no former value). Each write
-  is its own verb leaf: `secret[**].W` would span the deletion too. A name is
-  GitHub's grammar (letters, digits, `_`, no leading digit, no `GITHUB_`) and is read in capitals,
-  as GitHub keeps it, so the slice, the request and the answer name it alike. Repository level
+  `list_secrets` (names and dates: GitHub returns no value), `list_variables` and `get_variable`
+  (with their values, which are not secrets) are `read-meta` on the repository; `set_secret`,
+  `delete_secret`, `set_variable`, `delete_variable` are `secret-write`, `secret-delete`,
+  `variable-write`, `variable-delete` on it, each `costly` (GitHub keeps no former value). A name
+  is GitHub's grammar (letters, digits, `_`, no leading digit, no `GITHUB_`) and is read in
+  capitals, as GitHub keeps it, so the request and the answer name it alike. Repository level
   only: an environment's secrets and variables need the Environments permission, which also
   edits its protection rules (lot 12's review gate), so no tool reaches them.
 - **A secret's value is sealed before it leaves, and is never shown**: `set_secret` reads
@@ -211,16 +189,12 @@ whole repository  · root, the account itself
   a run. Nothing is changed, uploaded or deleted before. `delete_release_asset` also finds the
   file among the release's (`…/releases/{id}/assets`, pages of 100, at most 10: GitHub's 1000
   files a release), an asset id naming no release.
-- **Editing and publishing are two verb leaves** of `update_release`: `release[N].edit.W`
-  (`release-edit`: name, notes, `prerelease: true`) and `release[N].publish.W`
-  (`release-publish`: `draft: false`, and `prerelease: false`, which makes a published release
-  the latest one and fires `release: released`); a call doing both touches both. `draft: true` is
-  refused: a published release is not made a draft again. A file is
-  `release[N].asset-upload[<name>].W`, its deletion `release[N].asset-delete[<id>].W`: never
-  `release[N].delete.W` nor `.asset[…].delete.W`, which `delete-release`'s
-  `release[**].delete.W` would span (`[**]` is any number of segments). The four risks are in
-  `release` (root) beside `create-release` and `delete-release`, each row 3 (`costly`); reasons
-  in the YAML.
+- **Editing and publishing are two actions** of `update_release`: `release-edit` (name, notes,
+  `prerelease: true`) and `release-publish` (`draft: false`, and `prerelease: false`, which makes
+  a published release the latest one and fires `release: released`); a call doing both carries
+  both. `draft: true` is refused: a published release is not made a draft again. A file uploaded
+  is `release-asset-upload`, its deletion `release-asset-delete`, never `delete-release`. All are
+  on the repository, each `costly`; reasons in `actions.yaml`.
 - **A file is uploaded to `uploads.github.com`**, Octokit's address for that one endpoint, with
   the account's token: the plugin's `fetch` reaches the public internet (no per-plugin host
   list), so nothing in the gateway lists the host. The file comes as `content_base64`, standard
@@ -236,42 +210,29 @@ whole repository  · root, the account itself
   otherwise the file is named with `not_returned`. Stored and deflated entries are read, an
   encrypted or otherwise compressed one is named; zip64 is read, a multi-disk archive refused.
   No dependency: `node:zlib` and a hand-read central directory.
-- **A branch item's ref is `owner/repo:branch`** (`paths.levels` `branch` `qualifiedBy: 'repo'`,
-  SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. A protection call
-  names its branch (`branch[B].protection`); nothing else is checked as held in the plugin. The
+- **A branch item's ref is `owner/repo:branch`** (`resource-types.ts`, its parent the
+  repository). A protection call names its branch; nothing else is checked as held in the plugin. The
   default branch is the shown branch whose metadata says `default: true`; with none shown (no
   discovery yet, or a mission holding no branch), a call defaulting to it is declined as an
   unknown branch, which the gateway answers as a branch outside the mission (P852), a
   `create_release` without `target_commitish` included.
 - **A pull request opened is decided on root and the labels of both its branches** (risk
-  model §7.4): `pull_request.W` names no branch (root, `pr-write`), and `branch[<head>].propose-to[<base>].W`
-  names the head and, the level declaring `alsoNamedBy: ['propose-to']`, the base too. A mission
+  model §7.4): `pr-write` on the repository, and `create-pr` on its head and on its base. A mission
   missing the base's label is refused `label-not-in-mission` naming it (`main`'s "prod"), with
   the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
-  is `branch[*]`: refused, no one can check it. A merge writes on its base
+  is declined: no branch of the repository holds `:`. A merge writes on its base
   (`branch-write`, no pull-request part) and reads its head; a new base by `update_pull_request`
-  names no head, refused the same way.
+  is `create-pr` on that base.
 - **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
   `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
   read; an omitted one is sent as the default branch's name.
-- Branch risks are by name, not by label: working prefixes (`feature/*`, `fix/*`…) for
-  `feature-branch-write`, `main`, `master`, `prod`, `production`, `release-*` for
-  `merge-protected`; any other branch lands on the fallback. A slice whose branch is `[*]` (a name
-  outside the slice grammar) names no item: it is at root, where no branch risk is granted. The working globs are read from the
-  catalog by the git remote (`workingBranchesOf`): the YAML is the one list.
-- **Slices walk the data model** (`data-model.ts`, held by `catalogPathIssues` and
-  `assertSlicesOnDataModel`): a job through its run and workflow,
-  `workflow[*].workflow-run[<run>].job.R` and `workflow[*].workflow-run[*].job[<job>].log.R`
-  (`[*]`: not in the arguments); a commit's statuses under the repository, never under
-  `commit[…]`, which `read-code` spans: `commit-status[<ref>].R` (`read-meta`); the global search under its own root entity `search`
-  (`search.code.R`, `search.issues.R`), which is not a resource. An identifier outside the slice
-  grammar (`feature/ü`) is `[*]`, never repaired: a branch so written touches both
-  `feature-branch-write` and `merge-protected`.
-- `workflow-write-via-file` is touched whatever the branch: accepted explicitly. A pushed tag
-  carries no workflow marker (7.0.0): a tag push is root's, judged by `git-push-tag`,
-  `tag-write` and `create-release`.
-  `create-release` and `delete-release` never match each other's tool; a pushed tag deliberately
-  also matches `create-release`.
+- **A write is one action whatever the branch** (`branch-write`): `main` and a feature branch
+  are told apart by their labels, which the default rules place by the `protection` field
+  discovery reads from GitHub (`resource-types.ts`). The git remote's abilities
+  (`git-remote.ts`) name the same actions as `gitPartsOf`.
+- `workflow-write-via-file` is carried whatever the branch: accepted explicitly. A pushed tag
+  carries no workflow action: a tag push is on the repository, `git-push-tag`, `tag-write` and,
+  deliberately, `create-release`.
 - **A push is judged on what it changes under `.github/workflows/`** at each pushed tip and in every
   commit of the range; anything unreadable reports `.github/workflows/` (fail closed). A ref's
   `old` must equal GitHub's current tip; a force or delete is one receive-pack command whose `old`
@@ -281,38 +242,31 @@ whole repository  · root, the account itself
 
 ## Traps
 
-- **Discovery stops at 1,000 branches** (`DISCOVERY_MAX_PAGES` × `DISCOVERY_PAGE_SIZE`, `execute.ts`) and returns what it read as if complete: on a repository with more, the branches past the cap go stale, and the gateway's start then deletes them ([missions](../missions.md), "The start's repair deletes items"). Known limit of alpha.41 (operator repositories are far below); the next plugin release throws at the cap instead (intent scope-a-mission-with-my-own-labels, "Never take a capped discovery for a complete one"). Past the cap a branch is neither listed, nor a base of a push's review, nor a source a push may copy from (`provenance`): a push built on it is refused (known limit, Refacto 2026-12-23).
+- **Discovery stops at 1,000 branches** (`DISCOVERY_MAX_PAGES` × `DISCOVERY_PAGE_SIZE`, `execute.ts`): stopped on a full last page, it returns the list flagged as cut (`{ resources, truncated: true }`), so no branch past the cap is marked gone and nothing is deleted (a repository of exactly 1,000 branches is flagged too). Past the cap a branch is neither listed, nor a base of a push's review, nor a source a push may copy from (`provenance`): a push built on it is refused (known limit, Refacto 2026-12-23).
 
 - Octokit's `encodeURIComponent` leaves `.` and `..`, which URL parsers then drop: `path: '..'` on
   `delete_file` would send `DELETE /repos/{owner}/{repo}/`. Hence grammars, never escapes.
 - The merge-base check is a read then the merge, not atomic: a PR retargeted in between merges into
   its new base (GitHub has no "expected base").
-- `search_*` is not forced to `repo:<resource>`; `search-global` (blast `account`) is the guard,
-  in a macro-action of its own (`search`): ticking Read never lets a mission search beyond its
-  repositories.
-- A merge into an unprotected non-working branch (`develop`) lands on the fallback, on the
-  branch: open catalog question.
+- `search_*` is not forced to `repo:<resource>`; `search-global` (blast `account`), an action of
+  its own, is the guard: granting the reads never lets a mission search beyond its repositories.
 - `add_labels` with `labels: []` would remove every label at GitHub: the grammar asks 1 to 20 names.
-  A label is case-insensitive at GitHub, not in a slice: `E2E` on a mission narrowed to
-  `label[e2e]` is refused (fail closed), and a missing label is created, not refused.
-- `update_issue` is classified on its own verb leaf `issue[N].edit.W`: a pattern ending in `.W`
-  covers the subtree beneath it, so `issue[**].W` would have made every comment and label an
-  issue edit too. `type: null` removes the type (an omitted `type` leaves it), `body: ''` clears
+  A missing label is created, not refused.
+- `update_issue` is `issue-write`, apart from `comment-write` and `label-write`. `type: null` removes the type (an omitted `type` leaves it), `body: ''` clears
   the description. GitHub **drops a type change silently** when the token's user lacks push
   access: the answer carries the type the issue really has, read it.
 - **A draft pull request cannot be merged**, and REST cannot change the draft state:
   `update_pull_request` sends `draft` through GraphQL (`markPullRequestReadyForReview`,
   `convertPullRequestToDraft`, on the pull request's `node_id`), after the REST `PATCH` of the
   title, body and base, and only when the state differs (GitHub errors on marking ready a pull
-  request that is not a draft). Classified `pull_request[N].W` (`pr-write`, root); a new base adds `branch[*].propose-to[<base>].W`, the head being outside the
-  arguments. Retargeting to `main` is no merge: `merge_pull_request` still judges the real base.
+  request that is not a draft). Split `pr-write` on the repository; a new base adds `create-pr`
+  on that base, the head being outside the arguments. Retargeting to `main` is no merge: `merge_pull_request` still judges the real base.
 - **A review lives in three places at GitHub**, one tool each: the conversation is the issue's
   comments (`get_issue_comments`, the pull request's number is an issue number), the verdicts and
   summaries are the reviews (`get_pull_request_reviews`), the comments on lines are the review
   comments (`get_pull_request_comments`). Reading only one misses the others.
-- `reply_to_pull_request_comment` is classified `issue[N].comment.W`, like `add_issue_comment`,
-  not under `pull_request[N]`: `pr-write` matches `pull_request[**].W`, which spans every write
-  beneath a pull request (the `update_issue` trap again). GitHub takes no reply to a reply: the
+- `reply_to_pull_request_comment` is `comment-write`, like `add_issue_comment`, not `pr-write`.
+  GitHub takes no reply to a reply: the
   `comment_id` is the thread's first comment (the `in_reply_to_id` of a reply).
 - **Whether a thread is resolved is not in the REST API** (GraphQL `reviewThreads` only): the
   answer of `get_pull_request_comments` cannot say it, and no tool resolves a thread. A comment
@@ -414,10 +368,9 @@ whole repository  · root, the account itself
   is never widened: it keeps those rows, no longer found, and its card asks to choose branches. The former listing (`GET /user/repos`, `hiddenByDefault` for public repositories
   outside the grant) is gone.
 - **Discovery** reads `GET /repos/{owner}/{repo}` (the default branch) then the branches, 100 a
-  page, at most 10 pages; a branch name outside the slice grammar is skipped with a warning. Each
-  branch carries `repository` and `default` (read by `scope.ts`). GitHub's branch protection is
-  not recorded (SDK 4.0 dropped the suggested label that read it); the presets sort `main` and
-  `release/*` apart by name.
+  page, at most 10 pages; a branch name no call could name is skipped with a warning. Each
+  branch carries `repository` and `default` (read by `scope.ts`) and the rule field
+  `protection`, GitHub's branch protection, which the default rules read.
 - **A branch made since the last discovery** is reached when the account's rules place its part,
   on its type and the call's fields, in a label the mission holds (`places_part` of
   `label-holdings.ts` in the app); otherwise refused until the next discovery.

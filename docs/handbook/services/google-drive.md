@@ -20,42 +20,35 @@ the root first (type `account`, ref the account's address); `readDriveCall` neve
 it, and `parts` declines with `ROOT_UNKNOWN` when the root is missing (an account discovered
 before 2.0.0: reconnect it). Rules common to every plugin: [services README](README.md).
 
-The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 google account  · root, the account itself
 │  (no action: nothing reaches the google account)
 └─ drive or folder  · sorted by rules on name (`*@acme.com`) or by hand
-   │  ▸ List folders and search files (names, types, dates, links)
-   │  ▸ Read what a file holds
-   │  ▸ Create a folder
-   │  ▸ Upload a file
-   │  ▸ Uncategorized write
-   └─ folder
-      └─ file
+      ▸ List folders and search files (names, types, dates, links)
+      ▸ Read what a file holds
+      ▸ Create a folder
+      ▸ Upload a file
 ```
 
 <!-- resource-tree:end -->
 
 ## Start here
 
-- [`src/call.ts`](../../../plugins/google-drive/src/call.ts) — `readDriveCall`, shared by classify
-  and execute: the drive, the folder and file ids, the name, the text and its type, the page;
+- [`src/call.ts`](../../../plugins/google-drive/src/call.ts) — `readDriveCall`, shared by `parts`
+  and `execute`: the drive, the folder and file ids, the name, the text and its type, the page;
   undeclared arguments refused.
 - [`src/execute.ts`](../../../plugins/google-drive/src/execute.ts) — one request per tool (two for
   `read_file`: the metadata, then the export or the bytes), discovery from `GET /about`.
 - [`src/folders.ts`](../../../plugins/google-drive/src/folders.ts) and
   [`src/place.ts`](../../../plugins/google-drive/src/place.ts) — the Folders setting, and the proof
   that an item lies under a folder.
-- [`src/risk-catalog.yaml`](../../../plugins/google-drive/src/risk-catalog.yaml) — four risks in two
-  macro-actions: `read` (`file-list`, `file-read`) and `write` (`folder-create`, `file-upload`).
-- SDK 6: [`src/resource-types.ts`](../../../plugins/google-drive/src/resource-types.ts) (root
+- [`src/resource-types.ts`](../../../plugins/google-drive/src/resource-types.ts) (root
   `account`, then `drive`), [`src/actions.yaml`](../../../plugins/google-drive/src/actions.yaml) (the
   same four ids), [`src/parts.ts`](../../../plugins/google-drive/src/parts.ts) (one part per call, on
   the drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/google-drive/src/demo.ts)
@@ -64,13 +57,10 @@ google account  · root, the account itself
 
 ## Invariants
 
-- **Nothing reaches the root** (SDK 5.0, root word "google account"): both macro-actions and the
-  fallback sit at `drive`, since every slice names its drive or folder. The root card shows the
-  "nothing reaches" line.
-- **Reading what files are called and reading what they hold are two risks**: `list_folder` and
-  `search_files` are `file-list` (`folder[f].R`, `file[*].R`); `read_file` is `file-read`
-  (`file[id].content.R`, the verb leaf `content`).
-- **Writes only create**: `upload_file` is `drive[d].file.W`, `create_folder` `drive[d].folder.W`.
+- **Nothing reaches the root**: every call is one part on its drive or folder.
+- **Reading what files are called and reading what they hold are two actions**: `list_folder` and
+  `search_files` are `file-list`; `read_file` is `file-read`.
+- **Writes only create**: `upload_file` is `file-upload`, `create_folder` `folder-create`.
   No tool shares, deletes or changes permissions; the three are `excludedTools`, refused by name.
 - **Uploading asks first at Careful and Trusting**: `file-upload` is `costly` (row 3): a file in a
   shared folder is seen at once by its members and the agent cannot take it back.

@@ -15,57 +15,53 @@ zone the token reaches; no service label. Rules common to every plugin: [service
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
 │  ▸ List the zones of the mission
 └─ zone  · sorted by rules on name (`*.dev`) or by hand
-   │  ▸ Read zone and account metadata
-   │  ▸ Read DNS records (IPs, CNAMEs, MX, TXT values)
-   │  ▸ Export the whole zone as a BIND file (all records in one dump)
-   │  ▸ Create / update a DNS record
-   │  ▸ Purge the CDN cache (everything, by URL, tag, host or prefix)
-   │  ▸ Change an apex, wildcard, MX or NS record
-   │  ▸ Delete a DNS record
-   │  ▸ Bulk import DNS records from a BIND zone file
-   │  ▸ Edit zone settings (SSL mode, minimum TLS, cache level…)
-   │  ▸ Enable / disable DNSSEC on a zone
-   │  ▸ Delete a whole DNS zone (the domain stops resolving)
-   │  ▸ Uncategorized Cloudflare DNS write
-   └─ record
+      ▸ Read zone and account metadata
+      ▸ Read DNS records (IPs, CNAMEs, MX, TXT values)
+      ▸ Export the whole zone as a BIND file (all records in one dump)
+      ▸ Create / update a DNS record
+      ▸ Change an apex, wildcard, MX or NS record
+      ▸ Delete a DNS record
+      ▸ Bulk import DNS records from a BIND zone file
+      ▸ Edit zone settings (SSL mode, minimum TLS, cache level…)
+      ▸ Enable / disable DNSSEC on a zone
+      ▸ Purge the CDN cache (everything, by URL, tag, host or prefix)
+      ▸ Delete a whole DNS zone (the domain stops resolving)
 ```
 
 <!-- resource-tree:end -->
-
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
 
 ## Start here
 
 - [`src/resources.ts`](../../../plugins/cloudflare-dns/src/resources.ts) — every grammar, zone
   resolution, the critical-record verdict (`isCriticalRecord`, `recordSensitivity`).
-- [`src/classify.ts`](../../../plugins/cloudflare-dns/src/classify.ts) — pure classifier.
+- [`src/call.ts`](../../../plugins/cloudflare-dns/src/call.ts) — `readCloudflareDnsCall`, the
+  call read once for `parts` and `execute`.
+- [`src/parts.ts`](../../../plugins/cloudflare-dns/src/parts.ts) — the split, `toolActions`.
 - [`src/execute.ts`](../../../plugins/cloudflare-dns/src/execute.ts) — `ROUTES`, guards,
   discovery.
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree: **`account`**, the root, listed first by
-discovery with the constant ref `account` (one token may reach zones of several Cloudflare
-accounts, and an account id as a ref would be read by 5.x as a zone in `account[<id>]`); and
+The plugin follows the [porting guide](../plugin-sdk-6-porting.md). The tree: **`account`**, the
+root, listed first by discovery with the constant ref `account` (one token may reach zones of
+several Cloudflare accounts, so no Cloudflare account id names the root); and
 **`zone`** under it. Records are actions on the zone: an apex, wildcard, MX or NS record is told
 apart by the call's arguments. Every zone starts in `zones`, with no rights. `zonesOf` (in
 `resources.ts`) leaves the root out, so `zone_id: account` is refused like any zone outside the
 mission, and `list_zones` still answers the mission's zones only.
 
-[`src/parts.ts`](../../../plugins/cloudflare-dns/src/parts.ts) first runs `classifyCloudflareDns`
-and declines what it refuses with the same sentence. `list_zones` is one part on the root; every
-other call is parts on its zone, as the 5.x patterns co-matched them (checked sample by sample
-against the 5.x classifier): every read of a zone carries `read-zone-metadata`, every record
+[`src/parts.ts`](../../../plugins/cloudflare-dns/src/parts.ts) first runs `readCloudflareDnsCall`
+and declines what it refuses with its sentence. `list_zones` is one part on the root; every
+other call is parts on its zone: every read of a zone carries `read-zone-metadata`, every record
 change `record-write`, a deletion adds `record-delete`, and an apex, wildcard, MX or NS record,
 or one whose type and name are not given, adds `critical-record-write`. The actions keep their
-5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (migration 0083's frozen inputs).
+ids; the catch-all `cloudflare-dns.uncategorized-write` drops (migration 0083's frozen inputs).
 
 Use cases ([`src/demo.ts`](../../../plugins/cloudflare-dns/src/demo.ts), the invented Nordwind
 account and its two `.example` domains), one agent looking after the DNS on a heavy working day:
@@ -120,11 +116,11 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   `type` + `name` it is priced critical, not refused (requiring them would break existing calls).
 - **A declared-ordinary update or delete is checked**: the executor `GET`s the record first and
   refuses when it is critical today or the answer has no type and name to compare.
-- Layering is deliberate: `record[**].W` (`record-write`) also matches `.critical.W` and
-  `.delete.W`; `zone[**].R` matches every read under a zone (reading records needs both read
-  risks); `zone[*].W` (`zone-delete`) matches the zone write only.
+- Layering is deliberate: every record change carries `record-write`, a critical record or a
+  deletion adds its action on top; reading records carries both read actions; `zone-delete` is
+  `delete_zone` only.
 - The executor always puts the resolved zone ref in the URL, never the raw argument.
-- **`zone_id` is an id or a name**, through `resolveZoneResource` in both `classify` and `execute`:
+- **`zone_id` is an id or a name**, through `resolveZoneResource` in both `parts` and `execute`:
   the ref matched as given first, else the zone's DNS name (`zone_name` metadata, which discovery
   sets to Cloudflare's name; the display name only as fallback, since the owner may relabel it),
   compared after `dnsName` on both sides (DNS is case-insensitive: `Example.COM.` is
@@ -138,13 +134,11 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   account). Filtering one page of `GET /zones` (20 by default) to the mission dropped mission zones
   as soon as the account held more; walking every page would read the other zones only to drop
   them. Live status and nameservers come from `get_zone`. It takes no `page`/`per_page` any more.
-- **The tree (SDK 5.0, ADR
+- **The tree (ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
   root is the "account" (the API token, which may span several Cloudflare accounts). `list_zones`
-  emits the root leaf `zones-list.R`, without the Cloudflare account id: `account[a].zone[*].R`
-  had the shape of a zone read, so no pattern could tell the two apart. It is matched by
-  `read-zone-list` ("List zones", at root), split from `read-zone-metadata` with
-  `carries_rights_of`. Every other group and the fallback sit at the zone.
+  is `read-zone-list` on the root, without the Cloudflare account id; every other action sits on
+  the zone.
 
 ## Traps
 
@@ -155,8 +149,10 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   an empty label are not, and make the write critical.
 - `list_zones` returning fewer zones than the dashboard is expected (mission zones only); a zone
   added to Cloudflare after the account's discovery is not a resource until rediscovered.
+- Discovery stops at `MAX_DISCOVERED_ZONES` (500): a token reaching more zones gets a list flagged
+  as cut (`truncated`), so the zones it did not list are not marked gone; nothing is deleted.
 - `a.b` as `zone_id` is a DNS name, so it is refused as "not a known Cloudflare DNS zone", not as
-  malformed; a name never reaches the URL or the slice, only the matched resource's ref does.
+  malformed; a name never reaches the URL or the part, only the matched resource's ref does.
 
 ## Outside the repo
 

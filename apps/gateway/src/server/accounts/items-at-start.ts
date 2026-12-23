@@ -1,7 +1,7 @@
 /**
  * The items a migration cleared, read again at the start (handbook services/github,
- * "After the update to github 6.0.0"). A plugin whose items are qualified by the level
- * above (SDK 3.2: GitHub's branches, `acme/app:main`) needs them listed to check a call
+ * "After the update to github 6.0.0"). A plugin whose items are named under their parent
+ * (`refUnderParent`: GitHub's branches, `acme/app:main`) needs them listed to check a call
  * that defaults to one (a read with no `ref`, a merge with no `base`); migration 0050
  * deleted the repository rows and left the branches to the next discovery.
  *
@@ -17,7 +17,7 @@
  * a call through it that the missing items make the gateway refuse says why, in one
  * sentence (`itemsPendingSentence`), at once: the call never waits for the discovery.
  */
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import type { PluginRegistry, ResourceType } from '@vaubaan/plugin-sdk';
 
 import type { Logger } from '../logging';
 import type { AccountsRepo } from '../store';
@@ -49,6 +49,20 @@ interface Named {
   readonly of: string;
   /** The service (`GitHub`). */
   readonly service: string;
+}
+
+/**
+ * The type whose items this start reads again: the first listed type a plugin names under
+ * its parent (`refUnderParent`: GitHub's branches, Railway's and Vercel's environments); a
+ * correspondent type is never listed, the calls name its people (Brevo's recipients).
+ * `undefined` when it has none. Pure.
+ */
+export function itemsUnderParentOf(plugin: {
+  readonly resourceTypes?: readonly ResourceType[];
+}): ResourceType | undefined {
+  return (plugin.resourceTypes ?? []).find(
+    (type) => type.refUnderParent === true && type.correspondent !== true,
+  );
 }
 
 /** The sentence of a call refused while an account's items are not listed. Pure. */
@@ -216,14 +230,14 @@ export class ItemsAtStart {
     if (account.status !== 'active') return null;
     if (isHostAccount(account)) return null;
     const plugin = this.deps.registry.get(account.service)?.plugin;
-    const level = plugin?.paths.levels.find((l) => l.qualifiedBy !== undefined);
-    if (plugin === undefined || level === undefined) return null;
+    const type = plugin === undefined ? undefined : itemsUnderParentOf(plugin);
+    if (plugin === undefined || type === undefined) return null;
     // What the items are of: the account's one public form field (GitHub's repository),
     // else the account itself.
     const fields = Object.values(accountPublicFields(account)).filter((v) => v.trim() !== '');
     const [only] = fields;
     return {
-      items: level.word.other,
+      items: type.word.other,
       of: only !== undefined && fields.length === 1 ? only : `the account '${account.displayName}'`,
       service: plugin.displayName,
     };

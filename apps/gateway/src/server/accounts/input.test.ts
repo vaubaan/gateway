@@ -202,52 +202,26 @@ describe('owner edits', () => {
 });
 
 describe('usableResourcesOf', () => {
-  it('keeps a level an SDK 5.x plugin grants and drops any other', () => {
-    const { usable } = usableResourcesOf(
-      'brevo',
-      [
-        { service: 'brevo', ref: '12', displayName: 'news', level: 'list' },
-        { service: 'brevo', ref: '13', displayName: 'odd', level: 'campaign' },
-        { service: 'brevo', ref: 'acme.com', displayName: 'acme.com' },
-      ],
-      { types: ['domain', 'list'], required: false },
-    );
-    expect(usable.map((r) => [r.ref, r.level])).toEqual([
-      ['12', 'list'],
-      ['13', null],
-      ['acme.com', null],
-    ]);
-  });
-
-  it('gives an SDK 5.x plugin granting one level that level where it lists none, as the rules read it', () => {
-    const { usable } = usableResourcesOf(
+  it('stores no resource of a plugin that declares no resource types (SDK 5.x)', () => {
+    const stored = storedTypesOf({});
+    expect(stored).toEqual({ types: [] });
+    const { usable, unusable } = usableResourcesOf(
       'depot',
       [
         { service: 'depot', ref: 'a', displayName: 'a' },
-        { service: 'depot', ref: 'b', displayName: 'b', level: 'region' },
-        { service: 'depot', ref: 'c', displayName: 'c', level: 'space' },
+        { service: 'depot', ref: 'b', displayName: 'b', type: 'space', level: 'space' },
       ],
-      { types: ['space'], required: false },
+      stored,
     );
-    expect(usable.map((r) => [r.ref, r.level])).toEqual([
-      ['a', 'space'],
-      ['b', 'space'],
-      ['c', 'space'],
-    ]);
-    expect(
-      usableResourcesOf('depot', [{ service: 'depot', ref: 'a', displayName: 'a' }], {
-        types: [],
-        required: false,
-      }).usable[0]?.level,
-    ).toBeNull();
+    expect(usable).toEqual([]);
+    expect(unusable).toBe(2);
   });
 
   it("stores an SDK 6 resource's type, parent and non-empty rule fields (migration 0080)", () => {
     const types = storedTypesOf({
       resourceTypes: [{ id: 'repository' }, { id: 'branch' }],
-      paths: { grant: ['root'] },
     });
-    expect(types).toEqual({ types: ['repository', 'branch'], required: true });
+    expect(types).toEqual({ types: ['repository', 'branch'] });
     const { usable } = usableResourcesOf(
       'github',
       [

@@ -6,11 +6,11 @@ Two projects, every drawing in both (website spec §2.1):
 Each drawing in a light and a dark version:
   svg/<name>[-consultant]-<light|dark>.svg, and svg/drawings.json (title, description, size).
 
-Every permission, row, verb, gate and limit comes from facts.json, written from the
-risk catalogs by `npx tsx apps/website/scripts/drawing-facts.ts`; a test of the site
-fails when the catalogs and facts.json disagree. Run, from the repository root:
+Every permission, row, verb, gate and limit comes from facts.json, frozen from the
+SDK 5.x risk catalogs (src/content/drawing-facts.ts) until the intent "Show the drawings'
+figures from the SDK 6 plugins (actions, types)". Run, from the repository root:
 
-  npx tsx apps/website/scripts/drawing-facts.ts && python3 apps/website/drawings/gen.py
+  python3 apps/website/drawings/gen.py
 
 Only the short names of the permissions (SHORT) and the scenes are written here.
 Nothing in a drawing may promise what is not built (the honesty rule of the site).

@@ -133,11 +133,23 @@ test('a user of every account of a mission reaches it and makes a key of their o
   // Ines, the accounts' user, sorts every branch into a label that may read them, and the
   // Supabase project into one that may query it.
   await setAccountLabels(request, accountId, {
-    labels: { docs: { when: ['name *'], levels: { read: 'careful' } } },
+    labels: { docs: { when: ['name *'], levels: { 'github.read-code': 'careful' } } },
   });
   await setAccountLabels(request, supabaseId, {
     level: 'project',
-    labels: { data: { when: ['name *'], levels: { query: 'careful' } } },
+    labels: {
+      data: {
+        when: ['name *'],
+        levels: {
+          'supabase.read-data': 'careful',
+          'supabase.storage-object-read': 'careful',
+          'supabase.storage-signed-url-read': 'careful',
+          'supabase.functions-read': 'careful',
+          'supabase.auth-read-users': 'careful',
+          'supabase.read-managed-schemas': 'careful',
+        },
+      },
+    },
   });
 
   // ── Ines creates the mission on both accounts ───────────────────────────

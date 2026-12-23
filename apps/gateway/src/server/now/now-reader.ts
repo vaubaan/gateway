@@ -23,6 +23,7 @@ import type { Iso8601, RiskId } from '@vaubaan/shared';
 import type { Actor, AccountService } from '../accounts';
 import type { MissionOverview, MissionService } from '../missions';
 import { riskExplainer } from '../../lib/services/reference';
+import { catalogOfPlugin } from '../accounts/actions-catalog';
 import { issuerName } from '../../lib/vocabulary';
 import type { RequestService, WaitingItem } from '../requests';
 import { effectiveState } from '../requests/state';
@@ -131,7 +132,7 @@ function nameOf(user: { readonly displayName: string | null; readonly email: str
 export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
   const now = deps.clock.now();
   const { store } = deps;
-  const explain = riskExplainer(deps.registry);
+  const explain = riskExplainer(deps.registry, catalogOfPlugin);
   const labelOf = (riskId: RiskId): string => explain(riskId)?.label ?? riskId;
 
   const names = new Map<string, string>();

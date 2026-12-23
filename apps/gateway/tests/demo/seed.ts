@@ -25,6 +25,7 @@
  * Everything runs in the process, on the root's host-agnostic handlers
  * (`Request → Response`): no browser and no HTTP round trip to the pages.
  */
+import { catalogOfPlugin } from '../../src/server/accounts/actions-catalog';
 import { isSecondFactorStep, passSecondFactor } from '../support/auth/testing';
 
 import { LOGIN_COOKIE, SESSION_COOKIE } from '../../src/server/auth';
@@ -199,7 +200,7 @@ class Seeder {
   rightsAt(service: string, levels: MacroActionTrustLevels): Record<string, RightSpec> {
     const plugin = this.ctx.root.registry.get(service);
     if (!plugin) fail(`the ${service} plugin is not registered`, service);
-    return rightsAtTrustLevels(plugin.plugin.catalog, levels);
+    return rightsAtTrustLevels(catalogOfPlugin(plugin.plugin), levels);
   }
 
   async issue(user: UserRecord, draft: MissionDraft): Promise<SeededMission> {
@@ -288,10 +289,13 @@ class Seeder {
           started.account.id,
           'all',
           this.rightsAt('vaubaan', {
-            read: 'trusting',
-            prepare: 'trusting',
-            rotate: 'trusting',
-            stop: 'careful',
+            'vaubaan.read-setup': 'trusting',
+            'vaubaan.read-missions': 'trusting',
+            'vaubaan.mission-issue': 'trusting',
+            'vaubaan.mission-rename': 'trusting',
+            'vaubaan.mission-edit': 'trusting',
+            'vaubaan.mission-key-rotate': 'trusting',
+            'vaubaan.mission-revoke': 'careful',
           }),
         ),
       ],
@@ -478,7 +482,13 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     labels: {
       zones: {
         when: ['name *'],
-        rights: seeder.rightsAt('cloudflare-dns', { 'look-up': 'trusting', point: 'trusting' }),
+        rights: seeder.rightsAt('cloudflare-dns', {
+          'cloudflare-dns.read-zone-metadata': 'trusting',
+          'cloudflare-dns.read-records': 'trusting',
+          'cloudflare-dns.export-zone-file': 'trusting',
+          'cloudflare-dns.record-write': 'trusting',
+          'cloudflare-dns.cache-purge': 'trusting',
+        }),
       },
     },
   });

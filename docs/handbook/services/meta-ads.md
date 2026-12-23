@@ -11,27 +11,21 @@ last_reviewed: 2026-12-19
 `@vaubaan/plugin-meta-ads`: the Marketing API (Graph API v27.0) with a pasted System User token. The
 model and its reasons are product rules: spec [`meta-ads.md`](../../spec/meta-ads.md).
 
-> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 business  · root, the account itself
 │  ▸ List the ad accounts of the mission
 └─ ad account  · sorted by rules on name (`client-*`) or by hand
-   │  ▸ Read campaigns, ad sets, ads and results
-   │  ▸ Pause a campaign, an ad set or an ad
-   │  ▸ Change a daily budget or a bid, within the ceiling
-   │  ▸ Create a paused campaign
-   │  ▸ Activate a campaign, an ad set or an ad
-   │  ▸ Uncategorized write
-   └─ campaign
-      └─ ad set
-         └─ ad
+      ▸ Read campaigns, ad sets, ads and results
+      ▸ Pause a campaign, an ad set or an ad
+      ▸ Change a daily budget or a bid, within the ceiling
+      ▸ Create a paused campaign
+      ▸ Activate a campaign, an ad set or an ad
 ```
 
 <!-- resource-tree:end -->
@@ -41,10 +35,11 @@ business  · root, the account itself
 - [`src/money.ts`](../../../plugins/meta-ads/src/money.ts) — Meta's currency offsets, the ceilings,
   major ↔ minor units.
 - [`src/call.ts`](../../../plugins/meta-ads/src/call.ts) — `readCall`, the one reader: account,
-  ids, the ceiling check, the slices, the request and the object to check first.
+  ids, the ceiling check, the slices `parts` reads its actions from, the request and the object
+  to check first.
 - [`src/execute.ts`](../../../plugins/meta-ads/src/execute.ts) — the ownership check,
   `withholdToken`, the 190 → 401 mapping, discovery.
-- [`src/parts.ts`](../../../plugins/meta-ads/src/parts.ts) — SDK 6: the parts of a call, from the
+- [`src/parts.ts`](../../../plugins/meta-ads/src/parts.ts) — the parts of a call, from the
   slices of `readCall`; [`src/actions.yaml`](../../../plugins/meta-ads/src/actions.yaml) and
   [`src/resource-types.ts`](../../../plugins/meta-ads/src/resource-types.ts) declare what they name.
 
@@ -60,7 +55,7 @@ on the account page:
 
 One value, digits with at most two decimals. An empty, malformed or multi-value list counts as no
 ceiling: every budget (or bid) change on that account is refused. An amount above the ceiling is
-refused at classification, whatever the mission accepted, with one sentence for an amount above
+refused by the split, whatever the mission accepted, with one sentence for an amount above
 the ceiling, an empty ceiling and an unknown currency: `daily_budget: 80 is not within the
 max_daily_budget ceiling of the ad account you named; its owner sets each ceiling on the account
 page, …`. It repeats the amount given and states no fact of the account (ref, ceiling, currency,
@@ -76,7 +71,7 @@ guide, this table, the field's help and the refusal do.
   (`GET /<id>?fields=account_id`) and the call declined unless it belongs to the named ad account.
   Lists go through `/act_<id>/…`, so they never leave the account.
 - **Created paused**: `status` is not an argument of `create_campaign`; the plugin sends `PAUSED`.
-  Activating is `activate`, the highest risk (not accepted at Careful).
+  Activating is `activate`, irreversible: spending starts at once.
 - **Budget sharing always sent**: `create_campaign` sends `is_adset_budget_sharing_enabled` on
   every creation, `0` when the argument is left out or false, `1` when true. The campaign carries
   no budget of its own (the tool takes none), so Meta requires the field.
@@ -84,13 +79,6 @@ guide, this table, the field's help and the refusal do.
   `paging.next` and `paging.previous` (Meta writes `access_token=` into them; `paging.cursors.after`
   is kept for the next page) and any occurrence of the token's value is replaced.
 - Requests are built field by field (form fields); undeclared arguments are refused.
-- **The tree (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
-  root is the "business" (the Business Manager); the grant level keeps the entity `account`,
-  worded "ad account". `list_ad_accounts` emits the root leaf `ad-accounts-list.R`, matched by
-  `read-ad-accounts` ("List ad accounts", at root), split from `read-ads` with
-  `carries_rights_of`; `read-ads` (`account[**].R`) no longer matches it. Every other group and the
-  fallback sit at the ad account.
 - **A call names its ad account** (SDK 6): every tool but `list_ad_accounts` requires
   `ad_account`, never deduced, even when one alone is known. A refusal names and counts no ad
   account and sends to `list_ad_accounts`.
@@ -98,8 +86,12 @@ guide, this table, the field's help and the refusal do.
   id (`GET /me`, the one id Meta gives for what the token stands for), then each ad account with
   `type: account` and `parent` = that id. `list_ad_accounts` is the one part on the root, declined
   when discovery listed no root; the ad account type keeps the id `account`, worded "ad account".
-  The ceilings stay metadata of the ad account, read by `readCall` as before. The six actions keep
-  their 5.x ids; only the fallback `meta-ads.uncategorized-write` drops (`tombe`).
+  The ceilings stay metadata of the ad account, read by `readCall`. `list_ad_accounts` answers
+  each ad account's ref, name, currency and ceilings (no environment). The six actions keep their
+  ids; only the fallback `meta-ads.uncategorized-write` drops (`tombe`).
+- **Discovery reads one page of 100** assigned ad accounts: when Meta names a next page
+  (`paging.next`), the list is flagged as cut (`truncated`), so no ad account past it is marked
+  gone.
 
 ## Use cases and default limits
 

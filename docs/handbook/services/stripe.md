@@ -11,37 +11,33 @@ last_reviewed: 2026-12-18
 `@vaubaan/plugin-stripe`: one account holds an optional test key and an optional live key;
 discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 
-> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
 │  (no action: nothing reaches the account)
-└─ mode  · sorted by hand
-   │  ▸ Read catalog (products, prices, coupons, promotion codes)
-   │  ▸ Read billing history (subscriptions, invoices, charges, payment intents)
-   │  ▸ Read balance, ledger and events (cash position)
-   │  ▸ Read customer PII (email, name, address, phone)
-   │  ▸ Create / update products, prices, coupons, promotion codes
-   │  ▸ Read webhook endpoints (URL, events, status)
-   │  ▸ Create / update / delete a webhook endpoint configuration
-   │  ▸ Mint a webhook signing secret (create_webhook_endpoint)
-   │  ▸ Create a subscription (may charge immediately)
-   │  ▸ Update a subscription (plan, quantity, pause, metadata)
-   │  ▸ Create a draft invoice (no customer notification)
-   │  ▸ Finalize an invoice (locks it, notifies, attempts collection)
-   │  ▸ Create a refund (real money out of the merchant account)
-   │  ▸ Create a payout (moves the balance to the bank account on file)
-   │  ▸ Cancel a subscription (stops future charges)
-   │  ▸ Void a finalized invoice (cannot be undone)
-   │  ▸ Delete a customer (cancels its subscriptions, cannot be undone)
-   │  ▸ Uncategorized Stripe write
-   └─ customer
+└─ mode  · sorted by rules or by hand; rule field: mode
+      ▸ Read catalog (products, prices, coupons, promotion codes)
+      ▸ Read billing history (subscriptions, invoices, charges, payment intents)
+      ▸ Read customer PII (email, name, address, phone)
+      ▸ Read balance, ledger and events (cash position)
+      ▸ Create / update products, prices, coupons, promotion codes
+      ▸ Create a subscription (may charge immediately)
+      ▸ Update a subscription (plan, quantity, pause, metadata)
+      ▸ Cancel a subscription (stops future charges)
+      ▸ Create a draft invoice (no customer notification)
+      ▸ Finalize an invoice (locks it, notifies, attempts collection)
+      ▸ Void a finalized invoice (cannot be undone)
+      ▸ Create a refund (real money out of the merchant account)
+      ▸ Create a payout (moves the balance to the bank account on file)
+      ▸ Delete a customer (cancels its subscriptions, cannot be undone)
+      ▸ Create / update / delete a webhook endpoint configuration
+      ▸ Mint a webhook signing secret (create_webhook_endpoint)
+      ▸ Read webhook endpoints (URL, events, status)
 ```
 
 <!-- resource-tree:end -->

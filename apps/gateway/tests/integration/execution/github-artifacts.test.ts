@@ -16,6 +16,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -137,7 +138,7 @@ async function openRig(
         github.id,
         ['acme/app:main'],
         rightsAtTrustLevels(
-          instance.root.registry.get('github')!.plugin.catalog,
+          catalogOfPlugin(instance.root.registry.get('github')!.plugin),
           trustLevels as MacroActionTrustLevels,
         ),
       ),
@@ -171,7 +172,7 @@ describe('Fetch what a run produced through the door', () => {
   });
 
   it("an agent lists a run's artifacts and reads one under Read at Careful: its files, the text of one", async () => {
-    rig = await openRig({ read: 'careful' });
+    rig = await openRig({ 'github.read-code': 'careful' });
     const listed = answerOf(
       await rig.call(rig.mission, 'github__list_run_artifacts', {
         ...repo,
@@ -203,7 +204,7 @@ describe('Fetch what a run produced through the door', () => {
   });
 
   it('reading an artifact of a run on a branch the mission does not hold is refused; nothing leaves', async () => {
-    rig = await openRig({ read: 'autonomous' }, 'feature/x');
+    rig = await openRig({ 'github.read-code': 'autonomous' }, 'feature/x');
     const body = await rig.call(rig.mission, 'github__read_artifact', {
       ...repo,
       artifact_id: 11,
@@ -220,7 +221,7 @@ describe('Fetch what a run produced through the door', () => {
   });
 
   it('an artifact declared on main whose run is on another branch is declined naming it; nothing is downloaded', async () => {
-    rig = await openRig({ read: 'autonomous' }, 'feature/x');
+    rig = await openRig({ 'github.read-code': 'autonomous' }, 'feature/x');
     const body = await rig.call(rig.mission, 'github__read_artifact', {
       ...repo,
       artifact_id: 11,
@@ -235,7 +236,7 @@ describe('Fetch what a run produced through the door', () => {
   });
 
   it('deleting an artifact is a permission of its own, outside Read: refused under Read, asked first in Run CI at Careful', async () => {
-    rig = await openRig({ read: 'autonomous' });
+    rig = await openRig({ 'github.read-code': 'autonomous' });
     const args = { ...repo, artifact_id: 11, branch: 'main' };
     const refusal = refusalOf(await rig.call(rig.mission, 'github__delete_artifact', args));
     expect(refusal).toMatchObject({ code: 'action-not-granted' });
@@ -243,7 +244,13 @@ describe('Fetch what a run produced through the door', () => {
     expect(rig.upstream.calls).toHaveLength(0);
     await rig.close();
 
-    rig = await openRig({ 'run-ci': 'careful' });
+    rig = await openRig({
+      'github.workflow-start': 'careful',
+      'github.workflow-rerun': 'careful',
+      'github.workflow-cancel': 'careful',
+      'github.artifact-delete': 'careful',
+      'github.deployment-review': 'careful',
+    });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates['github.artifact-delete']).toBe('approval');
     expect(refusalOf(await rig.call(rig.mission, 'github__delete_artifact', args))).toMatchObject({

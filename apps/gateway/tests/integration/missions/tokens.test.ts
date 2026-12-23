@@ -70,7 +70,15 @@ describe('missions: named tokens', () => {
       name: 'Ship the billing page',
       accounts: [
         labelled(root, seeded.github.account, {
-          trustLevels: { read: 'trusting', propose: 'trusting' },
+          trustLevels: {
+            'github.read-code': 'trusting',
+            'github.branch-write': 'trusting',
+            'github.git-push': 'trusting',
+            'github.bulk-file-write': 'trusting',
+            'github.create-pr': 'trusting',
+            'github.branch-delete': 'trusting',
+            'github.force-push': 'trusting',
+          },
         }),
       ],
       ...overrides,

@@ -10,6 +10,7 @@ import { checkMissionActive } from '@vaubaan/gateway-core';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import { loadMissionContext } from '../../../src/server/execution/mission-context';
 import { MissionService, type MissionDraft } from '../../../src/server/missions';
@@ -25,16 +26,47 @@ import { ADA, buildTestRoot, seedInstance, type SeededInstance } from './support
  * Read and propose at Trusting: reads, pushes and pull requests run freely,
  * a force-push or a branch delete asks first.
  */
-const DEVELOPER_TRUST_LEVELS = { read: 'trusting', propose: 'trusting' } as const;
+const DEVELOPER_TRUST_LEVELS = {
+  'github.read-code': 'trusting',
+  'github.branch-write': 'trusting',
+  'github.git-push': 'trusting',
+  'github.bulk-file-write': 'trusting',
+  'github.create-pr': 'trusting',
+  'github.branch-delete': 'trusting',
+  'github.force-push': 'trusting',
+} as const;
 /** What the former Supabase `staging-developer` preset stood for: query, change data, schema and functions. */
 const SUPABASE_STAGING_TRUST_LEVELS = {
-  query: 'trusting',
-  'change-data': 'trusting',
-  'change-schema': 'trusting',
-  'ship-functions': 'trusting',
+  'supabase.read-data': 'trusting',
+  'supabase.storage-object-read': 'trusting',
+  'supabase.storage-signed-url-read': 'trusting',
+  'supabase.functions-read': 'trusting',
+  'supabase.auth-read-users': 'trusting',
+  'supabase.read-managed-schemas': 'trusting',
+  'supabase.bulk-row-write': 'trusting',
+  'supabase.storage-object-write-one': 'trusting',
+  'supabase.storage-bulk-object-write': 'trusting',
+  'supabase.auth-user-write-one': 'trusting',
+  'supabase.auth-user-credential-write': 'trusting',
+  'supabase.auth-generate-link': 'trusting',
+  'supabase.migration-write': 'trusting',
+  'supabase.policy-write': 'trusting',
+  'supabase.extension-write': 'trusting',
+  'supabase.bucket-write': 'trusting',
+  'supabase.functions-body-write': 'trusting',
+  'supabase.functions-deploy': 'trusting',
+  'supabase.function-secret-write': 'trusting',
 } as const;
 /** Watch and deploy on Vercel at Trusting. */
-const VERCEL_DEVELOPER_TRUST_LEVELS = { watch: 'trusting', deploy: 'trusting' } as const;
+const VERCEL_DEVELOPER_TRUST_LEVELS = {
+  'vercel.read-project': 'trusting',
+  'vercel.read-deployment': 'trusting',
+  'vercel.read-env-var': 'trusting',
+  'vercel.firewall-read': 'trusting',
+  'vercel.deploy': 'trusting',
+  'vercel.fetch-deployment-url': 'trusting',
+  'vercel.mint-bypass-token': 'trusting',
+} as const;
 
 /** The GitHub account's repository, and its branches: `main` the default one. */
 const REPO = 'acme/app';
@@ -74,7 +106,7 @@ describe('missions: issue, rotate, revoke', () => {
     const github = root.registry.get('github');
     if (!github) throw new Error('github is not registered');
     return Object.keys(
-      portedRights(rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS)),
+      portedRights(rightsAtTrustLevels(catalogOfPlugin(github.plugin), DEVELOPER_TRUST_LEVELS)),
     );
   }
   const labelId = (accountId: string, name: string) =>
@@ -353,7 +385,7 @@ describe('missions: issue, rotate, revoke', () => {
 
   it('issues a three-account mission, each account with its own labels and rights', async () => {
     sortInto(root, seeded.github.account, {
-      app: { when: ['name main'], with: { trustLevels: { read: 'careful' } } },
+      app: { when: ['name main'], with: { trustLevels: { 'github.read-code': 'careful' } } },
     });
     const result = await issued({
       name: 'Three services',
@@ -588,7 +620,9 @@ describe('missions: issuance context', () => {
     expect(context.find((c) => c.service === 'github')?.status).toBe('expired');
     const preview = await service.preview(seeded.ada, {
       name: 'On an expired account',
-      accounts: [labelled(root, seeded.github.account, { trustLevels: { read: 'careful' } })],
+      accounts: [
+        labelled(root, seeded.github.account, { trustLevels: { 'github.read-code': 'careful' } }),
+      ],
     });
     expect(preview.issues.map((i) => i.code)).toEqual(['account-unavailable']);
   });

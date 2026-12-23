@@ -29,36 +29,32 @@ tested in this repository but has no catalog entry, so no gateway installs it.
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 organization  · root, the account itself
 │  ▸ List the organization's secret names
 │  ▸ List the organization's variables and their values
-├─ secret  · sorted by rules on name (`DEPLOY_*`) or by hand
+├─ secret  · sorted by rules on name (`DEPLOY_*`) or by hand; rule field: visibility
 │     ▸ See which repositories read a secret
 │     ▸ Set an organization secret
 │     ▸ Delete an organization secret
 │     ▸ Name the repositories that read an organization secret
 │     ▸ Let every repository, or every private one, read an organization secret
-│     ▸ Uncategorized write
-└─ variable  · sorted by rules on name (`DEPLOY_*`) or by hand
+└─ variable  · sorted by rules on name (`DEPLOY_*`) or by hand; rule field: visibility
       ▸ Read a variable, and which repositories read it
       ▸ Set an organization variable
       ▸ Delete an organization variable
       ▸ Choose which repositories read an organization variable
-      ▸ Uncategorized write
 ```
 
 <!-- resource-tree:end -->
 
-This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
-
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github-org/src/call.ts) — `readOrgCall`, the one reader of
-  `classify` and `execute`: names, values, visibility, repositories, pages.
-- [`src/classify.ts`](../../../plugins/github-org/src/classify.ts) — what a checked call touches.
+  `parts` and `execute`: names, values, visibility, repositories, pages.
+- [`src/parts.ts`](../../../plugins/github-org/src/parts.ts) — the parts of a checked call.
 - [`src/execute.ts`](../../../plugins/github-org/src/execute.ts) and
   [`src/reach.ts`](../../../plugins/github-org/src/reach.ts) — requests, the reach kept or given,
   discovery.
@@ -66,74 +62,40 @@ This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.y
   [`src/seal.ts`](../../../plugins/github-org/src/seal.ts) — the token check and the sealed box,
   copies of the GitHub plugin's.
 
-## Data model and items
+## Items
 
-One plane, `actions`: the organization's two stores, `actions[secrets]` and
-`actions[variables]` (the organization is the account, never on a path), then `secret[<NAME>]` or
-`variable[<NAME>]`, each `qualifiedBy` its store. Items are `secrets:DEPLOY_KEY` and
-`variables:REGION` (`qualifiedRef`): a secret and a variable may share a name, and the store keeps
-the two refs apart (an account's refs are unique). Virtual leaves: `set`, `delete`,
-`access[all|private|selected]`.
+A secret's ref is `secrets:DEPLOY_KEY`, a variable's `variables:REGION` (`qualifiedRef`, the store
+`STORE` of `identity.ts`): a secret and a variable may share a name, and the store keeps the two
+refs apart (an account's refs are unique). A mission ticks names or the owner's labels (by the
+name pattern `DEPLOY_*`, or by hand). A name made since the last discovery is placed by the host
+(`places_part` of `label-holdings.ts`): held when the account's rules put its part in a label the
+mission holds, `label-not-in-mission` otherwise. A listing names no item: it is one part on the
+organization, the root, and returns every name of the store (every variable with its value),
+those no label holds included. Every other call names its secret or variable and is decided on
+that item's label.
 
-A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_*`, or by hand).
-A name made since the last discovery is placed by the host (`places_part` of `label-holdings.ts`):
-held when the account's rules put its part in a label the mission holds, `label-not-in-mission`
-otherwise. A listing names
-the store and no item (`actions[secrets].secret.R`): it is at root, the **organization** (1.0.0,
-SDK 5.0, [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)), decided by
-root's `list` group, and returns every name of the store (every variable with its value), those
-no label holds included. Every other call names its secret or variable and is decided on that
-item's label. Two grant levels: each group sits at one (P715 §1.6), so `read` and `reach` are split
-per kind; a label's card shows its level's groups (`labels.level`). A secret's `visibility` (`all`, `private`, `selected`) stays in its metadata;
-the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
+## Tool → action
 
-## Tool → slice → risk
+| Tool                         | Request                                                                        | Action(s)                                           |
+| ---------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `list_secrets`               | `GET …/secrets`                                                                | `list-secrets` (organization)                       |
+| `list_secret_repositories`   | `GET …/secrets/{n}/repositories`                                               | `read-secret`                                       |
+| `set_secret`                 | `GET …/secrets/{n}`, (`GET /repos/…`), `GET …/public-key`, `PUT …/secrets/{n}` | `secret-write` (+ reach when `visibility` is given) |
+| `set_secret_repositories`    | `GET …/secrets/{n}`, `GET /repos/…`, `PUT …/secrets/{n}/repositories`          | `secret-reach`                                      |
+| `delete_secret`              | `DELETE …/secrets/{n}`                                                         | `secret-delete`                                     |
+| `list_variables`             | `GET …/variables`                                                              | `list-variables` (organization)                     |
+| `get_variable`               | `GET …/variables/{n}`                                                          | `read`                                              |
+| `list_variable_repositories` | `GET …/variables/{n}/repositories`                                             | `read`                                              |
+| `set_variable`               | `GET …/variables/{n}`, (`GET /repos/…`), `PATCH` or `POST`                     | `variable-write` (+ `variable-reach`)               |
+| `set_variable_repositories`  | `GET …/variables/{n}`, `GET /repos/…`, `PUT …/variables/{n}/repositories`      | `variable-reach`                                    |
+| `delete_variable`            | `DELETE …/variables/{n}`                                                       | `variable-delete`                                   |
 
-`S` = `github-org.actions[secrets].secret`, `V` = `github-org.actions[variables].variable`.
-
-| Tool                         | Request                                                                        | Slice(s)                                                       | Risk                                  |
-| ---------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------- |
-| `list_secrets`               | `GET …/secrets`                                                                | `S.R`                                                          | `list-secrets`                        |
-| `list_secret_repositories`   | `GET …/secrets/{n}/repositories`                                               | `S[n].R`                                                       | `read-secret`                         |
-| `set_secret`                 | `GET …/secrets/{n}`, (`GET /repos/…`), `GET …/public-key`, `PUT …/secrets/{n}` | `S[n].set.W` (+ `S[n].access[v].W` when `visibility` is given) | `secret-write` (+ reach)              |
-| `set_secret_repositories`    | `GET …/secrets/{n}`, `GET /repos/…`, `PUT …/secrets/{n}/repositories`          | `S[n].access[selected].W`                                      | `secret-reach`                        |
-| `delete_secret`              | `DELETE …/secrets/{n}`                                                         | `S[n].delete.W`                                                | `secret-delete`                       |
-| `list_variables`             | `GET …/variables`                                                              | `V.R`                                                          | `list-variables`                      |
-| `get_variable`               | `GET …/variables/{n}`                                                          | `V[n].R`                                                       | `read`                                |
-| `list_variable_repositories` | `GET …/variables/{n}/repositories`                                             | `V[n].R`                                                       | `read`                                |
-| `set_variable`               | `GET …/variables/{n}`, (`GET /repos/…`), `PATCH` or `POST`                     | `V[n].set.W` (+ `V[n].access[v].W`)                            | `variable-write` (+ `variable-reach`) |
-| `set_variable_repositories`  | `GET …/variables/{n}`, `GET /repos/…`, `PUT …/variables/{n}/repositories`      | `V[n].access[selected].W`                                      | `variable-reach`                      |
-| `delete_variable`            | `DELETE …/variables/{n}`                                                       | `V[n].delete.W`                                                | `variable-delete`                     |
-
-`…` is `/orgs/{org}/actions`. `access[selected]` → `secret-reach`, `access[all]` and
-`access[private]` → `secret-reach-wide`; any `access` of a variable → `variable-reach`.
-
-## Risk table
-
-| Risk                  | Row (reason)                   | Verb (level)              | Quota / rate |
-| --------------------- | ------------------------------ | ------------------------- | ------------ |
-| `list-secrets`        | 1 Harmless                     | List (root)               | 1000 / 60    |
-| `list-variables`      | 1 Harmless                     | List (root)               | 1000 / 60    |
-| `read-secret`         | 1 Harmless                     | Read secrets (secret)     | 1000 / 60    |
-| `read`                | 1 Harmless                     | Read variables (variable) | 1000 / 60    |
-| `secret-write`        | 3 Repairable (costly-to-undo)  | Secrets (secret)          | 20 / 5       |
-| `secret-delete`       | 3 Repairable (costly-to-undo)  | Secrets (secret)          | 5 / 2        |
-| `variable-write`      | 3 Repairable (costly-to-undo)  | Variables (variable)      | 50 / 10      |
-| `variable-delete`     | 3 Repairable (costly-to-undo)  | Variables (variable)      | 10 / 2       |
-| `secret-reach`        | 3 Repairable (costly-to-undo)  | Secret reach (secret)     | 20 / 5       |
-| `secret-reach-wide`   | 3 Repairable (costly-to-undo)  | Secret reach (secret)     | 5 / 1        |
-| `variable-reach`      | 2 Worth a look (whole-account) | Variable reach (variable) | 20 / 5       |
-| `uncategorized-write` | 3 (fallback)                   | — (secret, variable)      | —            |
-
-`list-secrets`, `list-variables` and `read-secret` were split from `read` (1.0.0) and carry its
-rights at the gateway's start (`carries_rights_of`), each on the labels of its own level.
-
-No tool lands on the fallback.
+`…` is `/orgs/{org}/actions`. A secret's reach given `selected` is `secret-reach`, `all` or
+`private` `secret-reach-wide`; any reach of a variable is `variable-reach`.
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree: **`organization`**, the root, listed
+The plugin is SDK 6 only ([porting guide](../plugin-sdk-6-porting.md)). The tree: **`organization`**, the root, listed
 first by discovery (its ref the form's organization); under it **`secret`** and **`variable`**,
 each with `parent` the organization and the rule field `visibility` (`all`, `private`,
 `selected`, read at discovery). Refs keep their store (`secrets:DEPLOY_KEY`), so a secret and a
@@ -149,7 +111,7 @@ and the next discovery lists it. A listing is one part on the organization;
 every other call one part per action on its secret or variable, named or not yet discovered,
 with its bare name as the field `name` (the gateway would otherwise name it by its whole ref,
 `secrets:DEPLOY_NEW`, and a rule `name DEPLOY_*` would not place it). The actions keep their 5.x
-ids and splits (checked sample by sample against the 5.x classifier); the catch-all
+ids and splits; the catch-all
 `github-org.uncategorized-write` drops (migration 0083's frozen inputs), and the two listings no
 longer carry the rights of `read` (`carries_rights_of` has no SDK 6 form).
 
@@ -191,6 +153,10 @@ Trusting, Autonomous). The rate ceilings are GitHub's speed, unchanged.
 The reads fall from 1000 to tens: an agent that pages a thousand secrets reads one listing per
 page, and Trusting (×3) or Autonomous (×10) gives that room.
 
+Discovery reads at most 10 pages of 100 secrets and 34 pages of 30 variables. A store whose last
+page read is full may hold more: the list is then flagged as cut (`truncated`), so no secret or
+variable past the limit is marked gone.
+
 ## Invariants
 
 - **A `set_*` that gives no `visibility` touches no reach** (supervisor decision 2026-12-08): an
@@ -202,11 +168,11 @@ page, and Trusting (×3) or Autonomous (×10) gives that room.
   repository (`GET /repos/{owner}/{name}`, its id, its owner checked to be the organization), the
   public key. A decline (`Decline`, `upstream.ts`) sends nothing and says "Nothing was changed".
 - **A secret's value leaves only sealed** (`seal.ts`, libsodium-wrappers-sumo 0.8.4, pinned
-  exactly as in the GitHub plugin): it is no slice, `secretArguments` masks it in the approval
+  exactly as in the GitHub plugin): it is in no part, `secretArguments` masks it in the approval
   view, no answer or refusal quotes it; it stays in the audit's argument fingerprint (threat model
   A9).
 - **Repositories** are `owner/name`; the owner is checked against the organization by the reader
-  at `classify` (the account's public `organization` field) and at `execute` (its credential),
+  at `parts` (the root's ref, the login) and at `execute` (its credential),
   then against GitHub's answer. `set_*_repositories` sends the whole list and is declined on one
   read by `all` or `private`: to name repositories, `set_*` with `visibility: 'selected'`.
 - **Names** are GitHub's grammar (the GitHub plugin's, copied), in capitals, `GITHUB_` refused.

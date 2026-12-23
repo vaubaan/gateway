@@ -190,7 +190,8 @@ vaubaan-entrypoint node apps/gateway/resource-tree.mjs --db /data/store-copy.sql
 ```
 
 Run it from the **new** image (a one-off machine on a copy of the volume): it carries the plugin
-trees of this release (`release-trees.json`, `npm run resource-tree:trees`, checked by a test),
+trees of the release that moved to SDK 6 (`release-trees.json`, frozen from SDK 5.x: nothing
+regenerates it),
 the versions a start installs in place of the outgrown ones. It copies the given file into a
 private temporary folder and never opens it for writing; on that copy it runs the schema
 migrations, the labels move if the store never ran it, then plans steps 3 and 4. The report

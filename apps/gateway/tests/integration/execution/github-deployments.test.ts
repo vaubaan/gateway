@@ -13,6 +13,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -88,7 +89,7 @@ async function openRig(
         github.id,
         ['acme/app:main'],
         rightsAtTrustLevels(
-          instance.root.registry.get('github')!.plugin.catalog,
+          catalogOfPlugin(instance.root.registry.get('github')!.plugin),
           trustLevels as MacroActionTrustLevels,
         ),
       ),
@@ -117,7 +118,10 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it('deployments and environments are read under Read the repository, whatever ref filters the listing', async () => {
-    rig = await openRig({ 'read-repository': 'autonomous' });
+    rig = await openRig({
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
+    });
     const listed = await rig.call(rig.mission, 'github__list_deployments', {
       ...repo,
       ref: 'feature/x',
@@ -133,7 +137,14 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it('the review is a permission of Run CI that asks first under Careful', async () => {
-    rig = await openRig({ read: 'careful', 'run-ci': 'careful' });
+    rig = await openRig({
+      'github.read-code': 'careful',
+      'github.workflow-start': 'careful',
+      'github.workflow-rerun': 'careful',
+      'github.workflow-cancel': 'careful',
+      'github.artifact-delete': 'careful',
+      'github.deployment-review': 'careful',
+    });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates['github.deployment-review']).toBe('approval');
     const refusal = refusalOf(
@@ -147,7 +158,15 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it('a mission that ticked Read, Propose and Ship but not Run CI is refused the review', async () => {
-    rig = await openRig({ read: 'autonomous', propose: 'autonomous', ship: 'autonomous' });
+    rig = await openRig({
+      'github.read-code': 'autonomous',
+      'github.branch-write': 'autonomous',
+      'github.git-push': 'autonomous',
+      'github.bulk-file-write': 'autonomous',
+      'github.create-pr': 'autonomous',
+      'github.branch-delete': 'autonomous',
+      'github.force-push': 'autonomous',
+    });
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__review_pending_deployments', review()),
     );
@@ -157,7 +176,13 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it('under Autonomous a reviewer approves; the activity names the review on the branch of the run', async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' });
+    rig = await openRig({
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+    });
     const body = await rig.call(rig.mission, 'github__review_pending_deployments', review());
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
@@ -176,7 +201,16 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it("a key whose owner is not one of the environment's reviewers is declined naming it", async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' }, false);
+    rig = await openRig(
+      {
+        'github.workflow-start': 'autonomous',
+        'github.workflow-rerun': 'autonomous',
+        'github.workflow-cancel': 'autonomous',
+        'github.artifact-delete': 'autonomous',
+        'github.deployment-review': 'autonomous',
+      },
+      false,
+    );
     const body = await rig.call(rig.mission, 'github__review_pending_deployments', review());
     // Declined by the plugin: the structured refusal call-declined (spec §4.1).
     expect((body.error?.data as { code?: string } | undefined)?.code).toBe('call-declined');
@@ -187,7 +221,13 @@ describe('Follow deployments through the door: reads at root, the review under R
   });
 
   it('a review declared on a branch the mission does not hold is refused, its request citing it; nothing leaves', async () => {
-    rig = await openRig({ 'run-ci': 'autonomous' });
+    rig = await openRig({
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+    });
     const body = await rig.call(
       rig.mission,
       'github__review_pending_deployments',

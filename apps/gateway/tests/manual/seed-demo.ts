@@ -10,8 +10,8 @@
  *   - a GitHub account owned by that user, with two repositories. Its
  *     credential is a placeholder token: enough to issue a mission and list
  *     tools, not to call GitHub;
- *   - the account sorted: one repository in a label with the rights of the plugin's Read
- *     macro-action at Careful (the same on "account"), the other in none;
+ *   - the account sorted: one repository in a label with the plugin's `github.read-code`
+ *     at Careful (the same on "account"), the other in none;
  *   - a mission picking that label, issued through `MissionService.issue` like the
  *     Missions page does.
  *
@@ -22,6 +22,7 @@
  */
 import { buildRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
+import { catalogOfPlugin } from '../../src/server/accounts/actions-catalog';
 import { REPOSITORY_PLUGINS } from '../support/plugins/repository';
 import { heldBy, rightsAtTrustLevels } from '../support/store/labels';
 
@@ -54,13 +55,13 @@ async function main(): Promise<void> {
     if (!github) throw new Error('the github plugin is not in the repository');
     const issued = await root.missions.service.issue(user, {
       name: 'Read the app repository',
-      // The app repository in a label with the reads of "Read" at Careful; acme/infra in none.
+      // The app repository in a label with github.read-code at Careful; acme/infra in none.
       accounts: [
         heldBy(
           store,
           account.id,
           ['acme/app'],
-          rightsAtTrustLevels(github.catalog, { read: 'careful' }),
+          rightsAtTrustLevels(catalogOfPlugin(github), { 'github.read-code': 'careful' }),
         ),
       ],
     });

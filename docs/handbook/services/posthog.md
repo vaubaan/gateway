@@ -13,26 +13,21 @@ REST API. The model and its reasons are product rules: spec [`posthog.md`](../..
 why not PostHog's MCP server: ADR
 [posthog-tools-from-the-rest-api](../../decisions/posthog-tools-from-the-rest-api.md).
 
-> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
 │  (no action: nothing reaches the account)
 └─ project  · sorted by rules on name (`*-staging`) or by hand
-   │  ▸ Read dashboards, insights, flags, experiments and errors
-   │  ▸ Query the project's events in SQL
-   │  ▸ Save an insight, a dashboard or an annotation
-   │  ▸ Create, change, enable or disable a feature flag
-   │  ▸ Delete a feature flag
-   │  ▸ Uncategorized write
-   └─ dashboard
-      └─ feature flag
+      ▸ Read dashboards, insights, flags, experiments and errors
+      ▸ Query the project's events in SQL
+      ▸ Save an insight, a dashboard or an annotation
+      ▸ Create, change, enable or disable a feature flag
+      ▸ Delete a feature flag
 ```
 
 <!-- resource-tree:end -->
@@ -41,9 +36,13 @@ account  · root, the account itself
 
 - [`src/call.ts`](../../../plugins/posthog/src/call.ts) — `readCall`, the one reader: declared
   arguments, project, then the tool (an unknown one refused by `readTool`'s default) and
-  grammars, then the slices **and** the request. `classify` keeps the first, `execute` the second.
+  grammars, then the slices **and** the request. `parts` turns the first into actions, `execute`
+  sends the second.
 - [`src/execute.ts`](../../../plugins/posthog/src/execute.ts) — the region host, `request`,
-  discovery.
+  discovery. A discovery cut by a cap while PostHog holds more (over `MAX_ORGANIZATIONS`
+  organizations, a project page with a `next` link, a key limited to more than
+  `MAX_PROJECTS_PER_ORGANIZATION` projects) returns `truncated: true`: the host marks no unseen
+  project as gone.
 - [`src/parts.ts`](../../../plugins/posthog/src/parts.ts) — SDK 6: the parts of a call, read off
   the same `readCall`; [`src/actions.yaml`](../../../plugins/posthog/src/actions.yaml) and
   [`src/resource-types.ts`](../../../plugins/posthog/src/resource-types.ts) declare what they name.
@@ -67,9 +66,9 @@ account  · root, the account itself
   sends to the mission's catalog (`GET /mcp/catalog`).
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every id is kept but the fallback `posthog.uncategorized-write`, which drops (`tombe`). The 5.x
-  declaration stays beside SDK 6 until the host switches.
+  classifier, catalog, paths and data model are gone (lot 7).
 - **Requests are built field by field** in `readCall`; undeclared arguments are refused in
-  `classify` and again in `execute` (the same reader). `query` (an insight's) and `filters` (a
+  `parts` and again in `execute` (the same reader). `query` (an insight's) and `filters` (a
   flag's) are forwarded as the objects given: they are the content of the write, not an
   identifier.
 - **Identifiers are checked, never escaped**: numeric ids `^[1-9][0-9]{0,17}$`, an error issue a

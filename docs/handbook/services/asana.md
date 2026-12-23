@@ -16,29 +16,25 @@ tracks:
 the REST API (`https://app.asana.com/api/1.0`), with a personal access token. One resource per
 project; no service label. Rules common to every plugin: [services README](README.md).
 
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
 │  ▸ List the projects of the mission
-└─ project  · sorted by rules on name (`client-*`) or by hand
-   │  ▸ Read projects and sections
-   │  ▸ Read tasks
-   │  ▸ Read comments
-   │  ▸ Create tasks
-   │  ▸ Change tasks
-   │  ▸ Rewrite task names and descriptions
-   │  ▸ Comment on tasks
-   │  ▸ Delete tasks
-   │  ▸ Uncategorized write
-   └─ section
-      └─ task
+└─ workspace  · sorted by rules or by hand
+   └─ project  · sorted by rules on name (`client-*`) or by hand; rule field: team
+         ▸ Read projects and sections
+         ▸ Read tasks
+         ▸ Read comments
+         ▸ Create tasks
+         ▸ Change tasks
+         ▸ Rewrite task names and descriptions
+         ▸ Comment on tasks
+         ▸ Delete tasks
 ```
 
 <!-- resource-tree:end -->
@@ -46,71 +42,18 @@ account  · root, the account itself
 ## Start here
 
 - [`src/call.ts`](../../../plugins/asana/src/call.ts) — `readCall`, the one reader shared by
-  classify and execute: the project resolved against the mission, every value through its grammar.
+  `parts` and `execute`: the project resolved against the mission, every value through its grammar.
 - [`src/membership.ts`](../../../plugins/asana/src/membership.ts) — the proof that a task or a
   section is in the project the call names.
 - [`src/execute.ts`](../../../plugins/asana/src/execute.ts) — proof first, then the request built
   field by field; `shapeTask` cuts other projects out of an answer.
 - [`src/discovery.ts`](../../../plugins/asana/src/discovery.ts) — workspaces, then projects.
 
-## 1. Data model
+## 1. Edge cases
 
-Two planes. `account` holds the root leaf `projects-list` alone. `work`: `project` (the resource) → `section`
-(`one`, `unbounded`) and `task` (`one`, `unbounded`) → `comment` (`one`, `unbounded`), and the verb
-leaves `rewrite` and `delete` under `task`. A subtask is a `task` under the project it belongs to through its
-ancestors. No service label (Asana has no such word).
-
-## 2. Tool → slice mapping
-
-Read in [`src/classify.ts`](../../../plugins/asana/src/classify.ts) (`slicesOf`); the table is in the
-plugin [README](../../../plugins/asana/README.md#tools). Every slice is rooted at
-`project[<the project the call names>]`, except `list_projects`, which emits the root leaf
-`projects-list.R` (a list naming the projects would be decided on their labels); `delete_task` emits two slices (`task[t].W` and `task[t].delete.W`), and so does
-`update_task` with `name` or `notes` (`task[t].W` and `task[t].rewrite.W`).
-
-## 3. Catalog and macro-actions
-
-**The tree (SDK 5.0, ADR
-[a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
-root is the "account" (one user's token, every workspace of that user). Only `browse-projects`
-("List projects": `read-projects-list`, split from `project-read` with `carries_rights_of`) sits
-at root; every other group and the fallback sit at the project.
-
-Nine named risks and `asana.uncategorized-write`, in `browse-projects` (read-projects-list), `read` (project-read, task-read,
-comment-read), `work` (task-create, task-update, task-rewrite, comment-create) and `clean-up`
-(task-delete). The patterns do not overlap except by design: `task[*].W` does not match
-`task[t].comment.W`, `task[t].rewrite.W` nor `task[t].delete.W`, so commenting never needs
-`task-update`; a deletion and a rewrite carry two risks because the classifier emits two slices.
-`task-update` is `reversible` (assignee, dates, completion and section are set back as easily),
-so routine work runs freely at every trust level; `task-rewrite` (a name or description
-overwritten, no history) and `task-delete` are `costly` (ask at Careful and Trusting);
-`comment-read` is `pii` (asks at Careful). `task-read` declares
-`infra_limits.calls_per_minute_max: 60`, Asana's search limit: no mission's rate for it exceeds
-it. Each macro-action's `narrative` is in the catalog.
-
-## 4. Coverage
-
-| Tool                   | Risks touched                                                          |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `asana__list_projects` | `asana.read-projects-list`                                             |
-| `asana__get_project`   | `asana.project-read`                                                   |
-| `asana__list_sections` | `asana.project-read`                                                   |
-| `asana__list_tasks`    | `asana.task-read`                                                      |
-| `asana__search_tasks`  | `asana.task-read`                                                      |
-| `asana__get_task`      | `asana.task-read`                                                      |
-| `asana__list_comments` | `asana.comment-read`                                                   |
-| `asana__create_task`   | `asana.task-create`                                                    |
-| `asana__update_task`   | `asana.task-update`; with `name` or `notes`, also `asana.task-rewrite` |
-| `asana__add_comment`   | `asana.comment-create`                                                 |
-| `asana__delete_task`   | `asana.task-update`, `asana.task-delete`                               |
-
-No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
-
-## 5. Edge cases
-
-- **The project binding is proven in `execute`, not in `classify`.** A task gid says nothing about
-  its project and classification is pure, so every task tool takes `project` (checked by
-  `resolveProject` against the projects given, never deduced when absent) and `task_gid`, and the slice names the project the caller claims.
+- **The project binding is proven in `execute`, not in `parts`.** A task gid says nothing about
+  its project and the split is pure, so every task tool takes `project` (checked by
+  `resolveProject` against the projects given, never deduced when absent) and `task_gid`, and the part names the project the caller claims.
   Before anything else is sent or returned, `proveTaskInProject` reads
   `GET /tasks/{t}?opt_fields=projects.gid,memberships.project.gid,parent.gid` and refuses
   (`task '…' is not in project '…'`, an `ExecutorRefusal`) when the project is not among them. The
@@ -132,23 +75,21 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
   standard 150 or 1,500 a minute). Without Premium Asana answers 402, thrown as `UpstreamHttpError`.
   The workspace gid comes from the resource metadata (refused when missing: refresh the account);
   the project is a filter (`projects.any`), so results stay in the project. The 60 a minute is the
-  `calls_per_minute_max` of `task-read`: it bounds list and get calls too, which Asana would allow
-  faster, so a mission never outruns the search limit whatever its trust level.
-- **Rewriting is priced apart from changing.** `update_task` emits `task[t].rewrite.W` beside
-  `task[t].W` only when it carries `name` or `notes` (an empty `notes` clears the description,
+  `rate_ceiling` of `task-read` in `src/actions.yaml`: it bounds list and get calls too, which
+  Asana would allow faster, so a mission never outruns the search limit whatever its trust level.
+- **Rewriting is priced apart from changing.** `update_task` carries `task-rewrite` beside
+  `task-update` only when it carries `name` or `notes` (an empty `notes` clears the description,
   which is a rewrite too). Assignee, dates, completion and section are undone by setting them back;
-  a description Asana keeps no history of is not. A deletion never emits the rewrite leaf.
+  a description Asana keeps no history of is not. A deletion never carries `task-rewrite`.
 - **401 versus 403**: the SDK maps both to `UpstreamAuthError`, and Asana answers 403 for an object
   the account cannot open as well as for a refused token. The gateway expires an account on 401
   only, so a 403 on one task leaves the account connected.
 - **`me` as assignee** is passed to Asana as the literal `me`, the connected account. Any other
-  assignee is a user gid: the classifier never parses an email address.
-- **No service label**: no risk is label-scoped. A resource's
-  label, if its owner sets one, prices nothing.
+  assignee is a user gid: the split never parses an email address.
 - **Comments**: `GET /tasks/{t}/stories` is asked with `resource_subtype=comment_added`, and the
   answer is filtered on that subtype again, since stories also carry system events.
 
-## 6. Credential, discovery, execution, tests
+## 2. Credential, discovery, execution, tests
 
 - **Credential**: `api-key`, field `personal_access_token`, pattern `^\S{20,512}$` (Asana: treat
   tokens as opaque). `permissions: []` with `noPermissionChoice` (a PAT has no scopes); expiry `none` (PATs are "persistent by
@@ -174,7 +115,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
   argument the tool does not declare is never read nor sent; no `undeclaredArgumentDenial`.
 - **Tests**: `npx vitest run plugins/asana`; the samples feed the kit and the identifier proof
   (`routes: world()` so executions reach their writes); `identifiers.test.ts` feeds hostile values
-  to every gid position on both sides.
+  to every gid position on both sides; `refusals.test.ts` holds every refusal of the split.
 
 ## Tools deliberately left out
 
@@ -185,9 +126,9 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
 - Writing custom fields: their definitions are workspace objects a task write would reach.
 - Portfolios and goals: they span projects outside a mission.
 - Webhooks: a standing subscription outlives the call that creates it.
-- The batch API: one call would carry many unclassified requests.
+- The batch API: one call would carry many requests the split never reads.
 - Listing users: the directory of the workspace is not a project's.
-- An assignee by email: a gid or `me` only, so the classifier never parses an address.
+- An assignee by email: a gid or `me` only, so the split never parses an address.
 
 ## SDK 6: tree, use cases and default limits
 

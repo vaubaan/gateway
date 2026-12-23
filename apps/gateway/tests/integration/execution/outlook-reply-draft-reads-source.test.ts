@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -81,7 +82,10 @@ describe('an Outlook reply draft reads the message it quotes', () => {
         metadata: {},
       }),
     });
-    store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(outlookPlugin.paths));
+    store.accountSorting.ensureUnsortedLabels(
+      account.id,
+      unsortedLevelsOf(labelPathsOf(outlookPlugin)),
+    );
     await store.accounts.syncDiscoveredResources(account.id, [
       {
         ref: ACCOUNT_ID,

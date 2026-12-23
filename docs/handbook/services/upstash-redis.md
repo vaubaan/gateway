@@ -11,31 +11,26 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-upstash-redis`: Upstash Management API and each database's REST data API under one
 plane, the database as resource, labelled by its owner only; no risk depends on a label. No upstream MCP server.
 
-> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
-
 <!-- resource-tree:begin -->
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
+Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
 │  ▸ List the databases of the mission (Management API)
 │  ▸ Create a new database (Management API)
-│  ▸ Uncategorized Upstash Redis write
 └─ database  · sorted by rules on name (`*-prod`) or by hand
-   │  ▸ Read database details / stats (Management API reads)
-   │  ▸ Read usage statistics
-   │  ▸ Read Redis data (GET, KEYS, SCAN, HGETALL, LRANGE, SMEMBERS, TTL, DBSIZE)
-   │  ▸ Write Redis data (SET, HSET, LPUSH, SADD — without a time to live)
-   │  ▸ Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME)
-   │  ▸ FLUSHDB / FLUSHALL — mass data deletion via the execute tool
-   │  ▸ Rename database (Management API)
-   │  ▸ Delete an entire database (Management API)
-   │  ▸ Generic execute — scripts, administration and any uncategorized Redis command
-   │  ▸ Uncategorized Upstash Redis write
-   └─ key space
+      ▸ Read database details / stats (Management API reads)
+      ▸ Read Redis data (GET, KEYS, SCAN, HGETALL, LRANGE, SMEMBERS, TTL, DBSIZE)
+      ▸ Write Redis data (SET, HSET, LPUSH, SADD — without a time to live)
+      ▸ Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME)
+      ▸ FLUSHDB / FLUSHALL — mass data deletion via the execute tool
+      ▸ Generic execute — scripts, administration and any uncategorized Redis command
+      ▸ Delete an entire database (Management API)
+      ▸ Rename database (Management API)
+      ▸ Read usage statistics
 ```
 
 <!-- resource-tree:end -->

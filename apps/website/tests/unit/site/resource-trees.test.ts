@@ -1,6 +1,7 @@
 /**
  * The resource tree each plugin's handbook opens on (`src/content/resource-trees.ts`):
- * rendered from the plugin's declaration, never written by hand.
+ * rendered from the plugin's SDK 6 declaration (resource types and actions), never written
+ * by hand.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,39 +22,37 @@ import {
   withResourceTree,
 } from '../../../src/content/resource-trees';
 
-function plugin(
-  paths: Partial<ServicePlugin['paths']>,
-  macroActions: { id: string; label: string; level: string; risks: string[] }[],
-  fallbackLevels: string[],
-): Pick<ServicePlugin, 'paths' | 'catalog'> {
-  const risks = macroActions.flatMap((a) => a.risks);
+type Type = NonNullable<ServicePlugin['resourceTypes']>[number];
+type Action = NonNullable<ServicePlugin['actions']>[number];
+
+const word = (one: string): Type['word'] => ({ one, other: `${one}s` });
+
+/** An action of the true SDK 6 shape on `type`. */
+function action(id: string, type: string, extra: Partial<Action> = {}): Action {
   return {
-    paths: {
-      root: { word: { one: 'account', other: 'accounts' } },
-      levels: [],
-      grant: [],
-      userLabels: [],
-      ruleCanName: [],
-      ...paths,
+    id: `x.${id}`,
+    type,
+    label: `Label of ${id}`,
+    reason: 'A reason.',
+    facts: {
+      reversibility: 'reversible',
+      blast: 'single',
+      data: 'data',
+      cost: 'free',
+      visibility: 'internal',
     },
-    catalog: {
-      risks: [
-        ...risks.map((id) => ({ id: `x.${id}`, label: `Label of ${id}` })),
-        {
-          id: 'x.uncategorized-write',
-          label: 'Uncategorized write',
-          fallback: true,
-          levels: fallbackLevels,
-        },
-      ],
-      macro_actions: macroActions.map(({ risks: ids, ...a }) => ({
-        ...a,
-        description: '',
-        entries: ids.map((id) => ({ risk_id: `x.${id}` })),
-      })),
-    } as unknown as ServicePlugin['catalog'],
+    defaultLimit: { limit: 10, periodSeconds: 86_400 },
+    ...extra,
   };
 }
+
+/** A zone service: an account, its zones and lists, a zone's records. */
+const TYPES: Type[] = [
+  { id: 'account', word: word('account') },
+  { id: 'zone', word: word('zone'), parent: 'account', example: '*.dev' },
+  { id: 'record', word: word('record'), parent: 'zone', nameWord: 'host' },
+  { id: 'list', word: word('list'), parent: 'account' },
+];
 
 describe('the resource trees of the handbooks', () => {
   it(`every plugin's handbook opens on the tree of its declaration (else: ${RESOURCE_TREES_COMMAND})`, async () => {
@@ -64,26 +63,26 @@ describe('the resource trees of the handbooks', () => {
     }
   }, 60_000);
 
-  it('hangs the types a mission picks labels of from root, the types below from the one above, folds the types above into root, and lists the actions of each', () => {
-    const tree = resourceTree(
-      plugin(
-        {
-          levels: [
-            { entity: 'org', word: { one: 'organization', other: 'organizations' } },
-            { entity: 'zone', word: { one: 'zone', other: 'zones' } },
-            { entity: 'record', word: { one: 'record', other: 'records' } },
-            { entity: 'list', word: { one: 'list', other: 'lists' } },
-          ],
-          grant: ['zone', 'list'],
-          userLabels: [{ level: 'zone', pattern: { on: 'name', example: '*.dev' }, byHand: true }],
-        },
-        [
-          { id: 'see', label: 'See the account', level: 'root', risks: ['list-zones'] },
-          { id: 'edit', label: 'Edit records', level: 'zone', risks: ['edit-record', 'purge'] },
-        ],
-        ['zone'],
-      ),
-    );
+  it('hangs each type from the one it names as parent, root first, in declaration order', () => {
+    const tree = resourceTree({ resourceTypes: TYPES, actions: [action('see', 'account')] });
+    expect(tree.split('\n').filter((line) => !line.includes('▸'))).toEqual([
+      'account  · root, the account itself',
+      '├─ zone  · sorted by rules on name (`*.dev`) or by hand',
+      '│  └─ record  · sorted by rules or by hand',
+      '└─ list  · sorted by rules or by hand',
+    ]);
+  });
+
+  it("lists the label of each action under its type, root's at root, in declaration order", () => {
+    const tree = resourceTree({
+      resourceTypes: TYPES,
+      actions: [
+        action('list-zones', 'account'),
+        action('edit-record', 'zone'),
+        action('purge', 'zone'),
+        action('read-record', 'record'),
+      ],
+    });
     expect(tree).toBe(
       [
         'account  · root, the account itself',
@@ -91,25 +90,64 @@ describe('the resource trees of the handbooks', () => {
         '├─ zone  · sorted by rules on name (`*.dev`) or by hand',
         '│  │  ▸ Label of edit-record',
         '│  │  ▸ Label of purge',
-        '│  │  ▸ Uncategorized write',
-        '│  └─ record',
-        '└─ list',
+        '│  └─ record  · sorted by rules or by hand',
+        '│        ▸ Label of read-record',
+        '└─ list  · sorted by rules or by hand',
       ].join('\n'),
     );
   });
 
+  it('leaves out a deprecated action', () => {
+    const tree = resourceTree({
+      resourceTypes: TYPES,
+      actions: [action('see', 'account'), action('old', 'account', { deprecated: true })],
+    });
+    expect(tree).toContain('▸ Label of see');
+    expect(tree).not.toContain('Label of old');
+  });
+
   it('says so when nothing sits at root', () => {
-    const tree = resourceTree(
-      plugin(
-        {
-          levels: [{ entity: 'drive', word: { one: 'drive', other: 'drives' } }],
-          grant: ['drive'],
-        },
-        [{ id: 'read', label: 'Read', level: 'drive', risks: ['read'] }],
-        ['drive'],
-      ),
-    );
+    const tree = resourceTree({ resourceTypes: TYPES, actions: [action('purge', 'zone')] });
     expect(tree.split('\n')[1]).toBe('│  (no action: nothing reaches the account)');
+  });
+
+  it("says what a type's rules test: its name word with its example, then its rule fields", () => {
+    const tree = resourceTree({
+      resourceTypes: [
+        { id: 'account', word: word('account') },
+        {
+          id: 'record',
+          word: word('record'),
+          parent: 'account',
+          nameWord: 'host',
+          example: 'www-*',
+          fields: [
+            { name: 'env', word: 'environment', values: ['prod', 'dev'] },
+            { name: 'kind', word: 'kind' },
+          ],
+        },
+      ],
+      actions: [action('see', 'account')],
+    });
+    expect(tree.split('\n')[2]).toBe(
+      '└─ record  · sorted by rules on host (`www-*`) or by hand; rule field: environment, kind',
+    );
+  });
+
+  it('refuses a declaration with no root type', () => {
+    expect(() =>
+      resourceTree({ resourceTypes: [{ id: 'zone', word: word('zone'), parent: 'x' }] }),
+    ).toThrow('the plugin declares no root type');
+  });
+
+  it('names the two files it is generated from and the command that writes it', () => {
+    const block = resourceTreeBlock({ resourceTypes: TYPES, actions: [] });
+    expect(block).toContain(
+      `Generated from \`src/resource-types.ts\` and \`src/actions.yaml\` by \`${RESOURCE_TREES_COMMAND}\`; do not edit.`,
+    );
+    expect(block.startsWith(`${RESOURCE_TREE_BEGIN}\n`)).toBe(true);
+    expect(block.endsWith(`\n${RESOURCE_TREE_END}`)).toBe(true);
+    expect(block).not.toMatch(/paths\.ts|risk-catalog|Uncategorized/);
   });
 
   it('replaces the block between its markers, or inserts it before the first section', () => {

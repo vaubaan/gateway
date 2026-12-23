@@ -7,6 +7,7 @@ import { EmptyState, InboxFrame, PageHeader, SummaryLine } from '@/components/ui
 import { DOC_PAGES, PAGES, REQUEST_WORDS, ROUTES } from '@/lib/vocabulary';
 import type { GatewayRoot } from '@/server/compose';
 import { riskExplainer } from '@/lib/services/reference';
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 import type { RequestSummary, RequestView as View, WaitingItem } from '@/server/requests';
 import type { UserRecord } from '@/server/store/types';
 import type { Row } from '@/lib/vocabulary';
@@ -34,7 +35,7 @@ export async function loadInbox(root: GatewayRoot, user: UserRecord): Promise<In
 
 /** The row of each permission a request is about, from the catalogs of the plugins. */
 export function rowsOfRequest(root: GatewayRoot, view: View): Record<RiskId, Row | undefined> {
-  const explain = riskExplainer(root.registry);
+  const explain = riskExplainer(root.registry, catalogOfPlugin);
   const rows: Record<RiskId, Row | undefined> = {};
   for (const risk of view.request.risks) rows[risk.risk_id] = explain(risk.risk_id)?.row;
   return rows;

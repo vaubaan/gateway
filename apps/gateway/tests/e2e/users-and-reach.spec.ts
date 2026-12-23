@@ -107,8 +107,11 @@ test('add a user, who issues on the account; remove them: the mission and its ke
   // Ines sorts her branches into two labels: one that reads, one that also ships.
   await setAccountLabels(request, accountId, {
     labels: {
-      release: { when: ['name release-*'], levels: { read: 'careful', ship: 'careful' } },
-      docs: { when: ['name *'], levels: { read: 'careful' } },
+      release: {
+        when: ['name release-*'],
+        levels: { 'github.read-code': 'careful', 'github.branch-write': 'careful' },
+      },
+      docs: { when: ['name *'], levels: { 'github.read-code': 'careful' } },
     },
   });
 

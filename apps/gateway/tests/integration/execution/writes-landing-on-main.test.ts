@@ -12,6 +12,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
@@ -53,14 +54,23 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       repository: 'acme/app',
       branches: ['main', 'feat/x'],
     });
-    const catalog = rig.root.registry.get('github')!.plugin.catalog;
+    const catalog = catalogOfPlugin(rig.root.registry.get('github')!.plugin);
     const rights = rightsAtTrustLevels(catalog, {
-      read: 'autonomous',
-      search: 'autonomous',
-      propose: 'autonomous',
-      ship: 'autonomous',
-      'run-ci': 'autonomous',
-      administer: 'autonomous',
+      'github.read-code': 'autonomous',
+      'github.search-global': 'autonomous',
+      'github.branch-write': 'autonomous',
+      'github.git-push': 'autonomous',
+      'github.bulk-file-write': 'autonomous',
+      'github.create-pr': 'autonomous',
+      'github.branch-delete': 'autonomous',
+      'github.force-push': 'autonomous',
+      'github.workflow-start': 'autonomous',
+      'github.workflow-rerun': 'autonomous',
+      'github.workflow-cancel': 'autonomous',
+      'github.artifact-delete': 'autonomous',
+      'github.deployment-review': 'autonomous',
+      'github.branch-protection-write': 'autonomous',
+      'github.workflow-write-via-file': 'autonomous',
     });
     // Each label the rights of its type (risk model §4.7).
     const branch = rightsOfType(rights, githubPlugin, 'branch');

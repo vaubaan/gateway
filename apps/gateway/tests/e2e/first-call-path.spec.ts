@@ -97,8 +97,8 @@ test('from a first account, connected like any other, to the first governed call
   // The user sorts the account: every branch in "code", read at Careful, and the built-in
   // root (the whole repository: the branch list) read at Careful.
   await setAccountLabels(request, accountId ?? '', {
-    labels: { code: { when: ['name *'], levels: { read: 'careful' } } },
-    account: { 'read-repository': 'careful' },
+    labels: { code: { when: ['name *'], levels: { 'github.read-code': 'careful' } } },
+    account: { 'github.read-meta': 'careful', 'github.read-repository': 'careful' },
   });
 
   // The home offers the next step too, "New mission", on the blank form.

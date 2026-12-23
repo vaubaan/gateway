@@ -8,8 +8,7 @@
     "build": "next build && node ../../scripts/build-commands.mjs",
     "start": "next start",
     "type-check": "tsc --noEmit",
-    "vaubaan:schemas": "tsx scripts/write-vaubaan-tool-schemas.ts",
-    "resource-tree:trees": "tsx scripts/write-release-trees.ts"
+    "vaubaan:schemas": "tsx scripts/write-vaubaan-tool-schemas.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

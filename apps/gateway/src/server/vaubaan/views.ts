@@ -85,8 +85,6 @@ export interface AccountView {
   readonly display_name: string;
   /** `active`, or `expired`: missions on it fail until one of its users reconnects it. */
   readonly status: string;
-  /** The service label is read on each call (Vercel's environments), not off the resources. */
-  readonly label_read_on_call: boolean;
   /** The labels a mission may pick, in the account's order. */
   readonly labels: readonly LabelView[];
   /**
@@ -133,9 +131,6 @@ export function accountView(account: IssuanceAccount): AccountView {
     service_label: account.service_label,
     display_name: account.display_name,
     status: account.status,
-    // No plugin reads a service label on the call since SDK 6 (`IssuanceAccount` no longer
-    // carries it); the field stays in the answer agents read until its fate is decided.
-    label_read_on_call: false,
     labels: account.labels.map(labelView),
     in_unsorted: account.resources
       .filter((r) => !r.stale && !r.self && !placed.has(r.id))

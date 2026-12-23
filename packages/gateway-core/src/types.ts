@@ -17,7 +17,6 @@
 import type {
   Account,
   AccountResource,
-  IdentifierLabel,
   Mission,
   MissionPolicy,
   MissionLog,
@@ -103,10 +102,6 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  account-settings-live-outside-the-key), handed to the plugin's classifier
    *  and executor. Never secret. Absent: none. */
   readonly settings?: Readonly<Record<string, string>>;
-  /** The owner's labels of the account at the levels its plugin declares as qualifying
-   *  permissions (Gmail's correspondents), read at this call: handed to the classifier
-   *  and the executor, and their names resolve the label a slice names there. Absent: none. */
-  readonly labels?: readonly IdentifierLabel[];
   /** The mission holds labels on the account, matched at each call: said in the
    *  `label-not-in-mission` hint. Absent: false. */
   readonly holds_labels?: boolean;

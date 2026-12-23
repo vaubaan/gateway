@@ -16,6 +16,7 @@ import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import sodium from 'libsodium-wrappers-sumo';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
@@ -90,7 +91,7 @@ async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<R
         github.id,
         ['acme/app:main'],
         rightsAtTrustLevels(
-          instance.root.registry.get('github')!.plugin.catalog,
+          catalogOfPlugin(instance.root.registry.get('github')!.plugin),
           trustLevels as MacroActionTrustLevels,
         ),
       ),
@@ -149,7 +150,7 @@ describe('Secrets and variables through the door: reads at root, each write its 
   });
 
   it('secret names and variables are read under Read the repository, at root, on a mission holding main only', async () => {
-    rig = await openRig({ 'read-repository': 'careful' });
+    rig = await openRig({ 'github.read-meta': 'careful', 'github.read-repository': 'careful' });
     for (const tool of ['github__list_secrets', 'github__list_variables']) {
       const body = await rig.call(rig.mission, tool, repo);
       expect(body.error).toBeUndefined();
@@ -158,7 +159,14 @@ describe('Secrets and variables through the door: reads at root, each write its 
   });
 
   it('each write is a permission of its own, under Administer the repository, asked first under Careful and Trusting', async () => {
-    rig = await openRig({ 'read-repository': 'autonomous', 'administer-repository': 'trusting' });
+    rig = await openRig({
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
+      'github.secret-write': 'trusting',
+      'github.secret-delete': 'trusting',
+      'github.variable-write': 'trusting',
+      'github.variable-delete': 'trusting',
+    });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates).toMatchObject({
       'github.secret-write': 'approval',
@@ -179,7 +187,10 @@ describe('Secrets and variables through the door: reads at root, each write its 
   });
 
   it('a mission that ticked Read the repository only is refused every write; the refusal holds no value', async () => {
-    rig = await openRig({ 'read-repository': 'autonomous' });
+    rig = await openRig({
+      'github.read-meta': 'autonomous',
+      'github.read-repository': 'autonomous',
+    });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.secret-write']);
@@ -192,7 +203,12 @@ describe('Secrets and variables through the door: reads at root, each write its 
   });
 
   it('under Autonomous the writes run on the repository; the activity names the action on the repository, never the value', async () => {
-    rig = await openRig({ 'administer-repository': 'autonomous' });
+    rig = await openRig({
+      'github.secret-write': 'autonomous',
+      'github.secret-delete': 'autonomous',
+      'github.variable-write': 'autonomous',
+      'github.variable-delete': 'autonomous',
+    });
     const body = await rig.call(rig.mission, 'github__set_secret', SET_SECRET);
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
@@ -236,7 +252,12 @@ describe('Secrets and variables through the door: reads at root, each write its 
   });
 
   it('asked first: the approval view masks the value, the replay seals it, nothing keeps it', async () => {
-    rig = await openRig({ 'administer-repository': 'careful' });
+    rig = await openRig({
+      'github.secret-write': 'careful',
+      'github.secret-delete': 'careful',
+      'github.variable-write': 'careful',
+      'github.variable-delete': 'careful',
+    });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'approval-required', risk_id: 'github.secret-write' });
     const url = String(refusal.request_url);

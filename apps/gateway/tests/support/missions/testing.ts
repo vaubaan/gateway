@@ -9,7 +9,6 @@
  * account and its resources straight through the store repositories, the
  * way the Accounts feature will, for the integration and browser tests.
  */
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { RiskCatalog } from '@vaubaan/shared';
 
 import type { Store } from '../../../src/server/store';
@@ -292,13 +291,4 @@ export async function seedAccount(
     })),
   );
   return { account, resources };
-}
-
-/** Every environment label a service's catalog names, in first-seen order. */
-export function catalogEnvs(registry: PluginRegistry, service: string): string[] {
-  const envs = new Set<string>();
-  for (const risk of registry.require(service).plugin.catalog.risks) {
-    for (const env of risk.acceptable_in_envs ?? []) envs.add(env);
-  }
-  return [...envs];
 }

@@ -32,8 +32,8 @@ import {
   type ServiceMarkIcon,
 } from '@/components/ui';
 import { requirePrincipal } from '@/lib/auth/session';
-import { macroActionsOf } from '@/lib/missions/macro-actions';
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 import {
   count,
   DOC_PAGES,
@@ -60,6 +60,7 @@ import {
   type OverviewMission,
 } from '@/server/audit';
 import { serviceIconOf } from '@vaubaan/plugin-sdk';
+import type { RiskCatalog } from '@vaubaan/shared';
 
 import styles from './activity.styles';
 import ov from './overview.styles';
@@ -84,6 +85,11 @@ interface ServiceFacts {
   readonly catalog: OverviewCatalog | null;
 }
 
+/** A plugin's actions as the Overview groups them: one row per action (`catalogOfPlugin`). */
+function overviewCatalogOf(catalog: RiskCatalog) {
+  return { risks: enumerateCatalog(catalog), macro_actions: catalog.macro_actions ?? [] };
+}
+
 export default async function OverviewPage({ searchParams }: Props) {
   // Like every page of the surface: no session, no address of the record.
   const { root, principal } = await requirePrincipal();
@@ -100,12 +106,7 @@ export default async function OverviewPage({ searchParams }: Props) {
       facts = {
         name: plugin?.displayName ?? id,
         icon: plugin ? serviceIconOf(plugin) : null,
-        catalog: plugin
-          ? {
-              risks: enumerateCatalog(plugin.catalog),
-              macro_actions: macroActionsOf(plugin.catalog),
-            }
-          : null,
+        catalog: plugin ? overviewCatalogOf(catalogOfPlugin(plugin)) : null,
       };
       services.set(id, facts);
     }

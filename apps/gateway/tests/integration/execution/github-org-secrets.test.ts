@@ -17,8 +17,10 @@ import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import sodium from 'libsodium-wrappers-sumo';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { catalogOfPlugin } from '../../../src/server/accounts/actions-catalog';
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import { labelPathsOf } from '../../../src/server/accounts/level-scope';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -145,7 +147,10 @@ async function openRig(
     metadata: { fields: { organization: 'acme' } },
   });
   // As connecting an account does: the Unsorted label of each type the plugin grants.
-  store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(githubOrgPlugin.paths));
+  store.accountSorting.ensureUnsortedLabels(
+    account.id,
+    unsortedLevelsOf(labelPathsOf(githubOrgPlugin)),
+  );
   // As discovery lists them: the organization first, the root, its ref the login.
   await store.accounts.syncDiscoveredResources(account.id, [
     {
@@ -179,7 +184,7 @@ async function openRig(
   ]);
   const held = holding ?? { refs: ['secrets:NPM_TOKEN', 'variables:REGION'] };
   const rights = rightsAtTrustLevels(
-    instance.root.registry.get(account.service)!.plugin.catalog,
+    catalogOfPlugin(instance.root.registry.get(account.service)!.plugin),
     trustLevels as MacroActionTrustLevels,
   );
   // A label of the owner's rule (every secret named DEPLOY_*, now and later), or the
@@ -255,7 +260,10 @@ describe('An organization secret through the door', () => {
   });
 
   it('An agent lists the secret names (never a value) and the variables with their values, under List secrets and variables', async () => {
-    rig = await openRig({ list: 'careful' });
+    rig = await openRig({
+      'github-org.list-secrets': 'careful',
+      'github-org.list-variables': 'careful',
+    });
     for (const tool of ['github_org__list_secrets', 'github_org__list_variables']) {
       const body = await rig.call(rig.mission, tool, {});
       expect(body.error).toBeUndefined();
@@ -264,7 +272,14 @@ describe('An organization secret through the door', () => {
   });
 
   it('Setting a secret, deleting one, writing a variable and deleting one are four permissions, each "Repairable, at a price"', async () => {
-    rig = await openRig({ list: 'autonomous', secrets: 'trusting', variables: 'trusting' });
+    rig = await openRig({
+      'github-org.list-secrets': 'autonomous',
+      'github-org.list-variables': 'autonomous',
+      'github-org.secret-write': 'trusting',
+      'github-org.secret-delete': 'trusting',
+      'github-org.variable-write': 'trusting',
+      'github-org.variable-delete': 'trusting',
+    });
     for (const [tool, args, risk] of [
       ['github_org__set_secret', SET_SECRET, 'github-org.secret-write'],
       ['github_org__delete_secret', { name: 'NPM_TOKEN' }, 'github-org.secret-delete'],
@@ -278,7 +293,10 @@ describe('An organization secret through the door', () => {
   });
 
   it("A secret's value is sealed with the organization's public key, and appears in no tool result, activity, log, refusal or approval view", async () => {
-    rig = await openRig({ secrets: 'careful' });
+    rig = await openRig({
+      'github-org.secret-write': 'careful',
+      'github-org.secret-delete': 'careful',
+    });
     const refusal = refusalOf(await rig.call(rig.mission, 'github_org__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({
       code: 'approval-required',
@@ -319,7 +337,10 @@ describe('An organization secret through the door', () => {
   });
 
   it('A secret created since the last discovery is held when a label the mission holds matches its name by pattern, and refused otherwise', async () => {
-    rig = await openRig({ secrets: 'autonomous' }, { label: 'deploy' });
+    rig = await openRig(
+      { 'github-org.secret-write': 'autonomous', 'github-org.secret-delete': 'autonomous' },
+      { label: 'deploy' },
+    );
     const made = await rig.call(rig.mission, 'github_org__set_secret', {
       name: 'DEPLOY_NEW',
       value: VALUE,
@@ -344,7 +365,10 @@ describe('Which repositories read an organization secret, through the door', () 
   });
 
   it('Changing which repositories read a secret is a permission of its own; widening it is a separate one from naming repositories', async () => {
-    rig = await openRig({ secrets: 'autonomous' });
+    rig = await openRig({
+      'github-org.secret-write': 'autonomous',
+      'github-org.secret-delete': 'autonomous',
+    });
     const named = refusalOf(
       await rig.call(rig.mission, 'github_org__set_secret', {
         ...SET_SECRET,
@@ -362,7 +386,10 @@ describe('Which repositories read an organization secret, through the door', () 
   });
 
   it('A new secret set with no reach given reaches no repository, and needs no reach permission', async () => {
-    rig = await openRig({ secrets: 'autonomous' });
+    rig = await openRig({
+      'github-org.secret-write': 'autonomous',
+      'github-org.secret-delete': 'autonomous',
+    });
     const body = await rig.call(rig.mission, 'github_org__set_secret', SET_SECRET);
     expect(body.error).toBeUndefined();
     expect(JSON.parse(String(writesOf(rig)[0]?.body))).toMatchObject({
@@ -372,7 +399,12 @@ describe('Which repositories read an organization secret, through the door', () 
   });
 
   it("A repository is named 'owner/name'; one outside the organization is refused before anything is sent", async () => {
-    rig = await openRig({ secrets: 'autonomous', 'reach-secrets': 'autonomous' });
+    rig = await openRig({
+      'github-org.secret-write': 'autonomous',
+      'github-org.secret-delete': 'autonomous',
+      'github-org.secret-reach': 'autonomous',
+      'github-org.secret-reach-wide': 'autonomous',
+    });
     const body = await rig.call(rig.mission, 'github_org__set_secret_repositories', {
       name: 'NPM_TOKEN',
       repositories: ['someone-else/web'],
