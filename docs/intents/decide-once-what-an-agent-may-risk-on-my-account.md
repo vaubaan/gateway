@@ -101,8 +101,20 @@ acceptance:
 - A GitHub `create_release` reads the branch `target_commitish` names, or the default branch discovery marks when it is absent; a `target_commitish` that is no known branch (a commit SHA) is declined.
 - An Outlook `create_reply_draft` reads the message it quotes as `get_message` does (`read-any-sender`).
 - A Supabase `reset_branch` reads the schema of the parent project discovery records; a parent outside the mission is refused, one discovery does not know is declined.
-- A GitHub Projects `add_project_item` adds a draft only; an existing issue or pull request, whose repository the plugin cannot judge, is declined (the owner's choice is pending in P924; drafts only by default).
+- A GitHub Projects `add_project_item` adds a draft only; an existing issue or pull request, whose repository the plugin cannot judge, is declined (P924, the owner's choice: drafts only until the next intent).
 - A copy from a branch the mission reads goes on as before: created, placed by the rules.
+
+## Add an existing issue or pull request to a project, judged on its repository
+
+status: proposed
+requires: resource, part, label, mission
+spec: ../spec/gateway-risk-model.md#21-what-a-plugin-says-about-each-type
+acceptance:
+
+- A GitHub Projects `add_project_item` naming an existing issue or pull request carries a part on the repository that holds it, besides the part on the project; a mission that does not read that repository is refused, and raises a request to reach it.
+- The repository judged is the one GitHub holds the item in, read before the call, never one the agent names.
+- A draft is added as before, judged on the project alone.
+- Planned after R3; until then, an existing issue or pull request is declined.
 
 ## Say what an agent may do on each label
 

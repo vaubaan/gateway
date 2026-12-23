@@ -196,9 +196,11 @@ header carries no number; each section after it opens with a numbered kicker, th
    one busy ordinary day makes per action, and the default limit each action derives from them
    ([gateway-risk-model](./gateway-risk-model.md) §4.6); until a plugin has replayed its use
    cases, the sentence that its limits are the ones it ships. Then the tools the plugin
-   **deliberately leaves out** (`excludedTools`), each with its reason. The use cases are the
-   site's alone: a gateway never loads a plugin's demo, so its Reference shows this section with
-   the default limits and the tools left out only.
+   **deliberately leaves out** (`excludedTools`), each with its reason. The use cases come from
+   the catalog entry of the plugin's version, written when the catalog rebuilds it: the site and
+   a gateway read that same data, and neither runs any of the plugin's code to get it
+   ([ADR](../decisions/plugin-use-cases-travel-as-catalog-data.md)). A version
+   whose entry has none shows the default limits and the tools left out, without use cases.
 7. **Tools** — the count, why a label's rights are made of actions and not tools, and the list
    (what each does, the actions it may carry) in a scrolling box; the git remote when the plugin
    is one.
