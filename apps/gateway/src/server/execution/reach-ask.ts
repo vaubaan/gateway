@@ -44,7 +44,8 @@ import type { Clock } from '../store/clock';
 import { DAILY_CAP } from '../store/repositories/request-raise';
 
 export interface ReachAskDeps {
-  readonly store: Pick<Store, 'requests'>;
+  /** The requests, and the accounts' resources a cited ref is looked up in (`givenValueOf`). */
+  readonly store: Pick<Store, 'requests' | 'accounts'>;
   /** Which service the refused call's tool belongs to: whose accounts a creation is read on. */
   readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
   /** Where a request's URL points, and how long a request stays open. */
@@ -106,7 +107,9 @@ async function askToReach(
   const raised = await deps.store.requests.raise({
     missionId: ctx.mission.id,
     sort: 'reach-resource',
-    cited,
+    // Cited, and reused, on the value the agent gave (P852): a name and the ref it resolves to
+    // never share a request, so the request id never tells the agent they name one resource.
+    cited: { type: cited.type, ref: await givenValueOf(deps, ctx, call, cited) },
     // The account the agent named, never one read off the resource.
     ...(refusal.account ? { accountId: refusal.account.id } : {}),
     tool: call.tool,
@@ -155,6 +158,45 @@ function notDiscovered(
     if (account.service === service) deps.discover(ctx, account.id, call.tool);
   }
   return { ok: false, refusal: withLastSentence(refusal, NOT_DISCOVERED_SENTENCE), cited };
+}
+
+/**
+ * The value the call named the cited resource by: its ref when the arguments carry it, else the
+ * name of the one live resource of that ref on the mission's accounts of the tool's service,
+ * when the arguments carry that name, no other live resource of its account bears it and the
+ * ref is not spelled from it (a GitHub branch `owner/repo:main` named `main`, the repository
+ * given beside it); else the ref, as the resource stage read it (a name the plugin matched
+ * otherwise, case aside).
+ */
+async function givenValueOf(
+  deps: Pick<ReachAskDeps, 'registry' | 'store'>,
+  ctx: MissionContext,
+  call: CallRequest,
+  cited: CitedResource,
+): Promise<string> {
+  const given = new Set(stringsOf(call.args));
+  if (given.has(cited.ref)) return cited.ref;
+  const service = deps.registry.serviceForTool(call.tool)?.plugin.id;
+  for (const account of ctx.accounts.filter((a) => a.service === service)) {
+    const live = (await deps.store.accounts.listResources(account.id)).filter(
+      (r) => r.staleSince === null,
+    );
+    const name = live.find((r) => r.ref === cited.ref)?.displayName;
+    if (name === undefined || name === null || !given.has(name) || cited.ref.includes(name)) {
+      continue;
+    }
+    // A name two resources of the account bear names neither: the ref stays.
+    if (live.filter((r) => r.displayName === name).length === 1) return name;
+  }
+  return cited.ref;
+}
+
+/** Every string the arguments hold, however deep. */
+function stringsOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(stringsOf);
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(stringsOf);
+  return [];
 }
 
 /** Whether a call of this mission created the cited resource on one of its accounts of the tool's service, and discovery has not read it yet. */

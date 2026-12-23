@@ -221,8 +221,10 @@ export class SortingRequests {
 
   /**
    * Each of `accountIds` that lists `ref` now, in their order, and where the resource is on it
-   * (a "reach this resource" opened by a user of those accounts); empty when none does. An
-   * instance's own resource is listed by none.
+   * (a "reach this resource" opened by a user of those accounts); empty when none does. `ref` is
+   * the value the agent gave: a resource's ref, else the name one resource of the account alone
+   * bears (a name two share names none, as the plugins decline it). An instance's own resource
+   * is listed by none.
    */
   async findOnAccounts(
     accountIds: readonly string[],
@@ -230,9 +232,12 @@ export class SortingRequests {
   ): Promise<{ readonly account: AccountRecord; readonly facts: SortFacts }[]> {
     const listing: { readonly account: AccountRecord; readonly facts: SortFacts }[] = [];
     for (const accountId of accountIds) {
-      const found = (await this.deps.store.accounts.listResources(accountId)).find(
-        (r) => r.ref === ref && r.staleSince === null,
+      const live = (await this.deps.store.accounts.listResources(accountId)).filter(
+        (r) => r.staleSince === null,
       );
+      const byName = live.filter((r) => r.displayName === ref);
+      const found =
+        live.find((r) => r.ref === ref) ?? (byName.length === 1 ? byName[0] : undefined);
       const facts = found ? await this.sortFacts(accountId, found.id) : null;
       const account = facts ? await this.deps.store.accounts.getById(accountId) : null;
       if (facts && account) listing.push({ account, facts });
