@@ -3,3 +3,8 @@
 
 # A TypeScript field name (auth_sealed_blob: SealedBlobV1Wire), not a value.
 bfe907674aca8d6af6d080a1e87ef8a4ba1d0cdc:packages/web/src/lib/validation/secret-managers.ts:generic-api-key:46
+
+# A fake Stripe live key in an SDK 6 test (lot 7, steps 17b and after), never a real key; the
+# tree now writes it with the fixture marker (sk_live_0123456789), these two commits keep the old one.
+824af5c923f6e8092401df62e01070c15eae0aea:plugins/stripe/tests/unit/sdk6.test.ts:generic-api-key:106
+14fb7150aee00378d2b4aa1d1f2d634b22c2c227:plugins/stripe/tests/unit/sdk6.test.ts:generic-api-key:107

@@ -104,7 +104,7 @@ describe('stripe in SDK 6: what the shared readers refuse, in parts and in execu
     executeContextOf(stripePlugin, {
       credential: {
         kind: 'api-key',
-        fields: { test_key: 'sk_test_abc123', live_key: 'sk_live_abc123' },
+        fields: { test_key: 'sk_test_abc123', live_key: 'sk_live_0123456789' },
         metadata: {},
       },
       fetch,
