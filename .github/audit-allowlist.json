@@ -7,6 +7,48 @@
       "reason": "No patched release yet (<=4.0.7, first_patched_version null). Reached only through the documentation website's build (fumadocs-mdx, vite, fumadocs-core's remark-mdx-files), on glob patterns written in this repository (apps/website/source.config.ts), never on input from a visitor; not in the gateway nor its image (npm ls picomatch --omit=dev). Upgrade as soon as a fixed version ships.",
       "reviewed": "2026-11-18",
       "review_by": "2027-01-18"
+    },
+    {
+      "id": "GHSA-42h4-gpjh-8xhf",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches removeSubsets(): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
+    },
+    {
+      "id": "GHSA-67qx-9g9r-35qr",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches getFeed(): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
+    },
+    {
+      "id": "GHSA-5pwf-qwq7-cwxj",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches findOne(), existsOne() or getElementById(): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
+    },
+    {
+      "id": "GHSA-f3vc-4w2g-4762",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches domutils' text extraction (textContent, innerText, getText): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
+    },
+    {
+      "id": "GHSA-pvqx-4ghw-x6gp",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches compareDocumentPosition() or uniqueSort(): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
+    },
+    {
+      "id": "GHSA-qx47-vpjg-465w",
+      "package": "domutils",
+      "reason": "No fixed domutils this tree can take: html-to-text@10.0.1 (latest) needs htmlparser2 ^10.1.0, which needs domutils ^3.2.2, and 3.2.2 is the last 3.x; the fixed 4.1.x is ESM-only on domhandler 6, taken only by htmlparser2 12, which html-to-text does not accept yet. domutils is reached only through the Gmail plugin (plugins/gmail/src/html.ts: html-to-text converts a message's HTML body, cut to 200 KB, to text), and that HTML is untrusted: the sender writes it. But no call of that path reaches find() or findAll(): html-to-text and selderee never import domutils (html-to-text's getText is its own), and htmlparser2 imports it only for getFeed/parseFeed and the DomUtils re-export, which parseDocument does not use. Upgrade when html-to-text accepts htmlparser2 >=12.",
+      "reviewed": "2026-12-24",
+      "review_by": "2027-01-15"
     }
   ]
 }
