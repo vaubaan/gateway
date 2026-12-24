@@ -33,7 +33,7 @@ npm install --silent --no-audit --no-fund "$packs"/*.tgz
 npm run -s check
 npm run -s try -- acme_crm__update_widget
 npm run -s try -- acme_crm__update_widget '{"workspace":"ws-stg","widget_id":"w1","name":"x"}'
-npm run -s try -- acme_crm__delete_widget '{"workspace":"ws-stg","widget_id":"w1"}' --trust trusting
+npm run -s try -- acme_crm__delete_widget '{"workspace":"ws-stg","widget_id":"w1"}'
 if npm run -s try -- acme_crm__update_widget '{"workspace":"ws-other","widget_id":"w1","name":"x"}'; then
   echo "smoke: a resource outside the sample mission was not refused" >&2
   exit 1
