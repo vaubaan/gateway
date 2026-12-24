@@ -2,7 +2,7 @@
  * One click installs a catalog version (intent "Install a catalog plugin in one click"),
  * end to end on a store file, the catalog faked by a `fetch` serving real archives:
  *
- *   - the archive the catalog published for notion 1.0.0 (signed by its release workflow)
+ *   - the archive the catalog published for notion 2.0.0 (signed by its release workflow)
  *     is kept pending, trust "Vaubaan", the download audited with where it came from;
  *   - an archive without the catalog's signature, or of another version than asked, is
  *     refused and nothing is kept, even for an id the configuration allows unsigned;
@@ -28,13 +28,13 @@ import { validEnv } from '../../support/config/testing';
 import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v1.0.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v2.0.0.tgz', import.meta.url));
 const NOTION_ACTIONS = new URL('../../../../../plugins/notion/src/actions.yaml', import.meta.url);
 const ADMIN = { userId: 'user-ops' };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** notion 1.0.0's files, its signatures removed: an unsigned archive of the same plugin. */
-function unsignedNotion(version = '1.0.0'): Uint8Array {
+/** notion 2.0.0's files, its signatures removed: an unsigned archive of the same plugin. */
+function unsignedNotion(version = '2.0.0'): Uint8Array {
   const files = new Map(
     [...readArchive(NOTION).files].filter(([path]) => !path.startsWith('vaubaan-manifest')),
   );
@@ -65,9 +65,9 @@ function unsignedOf(id: string): Uint8Array {
     const text = new TextDecoder().decode(files.get(path));
     files.set(path, encode(text.replace(/\bnotion\b/g, id)));
   };
-  rename('risk-catalog.yaml');
+  rename('actions.yaml');
   rename('package.json');
-  files.set('vaubaan-manifest.json', encode(JSON.stringify(manifestOfFiles(files, id, '1.0.0'))));
+  files.set('vaubaan-manifest.json', encode(JSON.stringify(manifestOfFiles(files, id, '2.0.0'))));
   return packArchive(files);
 }
 
@@ -75,19 +75,19 @@ const FEED = {
   schema: 1,
   generated_at: '2026-11-18T10:00:00Z',
   gateway: { latest: '2.0.0', prerelease: false },
-  plugins: { notion: { latest: '1.0.0' }, linear: { latest: '1.0.0' } },
+  plugins: { notion: { latest: '2.0.0' }, linear: { latest: '1.0.0' } },
   advisories: [],
 };
 
-/** The feed once an advisory names notion 0.3.0 and 1.0.0, the version this release knows. */
+/** The feed once an advisory names notion 0.3.0 and 2.0.0, the version this release knows. */
 const ADVISED_FEED = {
   ...FEED,
   advisories: [
     {
       id: 'VBN-2026-011',
       subject: 'plugin:notion',
-      affected: '>=0.3.0 <=1.0.0',
-      fixed: '1.0.1',
+      affected: '>=0.3.0 <=2.0.0',
+      fixed: '2.0.1',
       summary: 'Every page was shared with the workspace.',
       url: 'https://vaubaan.com/advisories/VBN-2026-011',
       date: '2026-12-08',
@@ -109,7 +109,10 @@ const INDEX = {
     },
     notion: {
       name: 'Notion',
-      version: '1.0.0',
+      version: '2.0.0',
+      // Never compared: for 2.0.0 the digest this release pins (WITH_NOTION_FIXTURE) wins over
+      // the index's (the catalog fetch of compose/wire-plugins.ts), and no other version asked
+      // here is the one this entry lists.
       sha256: 'd820f1e5708919ac349acb7158eb568c4dbe3462a0b4a2fc3fb68aa0f564d0de',
     },
   },
@@ -170,14 +173,14 @@ describe('installing a catalog version in one click', () => {
       : [];
 
   it('keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from', async () => {
-    served.set('notion-v1.0.0/notion-v1.0.0.tgz', NOTION);
-    const result = await root!.pluginInstall.service.installFromCatalog('notion', '1.0.0', ADMIN);
+    served.set('notion-v2.0.0/notion-v2.0.0.tgz', NOTION);
+    const result = await root!.pluginInstall.service.installFromCatalog('notion', '2.0.0', ADMIN);
     expect(result).toMatchObject({
       ok: true,
-      version: { pluginId: 'notion', version: '1.0.0', state: 'pending', trust: 'vaubaan' },
+      version: { pluginId: 'notion', version: '2.0.0', state: 'pending', trust: 'vaubaan' },
     });
     expect(requested.at(-1)).toBe(
-      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v1.0.0/notion-v1.0.0.tgz',
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v2.0.0/notion-v2.0.0.tgz',
     );
     const entries = await root!.store.audit.list({ kind: 'admin' });
     const entry = entries.find((e) => e.kind === 'admin' && e.act === 'plugin-uploaded');
@@ -189,16 +192,16 @@ describe('installing a catalog version in one click', () => {
 
   it('refuses an archive the catalog did not sign, and keeps nothing', async () => {
     const before = kept();
-    served.set('notion-v1.0.1/notion-v1.0.1.tgz', unsignedNotion('1.0.1'));
+    served.set('notion-v2.0.1/notion-v2.0.1.tgz', unsignedNotion('2.0.1'));
     expect(
-      await root!.pluginInstall.service.installFromCatalog('notion', '1.0.1', ADMIN),
+      await root!.pluginInstall.service.installFromCatalog('notion', '2.0.1', ADMIN),
     ).toMatchObject({ ok: false, code: 'signature-invalid' });
     expect(kept()).toEqual(before);
   });
 
   it('refuses another version than the one asked for, and keeps nothing', async () => {
     const before = kept();
-    // The catalog's real 1.0.0 archive, served where 0.3.0 was expected.
+    // The catalog's real 2.0.0 archive, served where 0.3.0 was expected.
     served.set('notion-v0.3.0/notion-v0.3.0.tgz', NOTION);
     expect(
       await root!.pluginInstall.service.installFromCatalog('notion', '0.3.0', ADMIN),
@@ -249,13 +252,13 @@ describe('installing a catalog version in one click', () => {
   });
 
   it('updates a plugin in one act, with nothing typed, activating the version already downloaded', async () => {
-    // notion 1.0.0 is pending since the first test: it is activated, not fetched again.
+    // notion 2.0.0 is pending since the first test: it is activated, not fetched again.
     const before = requested.length;
-    const result = await root!.pluginInstall.service.updateFromCatalog('notion', '1.0.0', ADMIN);
+    const result = await root!.pluginInstall.service.updateFromCatalog('notion', '2.0.0', ADMIN);
     expect(requested.length).toBe(before);
     expect(result).toMatchObject({ ok: true });
     const notion = (await root!.pluginInstall.service.list()).find(
-      (v) => v.pluginId === 'notion' && v.version === '1.0.0',
+      (v) => v.pluginId === 'notion' && v.version === '2.0.0',
     );
     expect(notion).toMatchObject({ trust: 'vaubaan' });
     expect(['active', 'trial']).toContain(notion?.state);
@@ -303,7 +306,7 @@ describe('installing a catalog version in one click', () => {
     await root!.updates.refresh();
     const before = requested.length;
     served.set('notion-v0.3.0/notion-v0.3.0.tgz', unsignedNotion('0.3.0'));
-    for (const version of ['0.3.0', '1.0.0']) {
+    for (const version of ['0.3.0', '2.0.0']) {
       const sentence = `Notion ${version} is withdrawn by an advisory (VBN-2026-011); it cannot be installed.`;
       for (const act of [
         () => root!.pluginInstall.service.installFromCatalog('notion', version, ADMIN),

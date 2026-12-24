@@ -9,9 +9,9 @@
  * on Now, and each call through them is refused with that sentence.
  *
  * The build stands for Stripe 0.6.0 of alpha.38: the SDK's `acme` fixture (and the notion
- * plugin, whose Vaubaan-signed 1.0.0 the replacement installs) with a qualifier its `paths`
- * does not declare, exported without `definePlugin`, which now refuses it. It is set active
- * in the store as an earlier release left it: this release refuses to activate it.
+ * plugin, whose Vaubaan-signed 2.0.0 the replacement installs) without the resource types,
+ * actions and parts SDK 6 requires, exported without `definePlugin`, which now refuses it. It
+ * is set active in the store as an earlier release left it: this release refuses to activate it.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +36,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
 const NOTION_SRC = join(REPO, 'plugins/notion/src');
 const NOTION_ARCHIVE = readFileSync(
-  new URL('../../fixtures/sigstore/notion-v1.0.0.tgz', import.meta.url),
+  new URL('../../fixtures/sigstore/notion-v2.0.0.tgz', import.meta.url),
 );
 const WITHOUT_NOTION = REPOSITORY_PLUGINS.filter((plugin) => plugin.id !== 'notion');
 const ADMIN = { userId: 'user-ops' };
@@ -76,31 +76,28 @@ const acmeBeforeLabels = () =>
     ].join('\n'),
   );
 
-/**
- * notion 0.3.0 whose first risk is qualified by `prod`, which notion does not declare. A build
- * made before labels declares SDK 5: the SDK 6 members of today's notion are left out, since an
- * SDK 6 plugin's catalog is read without its qualifiers.
- */
+/** notion 0.3.0 built before labels: as acme, no resource types, actions nor parts. */
 const notionBeforeLabels = () =>
   bundle(
     join(NOTION_SRC, 'index.ts'),
     'notionPlugin',
     [
       `const { resourceTypes, actions, toolActions, parts, ...sdk5 } = plugin;`,
-      `const [first, ...rest] = sdk5.catalog.risks;`,
-      `export default { ...sdk5, version: '0.3.0', catalog: { ...sdk5.catalog,`,
-      `  risks: [{ ...first, acceptable_in_envs: ['prod'] }, ...rest] } };`,
+      `export default { ...sdk5, version: '0.3.0' };`,
     ].join('\n'),
   );
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+/** The archive's files; `src` gives `risk-catalog.yaml` and `actions.yaml` when it holds them. */
 function buildFiles(
   id: string,
   version: string,
   code: string,
-  catalog: string,
+  src: string,
 ): Map<string, Uint8Array> {
+  const beside = (file: string) =>
+    existsSync(join(src, file)) ? [[file, readFileSync(join(src, file))] as const] : [];
   return new Map<string, Uint8Array>([
     ['index.js', encode(code)],
     [
@@ -116,11 +113,9 @@ function buildFiles(
         }),
       ),
     ],
-    ['risk-catalog.yaml', readFileSync(catalog)],
+    ...beside('risk-catalog.yaml'),
     // An SDK 6 plugin reads its actions beside its module too, as `vaubaan-plugin build` ships them.
-    ...(existsSync(join(dirname(catalog), 'actions.yaml'))
-      ? [['actions.yaml', readFileSync(join(dirname(catalog), 'actions.yaml'))] as const]
-      : []),
+    ...beside('actions.yaml'),
   ]);
 }
 
@@ -215,12 +210,7 @@ describe('a plugin build made before labels', () => {
       earlier,
       'notion',
       '0.3.0',
-      buildFiles(
-        'notion',
-        '0.3.0',
-        await notionBeforeLabels(),
-        join(NOTION_SRC, 'risk-catalog.yaml'),
-      ),
+      buildFiles('notion', '0.3.0', await notionBeforeLabels(), NOTION_SRC),
     );
 
     const requested: string[] = [];
@@ -235,11 +225,11 @@ describe('a plugin build made before labels', () => {
     });
 
     expect(requested).toEqual([
-      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v1.0.0/notion-v1.0.0.tgz',
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v2.0.0/notion-v2.0.0.tgz',
     ]);
-    expect(root.registry.get('notion')?.plugin.version).toBe('1.0.0');
+    expect(root.registry.get('notion')?.plugin.version).toBe('2.0.0');
     expect(root.pluginInstall.outgrown.replaced).toEqual([
-      { id: 'notion', name: 'Notion', from: '0.3.0', to: '1.0.0', outgrown: 'before-labels' },
+      { id: 'notion', name: 'Notion', from: '0.3.0', to: '2.0.0', outgrown: 'before-labels' },
     ]);
     expect(root.pluginInstall.outgrown.notServed.size).toBe(0);
     const acts = (await root.store.audit.list({ kind: 'admin' })).flatMap((e) =>
@@ -256,12 +246,7 @@ describe('a plugin build made before labels', () => {
       earlier,
       'notion',
       '0.3.0',
-      buildFiles(
-        'notion',
-        '0.3.0',
-        await notionBeforeLabels(),
-        join(NOTION_SRC, 'risk-catalog.yaml'),
-      ),
+      buildFiles('notion', '0.3.0', await notionBeforeLabels(), NOTION_SRC),
     );
 
     const lines: { level: string; msg: string }[] = [];
@@ -288,7 +273,7 @@ describe('a plugin build made before labels', () => {
     expect(activation).toMatchObject({
       after: {
         plugin: 'notion',
-        version: '1.0.0',
+        version: '2.0.0',
         state: 'active',
         at: 'start',
         replaced: { version: '0.3.0', digest: replaced },
@@ -298,7 +283,7 @@ describe('a plugin build made before labels', () => {
     expect(aboutNotion).toEqual([
       {
         level: 'info',
-        msg: 'plugin notion 0.3.0 was built before labels: replaced by 1.0.0 from the catalog',
+        msg: 'plugin notion 0.3.0 was built before labels: replaced by 2.0.0 from the catalog',
       },
     ]);
   }, 60_000);
@@ -311,7 +296,7 @@ describe('a plugin build made before labels', () => {
       earlier,
       'acme',
       '1.0.0',
-      buildFiles('acme', '1.0.0', await acmeBeforeLabels(), join(ACME, 'risk-catalog.yaml')),
+      buildFiles('acme', '1.0.0', await acmeBeforeLabels(), ACME),
     );
 
     const root = await start({
@@ -340,12 +325,7 @@ describe('a plugin build made before labels', () => {
     dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-pin-'));
     const pins = join(dir, 'pins');
     mkdirSync(join(pins, 'acme'), { recursive: true });
-    const files = buildFiles(
-      'acme',
-      '1.0.0',
-      await acmeBeforeLabels(),
-      join(ACME, 'risk-catalog.yaml'),
-    );
+    const files = buildFiles('acme', '1.0.0', await acmeBeforeLabels(), ACME);
     for (const [file, bytes] of files) writeFileSync(join(pins, 'acme', file), bytes);
     let fetched = 0;
     const root = await start({

@@ -9,6 +9,105 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.55] - 2026-12-24
+
+Release R3: the gateway runs the plugin SDK 6.0.0 and only it. 2.0.0-alpha.55 is the R3
+release.
+
+### Upgrade notes
+
+- **Update the gateway the same day as the catalog.** Every plugin of the catalog is now an SDK 6
+  build (`^6.0.0`): this release refuses every 5.x build, and a 5.x gateway refuses the 6.x
+  builds. At its first start this release replaces each installed plugin with the catalog version
+  it knows.
+- **Read the migration dry run before the deploy.** Migration 0083 moves every account's rights
+  to SDK 6 in one pass. It carries over no right that SDK 6 decides elsewhere, and the dry run
+  names each mission and label concerned, by id
+  ([handbook](docs/handbook/gateway-release-and-migration.md), "R3: what owners give again after
+  the update").
+- **Vercel: `deploy` and `env-var-write` held on a project label stop serving.** SDK 6 decides
+  them on the environment. Give them again on a label of the environment type and pick it in the
+  missions the dry run names. On the gateways rehearsed this came to 6 rights per mission
+  affected; nothing else was lost or widened.
+- **GitHub: some labels may lose branch writes.** 0083 takes the strict union of the protected
+  names. A label whose rules may take `main`, `master`, `prod`, `production`, `release-*`,
+  `release/*` or a branch GitHub protects loses `branch-write`. The dry run lists each one by
+  label and mission, and the administrator gives it back by hand. The other way round, a 5.x
+  label holding both feature-branch writes and protected merges, whose rules take names outside
+  the 5.x feature names (`develop`, `feature-x`, `release/1.4`), now writes them through
+  `branch-write`, where 5.x asked for `github.uncategorized-write`. The dry run lists these too.
+- **Old permission groups become single actions** (GitHub CI, secrets and variables; Notion). Trust
+  levels become per-label templates, and presets become default rules written when an account is
+  connected. Vercel and Supabase service labels become resources and fields.
+- **Resources stored without a type that 0083 cannot tell** are refused until the account's next
+  discovery: at most an hour, or at once from the account page's refresh.
+
+### Refusals and requests that change
+
+- **The source of a copy is read** (risk model §2.1):
+  - GitHub `create_branch` reads the branch it copies.
+  - `merge_pull_request` requires `head`, and reads it: it is refused when the real head differs
+    or belongs to a fork.
+  - `create_release` reads the branch of `target_commitish`; a SHA is declined.
+  - Supabase `reset_branch` reads the parent project's schema: a parent outside the mission is
+    refused.
+  - Outlook `create_reply_draft` needs `read-any-sender` and `read-mailbox`. New grants default to
+    100 and 120; existing labels keep their stored quota, so raise it if drafts hit
+    `budget-exhausted` sooner.
+  - GitHub Projects `add_project_item` adds drafts only.
+- **`git push` refuses a ref whose commits come neither from the pack nor from a branch the
+  mission reads**, before anything is stored (bounds: 250 commits, 20 compares). A branch created
+  outside the gateway is a base for a push only once a discovery lists it.
+- **One write action on GitHub branches.** Any branch write is `github.branch-write`. Under
+  Trusting on the `protected` label, a write to `main` passes without a yes; keep Careful there to
+  be asked.
+- **A branch created by `git push` is sorted by its name** until its discovery: `feat/*` lands in
+  work, `main` and `release/*` in protected. A branch GitHub protects by another pattern counts as
+  ordinary until then. A branch GitHub holds that the account does not list yet is refused and
+  nothing is asked: push again in a few seconds. A branch GitHub protects by a ruleset moves to the
+  protected label at the next discovery, so some writes that passed are then refused.
+- **A step back: a call reaching several labels and refused in exactly one raises no access
+  request** (refused in several: one request, for the first label). In 5.x a refused GitHub
+  `create_release` or a merge into `main` raised one; they no longer do.
+  - Tools concerned: GitHub `create_branch`, `create_pull_request`, `update_pull_request` (new
+    base), `merge_pull_request` and `create_release`; Railway `railway-agent` and `list-services`;
+    Supabase `reset_branch`; Vercel `upsert_env_var` (several targets) and `delete_env_var`.
+  - Once both resource types are sorted, also the sending, drafting and event tools of Brevo,
+    CalDAV, Gmail, Google Calendar, Outlook and Resend whose call names several correspondents or
+    attendees.
+- **A refused call on a resource just created**, before its discovery, raises no request. Its hint
+  says "just created… Retry in a few seconds; nothing was asked". The `action-not-granted` hint no
+  longer says "with this refusal's request".
+- **Outlook: before the first discovery, a call on calendar `default` is refused**
+  (`label-not-in-mission`), and its reach request names `default`. Name a calendar by its id, or
+  wait for the discovery: at connection, then hourly, or from the account's Refresh.
+- **Railway: a deployments, status or logs read naming no environment is refused**: name
+  `environmentId`.
+- **Known, accepted for R3** (threat model A51): on Supabase `project_ref`, Vercel `projectId`,
+  Railway `projectId`, Cloudflare DNS `zone_id` and Upstash Redis `databaseId`, a name shared with
+  another resource of the account tells one bit (that such a resource exists), and nothing of it.
+  On Supabase, Vercel and Upstash a malformed name gets `call-declined` while an existing name
+  outside the mission gets `label-not-in-mission`. Resolved by the mission after R3.
+- **Fixed before R3**: on 2.0.x a Supabase branch tool called with the name of a project outside
+  the mission returned its ref. A name and its ref no longer share a reach request.
+- **Smaller visible changes**:
+  - `vaubaan__list_my_accounts` no longer returns `label_read_on_call`.
+  - Railway sorting accepts any environment name; Gmail's sorting field is called `address`.
+  - Five action labels and some resource nouns are renamed.
+  - History shows a 5.x-only action id raw.
+  - A discovery cut short by the page cap deletes nothing.
+  - Rows on the waiting page come from SDK 6 facts (`vercel.deploy` and `vercel.env-var-write`
+    2→3, `gmail.draft-to` 2→1).
+  - The MCP door reads a request body once, within 4 MiB (413 beyond).
+  - The SDK no longer refuses a read-write credential on tools that only read: the catalog review
+    checks it by hand.
+  - Meta Ads `list_ad_accounts` and Brevo `list_domains` / `describe_zones` lose `env`.
+  - Vercel environments gone from discovery are cleaned, and a hand placement survives.
+  - An account's root row is no longer deleted at each start.
+  - The Labels page calls the rights picker a template. The site's page "Rows by trust level"
+    (`/docs/reference/trust-levels`) is gone, with no redirect.
+  - The site's drawings still show the 5.x model until they are redrawn.
+
 ### Added
 
 - **Supabase 8.1.0: `write_sql`, SQL that writes rows without a migration.** It runs on the
@@ -5524,7 +5623,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.54...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.55...HEAD
+[2.0.0-alpha.55]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.54...v2.0.0-alpha.55
 [2.0.0-alpha.54]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.53...v2.0.0-alpha.54
 [2.0.0-alpha.53]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...v2.0.0-alpha.53
 [2.0.0-alpha.52]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...v2.0.0-alpha.52

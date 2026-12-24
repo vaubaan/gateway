@@ -12,7 +12,7 @@ tracks:
   - plugins/fly/src/tools.ts
   - plugins/fly/src/execute.ts
   - packages/plugin-sdk/src/version.ts
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 # Gateway release and migration — handbook
@@ -89,31 +89,7 @@ per plugin, what to give again and where:
   type 0083 cannot tell"): calls on them are refused until the account's next discovery, at most
   an hour after the update, or at once from the account's page (its refresh). Nothing to give again.
 
-### R3: tests waiting for the signed notion 6.x
-
-The switch to SDK 6.0.0 (lot 7) waits on its stacked branch with the rights migration and the
-5.x removal. The gateway checks a catalog archive's SDK range, then its signature, then its
-version, and the one catalog-signed archive the tests hold (`apps/gateway/tests/fixtures/sigstore/notion-v1.0.0.tgz`) declares `^5.0.0`: until the catalog publishes a signed notion 6.x, the tests below fail on that branch,
-and they alone. Nothing skips them. On R3's day, after the owner's go and the catalog's
-publication, one last commit puts the signed notion 6.x in the fixture (procedure in
-[plugin-sdk](plugin-sdk.md), "Release day of a contract break", without its flag), moves
-`apps/gateway/src/server/plugins/catalog-versions.json` to the published 6.x versions, and removes
-this section; then both CI runs green on the first try, the merge, `npm run release:check-pins`,
-and only then the tag.
-
-| File (`apps/gateway/tests/integration/plugins/`) | Test                                                                                                                                         | What it waits for                                             |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `signatures.test.ts`                             | installs the catalog’s notion, signed by Vaubaan, over the image’s own                                                                       | the signed archive installed, trust `vaubaan`                 |
-| `install-from-catalog.test.ts`                   | keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from                                                        | the signed archive kept pending                               |
-| `install-from-catalog.test.ts`                   | refuses another version than the one asked for, and keeps nothing                                                                            | a signed archive within the range, to reach the version check |
-| `install-from-catalog.test.ts`                   | reserves the ids the versions feed names to the catalog’s signature, at upload                                                               | the signed archive accepted at upload                         |
-| `install-from-catalog.test.ts`                   | updates a plugin in one act, with nothing typed, activating the version already downloaded                                                   | the signed archive pending, then activated                    |
-| `install-when-first-connected.test.ts`           | installs it for anyone and loads it at once, then keeps it at the next start                                                                 | the signed archive installed and loaded                       |
-| `install-when-first-connected.test.ts`           | takes the newest listed version whose SDK range this gateway runs                                                                            | a listed signed version within the range, installed           |
-| `restore-at-start.test.ts`                       | installs it from the catalog before the accounts are read, audited as the start (at: start)                                                  | the pinned signed archive loading at the start                |
-| `restore-at-start.test.ts`                       | installs it when plugins.enabled names it, though no image carries it yet                                                                    | the pinned signed archive loading at the start                |
-| `outgrown-before-labels.test.ts`                 | replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins | the known catalog version loading as the replacement          |
-| `outgrown-before-labels.test.ts`                 | keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line                       | the same replacement                                          |
+### Migration 0083's only source
 
 The frozen inputs of migration 0083 (`apps/gateway/migrations/inputs/0083/inputs.json`) are its
 only source: the plugins' `porting/` folders, `live-inputs.ts` and the `freeze` command of
@@ -122,5 +98,3 @@ regenerates the migration from that copy alone, `generated.test.ts` requires the
 bytes (Refacto, 2026-12-21), and `merged-pairs.test.ts`, the guardian of 0083's merges, reads the
 `most_permissive` and `grant_with` pairs from that copy: no sample of a plugin of the repository
 may reach an action of a pair without its partner (Refacto, 2026-12-22; it stays after the tag).
-Before the tag, the dry run of 0083 runs on copies of dalae and fiabilis
-(the cloud project, after this branch's push): a stop there names the account by its id.

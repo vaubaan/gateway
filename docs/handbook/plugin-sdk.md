@@ -11,7 +11,7 @@ tracks:
   - packages/shared/src/risk.ts
   - plugins/_template/
   - apps/gateway/next.config.ts
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-24
 ---
 
 # Plugin SDK — handbook
@@ -166,7 +166,7 @@ catalog at the start. 6.0.0 removes the 5.x members (`classify`, `catalog`, `pat
 `dataModel`, `resourceCreatingTools`) and `Resource.env`; `resourceTypes`, `actions`, `toolActions`
 and `parts` are required, and a gateway refuses a build without resource types as built before
 labels. A gateway checks a catalog archive's range and its `actions.yaml` before its signature, so the
-catalog-signed fixture waits for the release (gateway-release-and-migration, "R3").
+catalog-signed fixture is a 6.x build since 2.0.0-alpha.55 (notion 2.0.0).
 
 **Release day of a contract break.** The gateway's tests that install a catalog-signed plugin
 read `apps/gateway/tests/fixtures/sigstore/notion-v*.tgz`. A local build cannot replace it: the
@@ -181,7 +181,8 @@ those tests are skipped on a flag in `apps/gateway/tests/support/plugins/catalog
    tests name;
 4. remove the flag and its `skipIf`s, and run those tests.
 
-alpha.38, alpha.48 and alpha.51 (notion 1.0.0, SDK 5.0) made the same swap.
+alpha.38, alpha.48, alpha.51 (notion 1.0.0, SDK 5.0) and alpha.55 (notion 2.0.0, SDK 6.0) made the
+same swap; 6.0 had no flag, and its catalog tests stayed red until the swap.
 
 **The catalog builds with its own toolchain**, not with this commit: `toolchain.json` of
 `vaubaan/gateway-plugins` names the gateway commit whose `vaubaan-plugin` builds and packs every
