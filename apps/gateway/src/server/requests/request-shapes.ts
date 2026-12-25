@@ -338,6 +338,16 @@ export interface GrantActionView {
   readonly asker: RequestAsker | null;
   readonly reason: string | null;
   readonly account: { readonly id: string; readonly name: string };
+  /**
+   * Each action asked for in the label its part landed in, in the request's order: one line
+   * for a call refused in one label on one action, several for a call reaching several labels
+   * (spec §3.3 bis). A yes grants them all.
+   */
+  readonly lines: readonly GrantLineView[];
+}
+
+/** One line of a "grant this action": the action and the label it is asked for. */
+export interface GrantLineView {
   /** The action asked for, in the catalog's words. */
   readonly action: { readonly risk_id: RiskId; readonly label: string };
   /** The label, its other missions and the right's starting values; `null`: the label is gone. */

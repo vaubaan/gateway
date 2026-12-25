@@ -267,14 +267,10 @@ export function evaluatePartsForHoldings(input: {
     holding_ids,
     accepted_risks,
     holding_risks,
-    ...(refused.length > 1
-      ? {
-          missing_by_set: refused.map(({ holding, missing }) => ({
-            holding_id: holding.id,
-            missing_risks: missing,
-          })),
-        }
-      : {}),
+    missing_by_set: refused.map(({ holding, missing }) => ({
+      holding_id: holding.id,
+      missing_risks: missing,
+    })),
   };
 }
 

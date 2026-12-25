@@ -309,16 +309,17 @@ export class RequestReads {
     };
     const facts = this.deps.sortingRequests;
     if (request.sort === 'grant-action') {
-      const riskId = request.riskId ?? '';
-      return {
-        sort: 'grant-action',
-        ...common,
-        action: { risk_id: riskId, label: this.labelOf(riskId) },
-        facts:
-          facts && request.accountId && request.labelId
-            ? await facts.grantFacts(request.accountId, request.labelId, riskId, mission.id)
-            : null,
-      };
+      const { accountId } = request;
+      const lines = await Promise.all(
+        request.lines.map(async (line) => ({
+          action: { risk_id: line.riskId, label: this.labelOf(line.riskId) },
+          facts:
+            facts && accountId
+              ? await facts.grantFacts(accountId, line.holdingId, line.riskId, mission.id)
+              : null,
+        })),
+      );
+      return { sort: 'grant-action', ...common, lines };
     }
     const sorted =
       facts && request.accountId && request.resourceId

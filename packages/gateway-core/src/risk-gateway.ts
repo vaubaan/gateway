@@ -55,7 +55,10 @@ export type CallVerdict =
        * label root: the label the host may ask to add ("add this label").
        */
       missing_root?: true;
-      /** The missing risks per candidate set, when the call was judged against several. */
+      /**
+       * The missing risks of each label the call was refused in, in the order of the mission's
+       * holdings: one entry per label whose rights lack an action its parts need (spec §3.3 bis).
+       */
       missing_by_set?: readonly { holding_id: string; missing_risks: readonly RiskId[] }[];
       /**
        * The "grant this action" request the host raised for the refusal (spec §3.3 bis), its

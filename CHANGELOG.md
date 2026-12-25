@@ -13,6 +13,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 - A GitHub account's setting "Files a push may change" (GitHub 8.1.0): a git push of more than 300 files per ref is reviewed when the owner raises it, up to 5000; the review lists the changed paths by comparing the two trees, past the 300 GitHub's comparison lists.
 
+### Changed
+
+- **A call reaching several labels raises one request for everything it lacks.** A call refused
+  `action-not-granted` (a merge from a working branch into `main`, a release cut from `main`)
+  now raises one "grant this action" listing each missing action in the label its part landed
+  in, whether one or several of its labels refused it; before, it raised none when one label
+  refused it, and asked for the first label alone when several did. The refusal carries the
+  request's URL; the request page shows every label and action, takes a limit, period and ask
+  for each, and one yes grants them all.
+
 ## [2.0.0-alpha.55] - 2026-12-24
 
 Release R3: the gateway runs the plugin SDK 6.0.0 and only it. 2.0.0-alpha.55 is the R3

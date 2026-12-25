@@ -39,8 +39,9 @@ const DAY_MS = 24 * 60 * 60_000;
  * A reset is keyed by its line (label and risk). An approval is keyed by the call — its tool
  * and the fingerprint of its arguments — and must cover every gated line the call needs
  * approved (`lines`): an open request that lists fewer is not reused, since granting it would
- * not let the call through. "Add this label" is keyed by the label, "grant this action" by its
- * line, "sort this resource" by the resource, "reach this resource" by the type and ref the
+ * not let the call through. "Grant this action" is keyed the same way by its lines (each missing
+ * action in the label its part landed in): an open one listing every line is reused, one listing
+ * fewer is not. "Add this label" is keyed by the label, "sort this resource" by the resource, "reach this resource" by the type and ref the
  * agent gave and the account it named.
  */
 export type OpenRequestLookup =
@@ -57,7 +58,7 @@ export type OpenRequestLookup =
       | { readonly riskIds: readonly RiskId[] }
     ))
   | { readonly sort: 'add-label'; readonly labelId: string }
-  | { readonly sort: 'grant-action'; readonly line: RequestLine }
+  | { readonly sort: 'grant-action'; readonly lines: readonly RequestLine[] }
   | { readonly sort: 'sort-resource'; readonly resourceId: string }
   /** The type and ref the agent gave, and the account it named (none: `null`). */
   | {
@@ -77,6 +78,8 @@ const SELECT_OPEN_CLAIM_OF_RISK = `SELECT ${COLUMNS} FROM requests r
   WHERE ${OPEN} AND r.risk_id = ? ORDER BY r.created_at LIMIT 1`;
 const SELECT_OPEN_FOR_CALL = `SELECT ${COLUMNS} FROM requests r
   WHERE ${OPEN} AND r.tool = ? AND r.fingerprint = ? ORDER BY r.created_at, r.id`;
+const SELECT_OPEN_OF_SORT = `SELECT ${COLUMNS} FROM requests r
+  WHERE ${OPEN} ORDER BY r.created_at, r.id`;
 const SELECT_OPEN_OF_LABEL = `SELECT ${COLUMNS} FROM requests r
   WHERE ${OPEN} AND r.label_id = ? ORDER BY r.created_at LIMIT 1`;
 const SELECT_OPEN_OF_RESOURCE = `SELECT ${COLUMNS} FROM requests r
@@ -108,7 +111,7 @@ export function findOpenRequestSync(
         ? one(SELECT_OPEN_OF_LINE, lookup.line.riskId, lookup.line.holdingId)
         : one(SELECT_OPEN_CLAIM_OF_RISK, lookup.riskId);
     case 'grant-action':
-      return one(SELECT_OPEN_OF_LINE, lookup.line.riskId, lookup.line.holdingId);
+      return findOpenGrantSync(ctx, missionId, lookup, now);
     case 'add-label':
       return one(SELECT_OPEN_OF_LABEL, lookup.labelId);
     case 'sort-resource':
@@ -140,12 +143,30 @@ function findOpenApprovalSync(
     .map((row) => toRecord(ctx, row));
   const covering =
     'lines' in lookup
-      ? open.find((request) => {
-          const held = new Set(request.lines.map((l) => policyLineKey(l.holdingId, l.riskId)));
-          return lookup.lines.every((l) => held.has(policyLineKey(l.holdingId, l.riskId)));
-        })
+      ? open.find((request) => listsEvery(request, lookup.lines))
       : open.find((request) => lookup.riskIds.every((riskId) => request.riskIds.includes(riskId)));
   return covering ?? null;
+}
+
+/** Whether `request` lists every line of `asked`. */
+function listsEvery(request: RequestRecord, asked: readonly RequestLine[]): boolean {
+  const held = new Set(request.lines.map((l) => policyLineKey(l.holdingId, l.riskId)));
+  return asked.every((l) => held.has(policyLineKey(l.holdingId, l.riskId)));
+}
+
+/** The oldest open "grant this action" of the mission that lists every line asked for. */
+function findOpenGrantSync(
+  ctx: RepoContext,
+  missionId: string,
+  lookup: Extract<OpenRequestLookup, { sort: 'grant-action' }>,
+  now: Iso,
+): RequestRecord | null {
+  if (lookup.lines.length === 0) throw new InvariantError('a grant names its lines');
+  const open = ctx.db
+    .prepare<[string, string, string], RequestRow>(SELECT_OPEN_OF_SORT)
+    .all(missionId, lookup.sort, now)
+    .map((row) => toRecord(ctx, row));
+  return open.find((request) => listsEvery(request, lookup.lines)) ?? null;
 }
 
 /**
@@ -160,8 +181,8 @@ function lookupOf(input: RequestInput): OpenRequestLookup {
       if (!input.riskId) throw new InvariantError('a reset names its line or its risk');
       return { sort: 'reset-counter', riskId: input.riskId };
     case 'grant-action':
-      if (!line) throw new InvariantError('a grant names its line');
-      return { sort: 'grant-action', line };
+      if (!input.lines?.length) throw new InvariantError('a grant names its lines');
+      return { sort: 'grant-action', lines: input.lines };
     case 'approve-call': {
       if (!input.tool || !input.fingerprint) {
         throw new InvariantError('an approval request names its call');

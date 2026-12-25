@@ -12,11 +12,11 @@
  * says so.
  *
  * Wraps the risk stage: the stage decides, this raises the request. The request names what the
- * gateway read off the refused part — the label it was judged in and the first action missing
- * there — never what the agent says. A call reaching several labels is asked for only when it
- * is refused in more than one, and then for the first of them alone (`missing_by_set`); refused
- * in exactly one of its labels, or on the account's one resource without naming the label (the
- * stage words itself), or on one of the instance's own resources, nothing is asked.
+ * gateway read off the refused parts — each action missing in the label its part landed in
+ * (`missing_by_set`), one line each — never what the agent says. A call reaching several labels
+ * raises one request listing every missing line, whether it is refused in one of its labels or
+ * in several; a yes grants them all at once. On the account's one resource without naming the
+ * label (the stage words itself), or on one of the instance's own resources, nothing is asked.
  */
 import {
   GRANT_ADVICE,
@@ -33,6 +33,7 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 import { requestUrl } from '../requests/url';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
+import type { SortingLabelRecord } from '../store/repositories/account-sorting';
 import { DAILY_CAP } from '../store/repositories/request-raise';
 import { JUST_CREATED_SENTENCE } from './reach-ask';
 
@@ -56,22 +57,39 @@ const ROOT_NAME = 'root';
 
 type Denied = Extract<CallVerdict, { kind: 'deny' }>;
 
+/** One line a grant would add: an action missing in the label its part landed in. */
+interface MissingLine {
+  readonly label: SortingLabelRecord;
+  /** How the refusal names the label. */
+  readonly name: string;
+  readonly riskId: RiskId;
+}
+
 /**
- * The label and action a grant would add: the first candidate set the call was refused in, its
- * first missing action. A call judged against one set names it in `holding_ids`.
+ * The lines a grant would add: each action missing in each label the call was refused in, in
+ * the order of the mission's holdings (`missing_by_set`), on labels the account still has.
+ * Empty: nothing to ask, or a label that left the account since the call was judged.
  */
-function missingLine(verdict: Denied): { labelId: string; riskId: RiskId } | null {
-  const [only] = verdict.holding_ids ?? [];
-  const sets =
-    verdict.missing_by_set ??
-    (only !== undefined && verdict.holding_ids?.length === 1
-      ? [{ holding_id: only, missing_risks: verdict.missing_risks }]
-      : []);
-  for (const set of sets) {
-    const [riskId] = set.missing_risks;
-    if (riskId !== undefined) return { labelId: set.holding_id, riskId };
+function missingLines(verdict: Denied, labels: readonly SortingLabelRecord[]): MissingLine[] {
+  const lines: MissingLine[] = [];
+  for (const set of verdict.missing_by_set ?? []) {
+    const label = labels.find((l) => l.id === set.holding_id);
+    if (!label) return [];
+    const name = label.builtin === 'root' ? ROOT_NAME : label.name;
+    for (const riskId of set.missing_risks) lines.push({ label, name, riskId });
   }
-  return null;
+  return lines;
+}
+
+/** "The action 'x' is not in the rights of the label "a"; nor 'y' in "b"" of the account. */
+function whereSentence(lines: readonly MissingLine[], account: string): string {
+  const [first, ...rest] = lines;
+  if (!first) return '';
+  if (rest.length === 0) {
+    return `The action '${first.riskId}' is not in the rights of the label "${first.name}" of account '${account}'.`;
+  }
+  const each = lines.map((l) => `'${l.riskId}' in "${l.name}"`).join(', ');
+  return `These actions are not in the rights of their labels of account '${account}': ${each}.`;
 }
 
 export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
@@ -88,19 +106,17 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
       if (resource && isSelfResource(deps.selfResources, account.service, resource.ref)) {
         return verdict;
       }
-      const missing = missingLine(verdict);
-      if (!missing) return verdict;
-      const label = deps.store.accountSorting
-        .sortingOf(account.id)
-        .labels.find((l) => l.id === missing.labelId);
-      if (!label) return verdict;
-      const name = label.builtin === 'root' ? ROOT_NAME : label.name;
+      const lines = missingLines(verdict, deps.store.accountSorting.sortingOf(account.id).labels);
+      const [first] = lines;
+      if (!first) return verdict;
+      // The refusal's `label` field names the first label asked; the hint names every one.
+      const name = first.name;
       // A resource this mission just created is held where its facts put it only once the
       // discovery that reads them has run (GitHub: a new branch counts as protected till
       // then): asking now would grant the label it sits in for the moment, main's maybe.
       const justCreated = verdict.parts?.some(
         (part) =>
-          (part.label === name || part.label === label.name) &&
+          lines.some((line) => part.label === line.name || part.label === line.label.name) &&
           deps.awaitingDiscovery(ctx.mission.id, account.id, part.resource),
       );
       if (justCreated === true) {
@@ -117,16 +133,18 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
         missionId: ctx.mission.id,
         sort: 'grant-action',
         accountId: account.id,
-        labelId: label.id,
-        riskId: missing.riskId,
-        lines: [{ holdingId: label.id, riskId: missing.riskId }],
+        labelId: first.label.id,
+        riskId: first.riskId,
+        riskIds: [...new Set(lines.map((line) => line.riskId))],
+        lines: lines.map((line) => ({ holdingId: line.label.id, riskId: line.riskId })),
         tool: call.tool,
         fingerprint: fingerprintArguments(call.args),
         expiresAt: new Date(
           now.getTime() + deps.config.requests.expirySeconds * 1000,
         ).toISOString(),
       });
-      const where = `The action '${missing.riskId}' is not in the rights of the label "${name}" of account '${account.display_name}'.`;
+      const where = whereSentence(lines, account.display_name);
+      const several = lines.length > 1;
       if (raised.status === 'capped') {
         return {
           ...verdict,
@@ -148,8 +166,12 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
       return {
         ...verdict,
         hint: `${verdict.hint} ${where} ${requestRaisedSentence({
-          asked: 'A request to grant that action to the label',
-          yes: 'a user of the account may grant it, for every mission that holds the label',
+          asked: several
+            ? 'One request to grant each of those actions to its label'
+            : 'A request to grant that action to the label',
+          yes: several
+            ? 'a user of the account may grant them, for every mission that holds those labels'
+            : 'a user of the account may grant it, for every mission that holds the label',
           url,
         })}`,
         request: { request_id: record.id, request_url: url, label: name },

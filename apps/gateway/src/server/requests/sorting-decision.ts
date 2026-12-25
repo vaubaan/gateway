@@ -1,6 +1,7 @@
 /**
  * The answers to "grant this action" and "sort this resource" (spec §3.4): a user of the
- * account gives the label the right, with the limit, period and ask they set, or puts the
+ * account gives each label asked its right, with the limit, period and ask they set for each
+ * line (a call reaching several labels asks one line per missing action), or puts the
  * resource in a label of its type with an exact rule; or refuses. A yes is that user's own edit
  * of the account's sorting (`SortingRequests`: checked, written and audited as a save on the
  * rules page), written inside the transaction that decides the request, so the first answer
@@ -12,7 +13,7 @@ import { budgetMissionOf, deriveMissionState } from '../budget';
 import { toIso } from '../store/clock';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { RequestRecord } from '../store/types';
-import type { RightGate } from '../../lib/labels/rights';
+import { grantFieldName, type GrantField, type RightGate } from '../../lib/labels/rights';
 import type { PreparedSortingWrite, SortingRefusal } from '../accounts/sorting-service';
 import type { SortingRequestProblem } from '../accounts/sorting-requests';
 import { APPROVAL_RESOLUTIONS, type ApprovalProblem, type ApprovalResolution } from './approval';
@@ -20,14 +21,17 @@ import { notOpen } from './expiry';
 import type { RequestReads } from './request-reads';
 import type { DecideResult, RequestServiceDeps } from './request-shapes';
 
-/** A yes to "grant this action": the right as the user set it. */
+/** A right as the user set it on one line of a "grant this action". */
+export interface GrantRight {
+  readonly quota: number;
+  readonly periodSeconds: number;
+  readonly gate: RightGate;
+}
+
+/** A yes to "grant this action": the right of each line as the user set it, in line order. */
 export interface GrantDecision {
   readonly resolution: ApprovalResolution;
-  readonly right?: {
-    readonly quota: number;
-    readonly periodSeconds: number;
-    readonly gate: RightGate;
-  };
+  readonly rights?: readonly GrantRight[];
 }
 
 /** A yes to "sort this resource": the label the user picked. */
@@ -72,26 +76,39 @@ function wholeOf(value: unknown): number {
   return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN;
 }
 
-/** `{ resolution, quota, period_seconds, gate }`, the last three for a yes only. */
-export function parseGrantDecision(raw: unknown): Parsed<GrantDecision> {
-  const parsed = fieldsOf(raw, ['quota', 'period_seconds', 'gate']);
+const GRANT_FIELDS: readonly GrantField[] = ['quota', 'period_seconds', 'gate'];
+const RIGHT_GATES: readonly RightGate[] = ['auto', 'approval'];
+
+/**
+ * `{ resolution, quota, period_seconds, gate }` for a request of one line; a request of
+ * `lines` lines takes the three again for each further line, as `quota_1`, `period_seconds_1`,
+ * `gate_1` and so on (`grantFieldName`). The rights, for a yes only.
+ */
+export function parseGrantDecision(raw: unknown, lines = 1): Parsed<GrantDecision> {
+  const names = Array.from({ length: lines }, (_, index) =>
+    GRANT_FIELDS.map((field) => grantFieldName(field, index)),
+  ).flat();
+  const parsed = fieldsOf(raw, names);
   if (!parsed.ok) return parsed;
   const { resolution, input } = parsed.decision;
   if (resolution === 'refuse') return { ok: true, decision: { resolution } };
-  const gate = input.gate === 'auto' || input.gate === 'approval' ? input.gate : null;
-  if (gate === null) {
-    return {
-      ok: false,
-      problem: { code: 'invalid-right', message: 'The ask is “runs freely” or “asks first”.' },
-    };
+  const rights: GrantRight[] = [];
+  for (let index = 0; index < lines; index += 1) {
+    const value = (field: GrantField) => input[grantFieldName(field, index)];
+    const gate = RIGHT_GATES.find((g) => g === value('gate'));
+    if (gate === undefined) {
+      return {
+        ok: false,
+        problem: { code: 'invalid-right', message: 'The ask is “runs freely” or “asks first”.' },
+      };
+    }
+    rights.push({
+      quota: wholeOf(value('quota')),
+      periodSeconds: wholeOf(value('period_seconds')),
+      gate,
+    });
   }
-  return {
-    ok: true,
-    decision: {
-      resolution,
-      right: { quota: wholeOf(input.quota), periodSeconds: wholeOf(input.period_seconds), gate },
-    },
-  };
+  return { ok: true, decision: { resolution, rights } };
 }
 
 /** `{ resolution, label_id }`, the label for a yes only. */
@@ -147,9 +164,19 @@ export async function decideGrantAction(
   raw: unknown,
   tellAnswered: (request: RequestRecord) => void,
 ): Promise<DecideResult> {
-  const parsed = parseGrantDecision(raw);
+  const owned = await reads.answerable(user, requestId);
+  if (!owned) return { ok: false, reason: 'forbidden' };
+  const { lines } = owned.request;
+  const parsed = parseGrantDecision(raw, Math.max(lines.length, 1));
   if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
-  const { right } = parsed.decision;
+  const { rights } = parsed.decision;
+  const granted = rights
+    ? lines.map((line, index) => ({
+        labelId: line.holdingId,
+        riskId: line.riskId,
+        right: rights[index] as GrantRight,
+      }))
+    : [];
   return decideSorting(
     deps,
     reads,
@@ -159,27 +186,29 @@ export async function decideGrantAction(
     parsed.decision.resolution,
     tellAnswered,
     async (_deps, who, request) => {
-      if (
-        !deps.sortingRequests ||
-        request.labelId === null ||
-        request.accountId === null ||
-        request.riskId === null ||
-        !right
-      ) {
+      if (!deps.sortingRequests || request.accountId === null || granted.length === 0) {
         return null;
       }
       const prepared = await deps.sortingRequests.prepareGrant(
         { user: who },
         request.accountId,
-        request.labelId,
-        request.riskId,
-        right,
+        granted,
       );
       if (prepared.ok) return prepared;
       const problem = problemOf(prepared, 'label-gone', 'invalid-right');
       return problem ? { ok: false, problem } : null;
     },
-    right ? { quota: right.quota, period_seconds: right.periodSeconds, gate: right.gate } : {},
+    granted.length > 0
+      ? {
+          lines: granted.map(({ labelId, riskId, right }) => ({
+            label_id: labelId,
+            risk_id: riskId,
+            quota: right.quota,
+            period_seconds: right.periodSeconds,
+            gate: right.gate,
+          })),
+        }
+      : {},
   );
 }
 

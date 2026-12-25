@@ -159,13 +159,17 @@ describe('one more action: a user of the account grants the label the missing ac
     const seen = await r.rig.root.requests.service.view(r.bob, id);
     if (seen.outcome !== 'ok' || seen.view.sort !== 'grant-action') throw new Error('no view');
     expect(seen.view).toMatchObject({
-      action: { risk_id: WRITE },
       account: { id: r.rig.account.id, name: 'Depot main' },
-      facts: {
-        label: { id: ids.staging, name: 'staging', root: false },
-        other_missions: [{ id: other.mission.id, name: 'Second on staging' }],
-        right_now: null,
-      },
+      lines: [
+        {
+          action: { risk_id: WRITE },
+          facts: {
+            label: { id: ids.staging, name: 'staging', root: false },
+            other_missions: [{ id: other.mission.id, name: 'Second on staging' }],
+            right_now: null,
+          },
+        },
+      ],
     });
   });
 
@@ -183,7 +187,14 @@ describe('one more action: a user of the account grants the label the missing ac
     expect(granted).toMatchObject({
       user_id: r.bob.id,
       object: { type: 'request', id },
-      after: { mission_id: mission.mission.id, label_id: ids.staging, risk_id: WRITE },
+      after: {
+        mission_id: mission.mission.id,
+        label_id: ids.staging,
+        risk_id: WRITE,
+        lines: [
+          { label_id: ids.staging, risk_id: WRITE, quota: 3, period_seconds: 3600, gate: 'auto' },
+        ],
+      },
     });
     // The edit of the label is audited as a user's save on the rules page would be.
     const [edit] = await r.rig.root.store.audit.list({ act: 'account-sorting-changed' });

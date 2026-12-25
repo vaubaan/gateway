@@ -103,13 +103,13 @@ acceptance:
 
 ### Ask for access when a call reaches several labels
 
-status: proposed
+status: implemented
 requires: request, mission, label
 relieves: an-agent-that-keeps-hitting-walls
+anchors: apps/gateway/src/server/execution/grant-ask.ts, packages/gateway-core/src/parts-gateway.ts, apps/gateway/src/server/store/repositories/request-raise.ts, apps/gateway/src/server/requests/sorting-decision.ts, apps/gateway/src/server/accounts/sorting-requests.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/app/(app)/waiting/sorting-views.tsx, apps/gateway/tests/integration/execution/main-under-default-rules.test.ts, apps/gateway/tests/integration/requests/grant-action.test.ts, apps/gateway/tests/unit/app/grant-request-page.test.tsx
 spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
 acceptance:
 
-- Delivered after R3 (P936, decided 2026-12-23)
 - A call refused `action-not-granted` whose parts reach several labels raises one request to grant each missing action to the label its part landed in
 - Example: `github__merge_pull_request` from `feat/x` into `main` under the default rules reaches `work` (read the head) and `protected` (write `main`); the refusal names `github.branch-write` in `protected` and carries a request URL
 - Example: `github__create_release` reaches the root (`github.create-release`) and `main` (`github.read-code` of the tagged commit); its refusal carries a request URL, as in 5.x

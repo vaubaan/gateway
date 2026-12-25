@@ -147,6 +147,7 @@ export {
   type ApprovalView,
   type LabelView,
   type GrantActionView,
+  type GrantLineView,
   type SortResourceView,
   type ReachResourceView,
   type ReachFinding,

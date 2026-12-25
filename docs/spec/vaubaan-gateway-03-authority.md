@@ -130,6 +130,11 @@ sort and subject is reused rather than raised again.
   service the mission holds, and adding it brings its account. A mission holding no account of
   the tool's service is told so, whatever the call names, and nothing is asked.
 - An answer never executes the call; the agent sends it again, identically for an approved call.
+- **A call reaching several labels** (a merge reads its head in one label and writes its base in
+  another; a release acts on the root and reads a branch) and refused because actions are not in
+  the rights of one or more of them raises one "grant this action" listing each missing action
+  in the label its part landed in. The user answering sees every label and action asked, sets a
+  right for each, and one yes grants them all.
 - At most ten new requests of the sorts "reach this resource" and "grant this action" per mission
   per rolling 24 hours; a refusal past that raises none and says so.
 - **Nothing of a resource the mission does not reach** reaches the agent
@@ -171,7 +176,8 @@ sort and subject is reused rather than raised again.
   History records it under their name. Its account joins the mission with it; users who are not
   users of that account no longer reach the mission.
 - **Grant this action** shows the label's other missions, which the new right reaches too; the user
-  sets its limit, period and ask.
+  sets its limit, period and ask. A request listing several labels and actions shows each, with
+  its label's other missions, and takes a limit, period and ask for each.
 - **Reset the counter** is about one action of one label for one mission, and so is its answer; it
   never changes the label's limit. A larger limit is a user's edit of the label (§3.2); repeated
   resets on one label are shown to its users as a hint to raise it or move the resource.

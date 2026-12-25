@@ -4,8 +4,9 @@
  * written and audited as that user's save on the account's rules page would be
  * (`AccountSortingService.prepare`), never anything more.
  *
- *   grant   the label gains the right, with the limit, period and ask the user sets; every
- *           mission holding the label reads it from its next call;
+ *   grant   each label asked gains its right, with the limit, period and ask the user sets
+ *           for it, all in one save; every mission holding the label reads it from its next
+ *           call;
  *   sort    an exact rule at the top of the account's rules puts the resource in the label the
  *           user picks, a label of the resource's type (never Unsorted, never root); the user
  *           may write a broader rule instead on the rules page.
@@ -32,6 +33,7 @@ import type {
   PreparedSortingWrite,
   SortingActor,
   SortingDraft,
+  SortingDraftRight,
   SortingResult,
 } from './sorting-service';
 import { accountPath } from './user-paths';
@@ -73,6 +75,13 @@ export interface SortFacts {
   readonly rules_href: string;
   /** The rule that cannot decide it and so leaves it in Unsorted (§6); `null`: none. */
   readonly undecided: UndecidedRule | null;
+}
+
+/** One line of a "grant this action" as the user answered it: the label, the action, the right. */
+export interface GrantedLine {
+  readonly labelId: string;
+  readonly riskId: RiskId;
+  readonly right: GrantedRight;
 }
 
 /** Why a yes cannot be written as asked, before anything is: the request page's sentence. */
@@ -128,33 +137,40 @@ export class SortingRequests {
   }
 
   /**
-   * The yes to a "grant this action", ready to write: the label's rights with that right set as
-   * the user set it (one it holds already is replaced), every other right, label and rule kept.
+   * The yes to a "grant this action", ready to write in one save: each line's label with its
+   * right set as the user set it (one it holds already is replaced), every other right, label
+   * and rule kept. A label of any line deleted since: nothing is written.
    */
   async prepareGrant(
     actor: SortingActor,
     accountId: string,
-    labelId: string,
-    riskId: RiskId,
-    right: GrantedRight,
+    lines: readonly GrantedLine[],
   ): Promise<SortingResult<PreparedSortingWrite> | SortingRequestProblem> {
-    const problem = rightProblem(right);
-    if (problem) return { ok: false, reason: 'invalid', message: problem };
+    for (const { right } of lines) {
+      const problem = rightProblem(right);
+      if (problem) return { ok: false, reason: 'invalid', message: problem };
+    }
     const account = await this.deps.store.accounts.getById(accountId);
     if (!account) return gone('The account is gone.');
     const revision = this.deps.store.accountSorting.revisionOf(accountId);
     const sorting = this.deps.store.accountSorting.sortingOf(accountId);
-    const label = sorting.labels.find((l) => l.id === labelId);
-    if (!label) return gone('The label was deleted since: there is nothing to grant.');
-    const rights = [
-      ...namedRights(sorting).filter((r) => !(r.label === label.name && r.riskId === riskId)),
-      {
+    const granted: SortingDraftRight[] = [];
+    for (const { labelId, riskId, right } of lines) {
+      const label = sorting.labels.find((l) => l.id === labelId);
+      if (!label) return gone('A label was deleted since: there is nothing to grant.');
+      granted.push({
         label: label.name,
         riskId,
         gate: right.gate,
         quota: right.quota,
         periodSeconds: right.periodSeconds,
-      },
+      });
+    }
+    const rights = [
+      ...namedRights(sorting).filter(
+        (r) => !granted.some((g) => g.label === r.label && g.riskId === r.riskId),
+      ),
+      ...granted,
     ];
     return this.deps.sorting.prepare(actor, accountId, { ...draftOf(sorting, revision), rights });
   }

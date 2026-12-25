@@ -21,7 +21,8 @@ import {
   Select,
 } from '@/components/ui';
 import { ANSWERS, formatNumber, ROUTES, SORTING_WORDS } from '@/lib/vocabulary';
-import type { GrantActionView, SortResourceView } from '@/server/requests';
+import { grantFieldName, type GrantField } from '@/lib/labels/rights';
+import type { GrantActionView, GrantLineView, SortResourceView } from '@/server/requests';
 
 import { AgentSays } from './label-view';
 import styles from './waiting.styles';
@@ -46,15 +47,122 @@ function rightWords(right: { quota: number; periodSeconds: number; gate: string 
   return `${formatNumber(right.quota)} ${periodWord(right.periodSeconds)}, ${ask.toLowerCase()}`;
 }
 
-/** The right as the yes set it, read off the request's answer. */
-function grantedRight(decision: Readonly<Record<string, unknown>> | null): string | null {
-  const quota = decision?.quota;
-  const period = decision?.period_seconds;
-  const gate = decision?.gate;
-  if (typeof quota !== 'number' || typeof period !== 'number' || typeof gate !== 'string') {
-    return null;
-  }
-  return rightWords({ quota, periodSeconds: period, gate });
+/** The right of each line as the yes set it, read off the request's answer, in line order. */
+function grantedRights(decision: Readonly<Record<string, unknown>> | null): (string | null)[] {
+  const lines = decision?.lines;
+  if (!Array.isArray(lines)) return [];
+  return lines.map((line: unknown) => {
+    const { quota, period_seconds: period, gate } = (line ?? {}) as Record<string, unknown>;
+    if (typeof quota !== 'number' || typeof period !== 'number' || typeof gate !== 'string') {
+      return null;
+    }
+    return rightWords({ quota, periodSeconds: period, gate });
+  });
+}
+
+/** “Action” in “label”: one line of the request. */
+function lineWords(line: GrantLineView): string {
+  const label = line.facts?.label.name;
+  return `“${line.action.label}” in ${label ? `“${label}”` : 'a label since deleted'}`;
+}
+
+/** The id word of each field of a right, as the page names its inputs. */
+const FIELD_IDS: Readonly<Record<GrantField, string>> = {
+  quota: 'quota',
+  period_seconds: 'period',
+  gate: 'gate',
+};
+
+/** The fields of one line's right: its limit, period and ask, named for its place. */
+function RightFields({ line, index }: { line: GrantLineView; index: number }) {
+  const facts = line.facts;
+  if (!facts) return null;
+  const id = (field: GrantField) =>
+    `grant-${FIELD_IDS[field]}${index === 0 ? '' : `-${String(index)}`}`;
+  return (
+    <div className={styles.choices}>
+      <Field label="Limit" htmlFor={id('quota')} shape="calls, 1 or more">
+        <NumberInput
+          id={id('quota')}
+          name={grantFieldName('quota', index)}
+          min={1}
+          required
+          defaultValue={facts.defaults.quota}
+        />
+      </Field>
+      <Field label="Period" htmlFor={id('period_seconds')}>
+        <Select
+          id={id('period_seconds')}
+          name={grantFieldName('period_seconds', index)}
+          defaultValue={String(facts.defaults.periodSeconds)}
+        >
+          {facts.periods.map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {periodWord(seconds)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Ask" htmlFor={id('gate')}>
+        <Select
+          id={id('gate')}
+          name={grantFieldName('gate', index)}
+          defaultValue={facts.defaults.gate}
+        >
+          <option value="auto">{SORTING_WORDS.runsFreely}</option>
+          <option value="approval">{SORTING_WORDS.asksFirst}</option>
+        </Select>
+      </Field>
+    </div>
+  );
+}
+
+/** What the page reads of one line: the action, the label and the label's other missions. */
+function LineFacts({ line, account }: { line: GrantLineView; account: string }) {
+  const { facts, action } = line;
+  if (!facts) return null;
+  return (
+    <FactColumns
+      items={[
+        {
+          label: 'Action',
+          testId: 'grant-action',
+          value: (
+            <>
+              {action.label}
+              <div>
+                <Mono quiet>{action.risk_id}</Mono>
+              </div>
+            </>
+          ),
+        },
+        {
+          label: 'Label',
+          testId: 'grant-label',
+          value: (
+            <>
+              {facts.label.name} · {account}
+              {facts.right_now && (
+                <div className={styles.quiet}>allows it now: {rightWords(facts.right_now)}</div>
+              )}
+            </>
+          ),
+        },
+        {
+          label: 'Other missions holding the label',
+          testId: 'grant-other-missions',
+          value:
+            facts.other_missions.length === 0
+              ? 'None: the right reaches this mission only.'
+              : facts.other_missions.map((m) => (
+                  <div key={m.id}>
+                    <Link href={`${ROUTES.missions}/${m.id}`}>{m.name}</Link>
+                  </div>
+                )),
+        },
+      ]}
+    />
+  );
 }
 
 export function GrantActionBody({
@@ -63,83 +171,57 @@ export function GrantActionBody({
   state,
   notices,
 }: BodyProps & { view: GrantActionView }) {
-  const { facts, action, request } = view;
-  const label = facts?.label.name ?? request.label?.name ?? null;
-  const granted = request.state === 'granted' ? grantedRight(request.decision) : null;
+  const { lines, request } = view;
+  const [first] = lines;
+  const several = lines.length > 1;
+  const gone = lines.length === 0 || lines.some((line) => line.facts === null);
+  const granted = request.state === 'granted' ? grantedRights(request.decision) : [];
   return (
     <article className={styles.request} data-testid="request-view" data-kind="grant-action">
       <RequestStatement
         verb={
           <>
-            {asking} asks for one more action on {missionLink(view.mission)}
+            {asking} asks for{' '}
+            {several ? `${formatNumber(lines.length)} more actions` : 'one more action'} on{' '}
+            {missionLink(view.mission)}
           </>
         }
         status={state}
       >
         <span data-testid="action-asked">
-          “{action.label}” in {label ? `“${label}”` : 'a label since deleted'} of{' '}
-          {view.account.name}
+          {lines.map(lineWords).join(', ')} of {view.account.name}
         </span>
       </RequestStatement>
       {notices}
       {request.state === 'granted' && (
         <Callout tone="ok" testId="grant-outcome">
-          The label {label ? `“${label}”` : ''} now allows “{action.label}”
-          {granted ? `, ${granted}` : ''}: the agent’s next call may pass, and so may every mission
-          holding the label.
+          {lines.map((line, index) => (
+            <span key={`${line.action.risk_id}-${index}`}>
+              {index > 0 && '; '}
+              The label {line.facts ? `“${line.facts.label.name}”` : ''} now allows “
+              {line.action.label}”{granted[index] ? `, ${granted[index]}` : ''}
+            </span>
+          ))}
+          : the agent’s next call may pass, and so may every mission holding{' '}
+          {several ? 'those labels' : 'the label'}.
         </Callout>
       )}
       <AgentSays reason={view.reason} />
-      {facts === null ? (
+      {gone ? (
         <Callout tone="warn" testId="grant-label-gone">
-          The label was deleted since: there is nothing to grant.
+          {several ? 'A label' : 'The label'} was deleted since: there is nothing to grant.
         </Callout>
       ) : (
-        <FactColumns
-          items={[
-            {
-              label: 'Action',
-              testId: 'grant-action',
-              value: (
-                <>
-                  {action.label}
-                  <div>
-                    <Mono quiet>{action.risk_id}</Mono>
-                  </div>
-                </>
-              ),
-            },
-            {
-              label: 'Label',
-              testId: 'grant-label',
-              value: (
-                <>
-                  {facts.label.name} · {view.account.name}
-                  {facts.right_now && (
-                    <div className={styles.quiet}>allows it now: {rightWords(facts.right_now)}</div>
-                  )}
-                </>
-              ),
-            },
-            {
-              label: 'Other missions holding the label',
-              testId: 'grant-other-missions',
-              value:
-                facts.other_missions.length === 0
-                  ? 'None: the right reaches this mission only.'
-                  : facts.other_missions.map((m) => (
-                      <div key={m.id}>
-                        <Link href={`${ROUTES.missions}/${m.id}`}>{m.name}</Link>
-                      </div>
-                    )),
-            },
-          ]}
-        />
+        lines.map((line, index) => (
+          <div key={`${line.action.risk_id}-${index}`} data-testid="grant-line">
+            <LineFacts line={line} account={view.account.name} />
+          </div>
+        ))
       )}
-      {request.state === 'open' && facts && (
+      {request.state === 'open' && !gone && first?.facts && (
         <section aria-labelledby="your-answer" className={styles.answer}>
           <h3 id="your-answer" className={styles.answerTitle}>
-            The right you give the label
+            {several ? 'The right you give each label' : 'The right you give the label'}
           </h3>
           <form
             method="post"
@@ -147,39 +229,21 @@ export function GrantActionBody({
             data-testid="action-grant"
           >
             <input type="hidden" name="resolution" value="grant" />
-            <div className={styles.choices}>
-              <Field label="Limit" htmlFor="grant-quota" shape="calls, 1 or more">
-                <NumberInput
-                  id="grant-quota"
-                  name="quota"
-                  min={1}
-                  required
-                  defaultValue={facts.defaults.quota}
-                />
-              </Field>
-              <Field label="Period" htmlFor="grant-period">
-                <Select
-                  id="grant-period"
-                  name="period_seconds"
-                  defaultValue={String(facts.defaults.periodSeconds)}
-                >
-                  {facts.periods.map((seconds) => (
-                    <option key={seconds} value={seconds}>
-                      {periodWord(seconds)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Ask" htmlFor="grant-gate">
-                <Select id="grant-gate" name="gate" defaultValue={facts.defaults.gate}>
-                  <option value="auto">{SORTING_WORDS.runsFreely}</option>
-                  <option value="approval">{SORTING_WORDS.asksFirst}</option>
-                </Select>
-              </Field>
-            </div>
+            {lines.map((line, index) => (
+              <div key={`${line.action.risk_id}-${index}`}>
+                {several && (
+                  <h4 className={styles.answerTitle} data-testid="grant-line-title">
+                    {lineWords(line)}
+                  </h4>
+                )}
+                <RightFields line={line} index={index} />
+              </div>
+            ))}
             <DecideBar>
               <Button type="submit" size="lg" variant="primary">
-                Grant “{action.label}” to “{facts.label.name}”
+                {several
+                  ? `Grant the ${formatNumber(lines.length)} actions`
+                  : `Grant “${first.action.label}” to “${first.facts.label.name}”`}
               </Button>
             </DecideBar>
           </form>

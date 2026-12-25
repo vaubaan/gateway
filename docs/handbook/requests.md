@@ -56,7 +56,8 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   `withReachAsk` raises `reach-resource`, `withGrantAsk` raises `grant-action` and the root's
   `add-label`, both through `RequestsRepo.raise`. No tool opens a request.
   The open request of the same (mission, sort, subject) is reused (the subject: the line
-  for `reset-counter`/`grant-action`, tool + fingerprint + lines for `approve-call`, the label
+  for `reset-counter`; the lines for `grant-action` and, with tool + fingerprint, for
+  `approve-call`: an open one listing every line asked is reused, one listing fewer is not; the label
   for `add-label`, the cited type, ref and named account for `reach-resource`). Past
   `DAILY_CAP` (10) requests of the `CAPPED_SORTS` together raised by the mission in the last
   24 hours, none is raised (`capped`): the refusal carries `request_id: null`,
@@ -130,7 +131,8 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   the whole replayed call is allowed.
 - A request is about `(holding, risk)` lines (`request_lines`, migration 0029): a
   claim, its one line; an approval request, the gated line of each holding
-  the call was judged against; `grant-action`, the missing line. `add-label`,
+  the call was judged against; `grant-action`, each missing action in the label its part
+  landed in (`risk_id`/`label_id` columns: the first line). `add-label`,
   `reach-resource` and `sort-resource` have none and no `risk_id` (NULL since 0077). A claim granted acts on
   those lines only. A caller giving only risk ids (`riskId`/`riskIds`) gets each risk
   in every holding accepting it.
@@ -196,13 +198,22 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   request among the refused, as it does a `mission-changed` one.
 - **One more action** (spec §3.3 bis). `withGrantAsk` (`execution/grant-ask.ts`) wraps the
   risk stage: on a deny naming missing risks (never on the instance's own resources) it raises
-  `grant-action` for **one** line, the first missing action of the first refused label
-  (`missing_by_set`, else the one holding; holding id == label id). The refusal carries
-  `request_id`, `request_url`, `label`; the pipeline then leaves `LABEL_USERS_GRANT` out
-  (kept for denies without a request: root not picked, uncovered call). A yes takes the
-  limit, period and ask the answering user sets (default: the plugin's default line), for
-  every mission holding the label (the page lists them). No approval ever covers a missing
-  risk: an approval is bound to mission, tool and fingerprint.
+  **one** `grant-action` listing a line for every missing action of every refused label
+  (`missing_by_set`, which gateway-core's parts judge sets on every `action-not-granted`, one
+  entry per refused label; holding id == label id). A call reaching several labels (a merge
+  reads the head in `work` and writes `main` in `protected`; a release creates on the root and
+  reads `main`) is asked for whether one or several of its labels refused it. A label of a line
+  deleted between the judgement and the raise: nothing asked. The refusal carries
+  `request_id`, `request_url` and `label` (the **first** line's label; the hint names every
+  line); the pipeline then leaves `LABEL_USERS_GRANT` out (kept for denies without a request:
+  root not picked, uncovered call). The page (`GrantActionView.lines`) shows every line with its
+  label's other missions; the yes takes one limit, period and ask per line, posted as `quota`,
+  `period_seconds`, `gate` for the first and `quota_1`, `period_seconds_1`, `gate_1`… after it
+  (`grantFieldName`, `lib/labels/rights.ts`; default: the plugin's default line), written in
+  **one** sorting save (`SortingRequests.prepareGrant`), for every mission holding those labels.
+  `decision_json` and the `action-request-granted` audit carry `lines` (label, risk, right of
+  each). No approval ever covers a missing risk: an approval is bound to mission, tool and
+  fingerprint.
 - **Reach this resource** (spec §3.3 bis, §3.4; P852 option B). `withReachAsk`
   (`execution/reach-ask.ts`) wraps the resource stage, outside the ceiling: on
   `label-not-in-mission` it raises `reach-resource` with `cited` (type and ref the call gave)

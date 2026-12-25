@@ -7,7 +7,10 @@
  * the merge is refused `action-not-granted` on `github.branch-write`, the push on
  * `github.git-push` and `github.branch-write`, both in main's label, and nothing reaches
  * GitHub. Given that right on `protected`, the same merge runs: the refusal is the rights', not
- * the reach's.
+ * the reach's. A call reaching several labels raises one request for every action it lacks, in
+ * the label its part landed in (spec §3.3 bis): a merge with no rights asks `github.read-code`
+ * in `work` and `github.branch-write` in `protected`, a release `github.create-release` on the
+ * root and `github.read-code` in `protected`; one yes grants them all.
  *
  * The real composition root, the real GitHub plugin, the git door on a local listener with the
  * real `git` client, and `FakeGithubHost` behind `serviceFetch`; the routes it does not serve
@@ -190,6 +193,15 @@ describe('a GitHub account connected under the default rules alone', () => {
     return () => write({});
   }
 
+  /** The id of the account's label `name`; `*root` names the built-in root. */
+  function labelId(name: string): string {
+    const label = rig.root.store.accountSorting
+      .sortingOf(accountId)
+      .labels.find((l) => (name === '*root' ? l.builtin === 'root' : l.name === name));
+    if (!label) throw new Error(`no label ${name}`);
+    return label.id;
+  }
+
   async function missionOnDefaults() {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Build feat/x',
@@ -216,7 +228,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     expect(sorting.rights).toEqual([]);
   });
 
-  it('merges nothing into main under the default rules alone: action-not-granted names github.branch-write on main, nothing sent upstream', async () => {
+  it('merges nothing into main under the default rules alone: action-not-granted names github.branch-write on main and asks for it, nothing sent upstream', async () => {
     // Reading the head, a feature branch, is the one right given: what is left is main's.
     const restore = addRights({ work: ['github.read-code'] });
     try {
@@ -234,10 +246,20 @@ describe('a GitHub account connected under the default rules alone', () => {
       const hint = String(body.error?.data?.hint);
       expect(hint).toContain('(github.branch-write in the label "protected")');
       expect(hint).toContain('github.branch-write on acme/app:main ;');
-      // The call reaches two labels and is refused in one of them, so no request is raised
-      // (grant-ask.ts, missingLine): the hint sends the agent to the human instead.
-      expect(body.error?.data?.request_url ?? null).toBeNull();
-      expect(hint).toContain(LABEL_USERS_GRANT);
+      // The call reaches two labels and is refused in one of them: one request asks for the
+      // missing action in that label (spec §3.3 bis), and the refusal carries its URL.
+      expect(body.error?.data).toMatchObject({
+        request_id: expect.any(String) as unknown,
+        request_url: expect.stringContaining('/r/') as unknown,
+        label: 'protected',
+      });
+      expect(hint).toContain(String(body.error?.data?.request_url));
+      const request = await rig.root.store.requests.getById(String(body.error?.data?.request_id));
+      expect(request).toMatchObject({
+        sort: 'grant-action',
+        riskId: 'github.branch-write',
+        lines: [{ holdingId: labelId('protected'), riskId: 'github.branch-write' }],
+      });
       expect(upstream.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
       expect(upstream.slice(before).some((c) => c.url.endsWith('/pulls/1/merge'))).toBe(false);
     } finally {
@@ -262,6 +284,94 @@ describe('a GitHub account connected under the default rules alone', () => {
     } finally {
       restore();
     }
+  });
+
+  it('asks for every missing action of a merge refused in both its labels with one request; one yes on it lets the same merge run', async () => {
+    const mission = await missionOnDefaults();
+    const merge = {
+      ...REPO,
+      pull_number: 1,
+      head: 'feat/x',
+      base: 'main',
+    };
+    const refused = await rig.call(mission, 'github__merge_pull_request', merge);
+    expect(refused.error?.data?.code).toBe('action-not-granted');
+    const hint = String(refused.error?.data?.hint);
+    expect(hint).toContain(`'github.read-code' in "work"`);
+    expect(hint).toContain(`'github.branch-write' in "protected"`);
+    expect(hint).toContain('One request to grant each of those actions to its label was raised');
+    const id = String(refused.error?.data?.request_id);
+    const request = await rig.root.store.requests.getById(id);
+    expect(request?.sort).toBe('grant-action');
+    expect(new Set(request?.lines.map((l) => `${l.riskId}@${l.holdingId}`))).toEqual(
+      new Set([
+        `github.read-code@${labelId('work')}`,
+        `github.branch-write@${labelId('protected')}`,
+      ]),
+    );
+    // The same refusal again reuses it: one request per call, never one per label.
+    const again = await rig.call(mission, 'github__merge_pull_request', merge);
+    expect(again.error?.data?.request_id).toBe(id);
+    expect(await rig.root.store.requests.listForMission(mission.mission.id)).toHaveLength(1);
+
+    // The page shows every label and action asked.
+    const seen = await rig.root.requests.service.view(rig.ada, id);
+    if (seen.outcome !== 'ok' || seen.view.sort !== 'grant-action') throw new Error('no view');
+    expect(
+      new Set(seen.view.lines.map((l) => `${l.action.risk_id}@${l.facts?.label.name ?? ''}`)),
+    ).toEqual(new Set(['github.read-code@work', 'github.branch-write@protected']));
+
+    // One answer grants both lines, each with its own right; nothing runs till the call is sent again.
+    const restore = addRights({});
+    const before = upstream.length;
+    const decided = await rig.root.requests.service.decide(rig.ada, id, {
+      resolution: 'grant',
+      quota: '5',
+      period_seconds: '86400',
+      gate: 'auto',
+      quota_1: '2',
+      period_seconds_1: '3600',
+      gate_1: 'auto',
+    });
+    expect(decided).toMatchObject({ ok: true, request: { state: 'granted' } });
+    expect(upstream.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
+    const rights = rig.root.store.accountSorting
+      .sortingOf(accountId)
+      .rights.filter((r) => r.riskId === 'github.read-code' || r.riskId === 'github.branch-write');
+    expect(rights).toHaveLength(2);
+    const [granted] = await rig.root.store.audit.list({ act: 'action-request-granted' });
+    expect(granted).toMatchObject({
+      user_id: rig.ada.id,
+      object: { type: 'request', id },
+      after: { lines: [expect.anything(), expect.anything()] },
+    });
+    try {
+      const replay = await rig.call(mission, 'github__merge_pull_request', merge);
+      expect(replay.error).toBeUndefined();
+    } finally {
+      // Back to no rights, for the tests after this one.
+      restore();
+    }
+  });
+
+  it('asks for a release refused on the root and on main with one request, as in 5.x', async () => {
+    const mission = await missionOnDefaults();
+    const before = upstream.length;
+    const refused = await rig.call(mission, 'github__create_release', {
+      ...REPO,
+      tag_name: 'v1',
+      target_commitish: 'main',
+    });
+    expect(refused.error?.data?.code).toBe('action-not-granted');
+    expect(refused.error?.data?.request_url).toEqual(expect.stringContaining('/r/'));
+    const request = await rig.root.store.requests.getById(String(refused.error?.data?.request_id));
+    expect(new Set(request?.lines.map((l) => `${l.riskId}@${l.holdingId}`))).toEqual(
+      new Set([
+        `github.create-release@${labelId('*root')}`,
+        `github.read-code@${labelId('protected')}`,
+      ]),
+    );
+    expect(upstream.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
   it('asks nothing for a branch just created, before its discovery: the write is refused with "retry in a few seconds", no request to grant protected; it runs once discovery has read it', async () => {

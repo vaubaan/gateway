@@ -47,6 +47,17 @@ export const RIGHT_PERIODS = [3600, DAY_SECONDS, 7 * DAY_SECONDS, 30 * DAY_SECON
 
 export type RightGate = 'auto' | 'approval';
 
+/** The fields of one right in the answer to a "grant this action". */
+export type GrantField = 'quota' | 'period_seconds' | 'gate';
+
+/**
+ * The name of a field of line `index` of a "grant this action" answer (spec §3.3 bis): bare on
+ * the first line, `<field>_<index>` on each further line of a call that reached several labels.
+ */
+export function grantFieldName(field: GrantField, index: number): string {
+  return index === 0 ? field : `${field}_${index}`;
+}
+
 /** One line of a label's rights in the draft; `label` is the draft's key of the label. */
 export interface DraftRight {
   readonly label: string;
