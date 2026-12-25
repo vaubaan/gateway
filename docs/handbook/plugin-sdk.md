@@ -235,6 +235,11 @@ it is the program, a check a bundled shared chunk cannot make.
 
 ## Traps
 
+- **`always_asks: true` on an action** makes every trust template ask for it, at the Careful
+  limit (ADR [an-action-may-always-ask](../decisions/an-action-may-always-ask.md)). Keep it for
+  an action whose damage cannot be undone or reaches what the owner protects outside Vaubaan
+  (GitHub's `protected-branch-write`); an action a limit already bounds does not get it, and the
+  catalog review refuses it there. Setting it on an existing action is a major version.
 - Never `new URL('./actions.yaml', import.meta.url)`: Turbopack rewrites it into a static
   asset and `next build` fails. Use `catalogPathNextTo(import.meta.url, 'actions.yaml')`; its
   `join` carries `turbopackIgnore` (without it the whole app, tests included, is traced into

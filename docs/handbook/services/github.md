@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 ---
 
 # GitHub plugin — handbook
@@ -53,6 +53,7 @@ whole repository  · root, the account itself
 └─ branch  · sorted by rules on name (`feat/*`) or by hand; rule field: protection
       ▸ Read a branch: files, commits, protection, run artifacts
       ▸ Write on a branch (a commit, a file, a merge into it)
+      ▸ Write on a protected branch (a commit, a file, a merge into it)
       ▸ Modify a GitHub Actions workflow (.github/workflows/*.yml)
       ▸ Start a workflow on a branch (workflow_dispatch)
       ▸ Re-run a workflow run, or only its failed jobs
@@ -221,15 +222,25 @@ whole repository  · root, the account itself
   missing the base's label is refused `label-not-in-mission` naming it (`main`'s "prod"), with
   the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
   is declined: no branch of the repository holds `:`. A merge writes on its base
-  (`branch-write`, no pull-request part) and reads its head; a new base by `update_pull_request`
+  (`branch-write`, `protected-branch-write` on a protected base; no pull-request part) and reads its head; a new base by `update_pull_request`
   is `create-pr` on that base.
 - **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
   `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
   read; an omitted one is sent as the default branch's name.
-- **A write is one action whatever the branch** (`branch-write`): `main` and a feature branch
-  are told apart by their labels, which the default rules place by the `protection` field
-  discovery reads from GitHub (`resource-types.ts`). The git remote's abilities
-  (`git-remote.ts`) name the same actions as `gitPartsOf`.
+- **A write on a protected branch is `protected-branch-write`** (9.0.0, P934; `isProtectedBranch`,
+  `parts.ts`), on any other `branch-write`, which no longer grants the first: a commit, a file, a
+  merge into it, a push or a deletion with git. Protected is read from the facts, never from the
+  name: a listed branch whose `protection` is not `unprotected` (discovery reads
+  `GET …/branches?protected=true`, which GitHub documents as "branch protections or
+  rulesets"; a read that fails fails the discovery, so nothing turns unprotected), the
+  default branch discovery marks, and any branch the account does not list. A branch a push
+  creates (an empty repository's first one included) carries `protection: protected` until the
+  discovery the push schedules reads it: a classic protection by pattern cannot be read for a
+  branch that does not exist yet (`GET …/branches/{b}/protection` needs it to exist, patterns
+  only come through GraphQL). A branch GitHub holds and the account does not list yet carries no
+  field (undecidable, closed): never taken for a new one. The action asks under every template
+  (`always_asks`). The git remote's abilities (`git-remote.ts`) name the same actions as
+  `gitPartsOf`.
 - `workflow-write-via-file` is carried whatever the branch: accepted explicitly. A pushed tag
   carries no workflow action: a tag push is on the repository, `git-push-tag`, `tag-write` and,
   deliberately, `create-release`.

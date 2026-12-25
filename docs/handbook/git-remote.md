@@ -107,6 +107,14 @@ plugin: [services/github](services/github.md).
   `discoverCreated`); a push refused on a branch GitHub holds but the account does not list
   yet starts it too, asks nothing, and says to push again in a few seconds. The reject line
   names the type the call named (`words.ts`): "does not reach a branch".
+- A branch the push creates counts as protected until that discovery lists it (GitHub 9.0.0,
+  P934): its parts carry `name` and `protection: protected`, so the default rules put it in
+  Protected whatever its name, and its write is `github.protected-branch-write`, which
+  `github.branch-write` does not grant. A mission holding only working-branch labels cannot
+  create a branch by `git push`: it creates it with `create_branch` (recorded `protected` until
+  discovery too, about a second), then pushes. Classic protection by pattern cannot be read for
+  a branch that does not exist yet, hence the strict case; the first push of an empty
+  repository is the same create.
 - "No history in common" is a 404 of the compare API: a history that shares
   no commit with the base. The refusal tells the agent to fetch the branch
   and rebase onto it; it is never lifted, because no base means no diff to

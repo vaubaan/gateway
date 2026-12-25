@@ -17,6 +17,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   the system user with the task Advertise. An older token still reads and steers ads, but lists no
   Page, so no creative can be built.
 
+- **GitHub 9.0.0: protected-branch writes, migration 0085.** Migration 0085 gives `github.protected-branch-write`, with the same ask and limit as `github.branch-write`, to every label that holds `github.branch-write` and may hold a protected branch, such as the Protected label. It gives it to no other label, so nothing widens. A label whose rules keep protected branches out, such as Work, now writes working branches only. Owners see the new action on those labels and in requests. The dry run counts the labels given it, and lists the labels left without it as its one loss.
+
 ### Added
 
 - A GitHub account's setting "Files a push may change" (GitHub 8.1.0): a git push of more than 300 files per ref is reviewed when the owner raises it, up to 5000; the review lists the changed paths by comparing the two trees, past the 300 GitHub's comparison lists.
@@ -50,6 +52,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   0084 adds `audit.resource_name` (additive, no dry-run report); entries written before keep
   their refs.
 
+- **GitHub 9.0.0: a write on a protected branch is its own action, `github.protected-branch-write`**, which `github.branch-write` no longer grants (risk model §7.4). Protected means the default branch, a branch GitHub protects (protection rules or rulesets), or a branch the account does not list yet. A branch a `git push` creates counts as protected until the discovery the push starts lists it, whatever its name: a mission holding only working-branch labels creates a branch with `create_branch`, then pushes once discovery has listed it (a few seconds). The new action is asked under every template, at the Careful limit (SDK: an action may declare `always_asks: true`).
+
 ### Security
 
 - **A call by a resource's name tells the agent nothing of what lies outside its mission**
@@ -67,7 +71,7 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 - **SDK 6.1.0**: `PartsAccount.reached` (the refs of the account's resources the mission reaches,
   which the gateway gives on every split), `resourceByName` (a name resolved among them first), `givenName` and
-  the kit's `assertNamesStayInMission`, run by every SDK 6 plugin's suite. The five plugins above
+  the kit's `assertNamesStayInMission`, run by every SDK 6 plugin's suite. An action may declare `always_asks: true`: every trust template asks for it, at the Careful limit (ADR an-action-may-always-ask), for an action whose damage cannot be undone. The five plugins above
   declare `^6.1.0`: the gateway moves before the catalog.
 
 ## [2.0.0-alpha.55] - 2026-12-24

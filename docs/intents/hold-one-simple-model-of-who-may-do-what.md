@@ -244,16 +244,16 @@ acceptance:
 
 ### Keep protected branches behind their own action
 
-status: proposed
+status: implemented
 requires: label, resource, rule, action
 spec: ../spec/gateway-risk-model.md#74-github--one-repository-per-account-labels-of-branches
+anchors: plugins/github/src/parts.ts, plugins/github/src/actions.yaml, plugins/github/src/git-remote.ts, packages/policy-engine/src/trust-level.ts, packages/plugin-sdk/src/actions.ts, apps/gateway/migrations/0085_protected_branch_write.sql, apps/gateway/src/server/migration-dry-run/report-0085.ts, plugins/github/tests/unit/git-push-parts.test.ts, plugins/github/tests/unit/split.test.ts, apps/gateway/tests/integration/store/protected-branch-write-migration.test.ts
 acceptance:
 
-- Delivered after R3 (P934, Renaud 2026-12-23: a temporary loosening is accepted for R3, provided the target is clean); for R3 a write on any branch is one action, `github.branch-write`, and migration 0083 gives it to a label that held `github.feature-branch-write`, so under Trusting a write to `main` passes without a yes
-- A merge or a write into a protected branch is an action of its own, which `github.branch-write` does not grant, and migration 0083 maps each 5.x right one for one (`github.merge-protected` to that action, `github.feature-branch-write` to `github.branch-write`)
-- A branch counts as protected when the repository is empty, when it is the repository's default branch, or when GitHub's rules for it (`GET /repos/{owner}/{repo}/rules/branches/{branch}`, with classic branch protection) hold a protection; a read that fails counts it as protected
-- A push that creates a branch starts its discovery, so the branch lands in its label from the fact GitHub gives; until then it counts as protected; a branch GitHub already holds but the account does not list yet is never taken for a new one
-- The evaluated patch (`$PROJECT_DATA_DIR/p934-target/merge-protected.patch`, outside the repository) and the R1' evaluation (`$PROJECT_DATA_DIR/p934-target/r1-prime-evaluation.md`) are its starting point
+- A merge or a write into a protected branch is an action of its own, `github.protected-branch-write`, which `github.branch-write` does not grant; migration 0085 gives it, with the same ask and limit, to every label holding `github.branch-write` that may hold a protected branch (a protected name, a branch GitHub protects or the default branch, or no rule ruling them out, as migration 0083 read it), and to no other label, so no access widens and those labels keep working
+- A branch counts as protected when it is the repository's default branch, when GitHub's protection rules or rulesets hold it (discovery's `GET /repos/{owner}/{repo}/branches?protected=true`, which covers both), or when the account does not list it; a read of the protection that fails fails the discovery, so no branch turns unprotected for it
+- A push that creates a branch starts its discovery, so the branch lands in its label from the fact GitHub gives; until then it counts as protected, whatever its name, the first push of an empty repository included; a branch GitHub already holds but the account does not list yet is never taken for a new one
+- Every template writes `github.protected-branch-write` asked, at the Careful limit
 
 ## Read the model's twelve words everywhere
 

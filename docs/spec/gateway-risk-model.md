@@ -241,6 +241,10 @@ What a user picks to fill a label's rights at once
   is the label's explicit rights, shown before they are saved and editable one by one. A template is
   never stored and nothing proposes to raise one.
 
+- **An action a person answers for each time** may be declared **always asked** by its plugin
+  (a write on a protected branch): every template writes it as Careful does, asked, at the default
+  limit ×1, whatever its row. A user may still change the line by hand.
+
 - **Default limits come from use cases.** A plugin documents a few classic use cases, run against
   its demo data, with the calls each run makes per action. An action's default limit is the volume
   of a busy, ordinary day of those use cases plus headroom, the headroom shrinking as the row rises:
@@ -463,6 +467,17 @@ call are refused with a sentence asking a user to reconnect it, never silently.
   account of the repository that hosts the gateway.
 - **Branch protection is a rule field** of the branch, read from the service; the plugin's default
   rules may test it.
+- **A write on a protected branch is an action of its own**, `protected-branch-write`, which the
+  write on any other branch (`branch-write`) does not grant: a commit, a file, a merge into it, a
+  push or a deletion with git. It is always asked (§4.6). A branch is protected when the service
+  says so (its protection rules or rulesets), when it is the repository's default branch, or when
+  the account does not list it: never by its name alone. A read of the protection that fails
+  fails the discovery, so no branch turns unprotected for it.
+- **A branch a push creates counts as protected until discovery lists it** (§6.4): the service
+  cannot say whether a protection by pattern will hold it before it exists. The push starts that
+  discovery; the first push of an empty repository is such a push. A branch the service already
+  holds and the account does not list yet is never taken for a new one: its rules stay
+  undecidable until discovery (§6.3).
 
 ### 7.5 Gmail — one mailbox, correspondents sorted by rules
 
