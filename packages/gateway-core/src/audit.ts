@@ -40,10 +40,10 @@ export interface CallAuditEntry {
   readonly account_id: string | null;
   readonly resource_ref: string | null;
   /**
-   * The path the call named on the account, level by level from the top of the plugin's
-   * paths (`project` web, then `env` preview), as far as all its slices agree; each item
-   * with the name it had then. Set by the host's writer once the call is classified;
-   * absent or null otherwise (migration 0049).
+   * The path the call named on the account, resource by resource from below the root
+   * (`project` web, then `environment` production), as far as all its parts agree; each
+   * with the name it had then. Set by the host's writer once the call is decided; absent or
+   * null otherwise (migration 0049). An entry of a 5.x call keeps the path its slices named.
    */
   readonly where?: readonly CallPathStep[] | null;
   readonly tool: string;
@@ -119,11 +119,11 @@ export interface AuditPart {
 
 /** One level of the path a call named (spec §8 "A call"). */
 export interface CallPathStep {
-  /** The entity of the plugin's data model the level is (`project`, `env`). */
+  /** The resource type of the step (`project`, `environment`); a 5.x entry: its level's entity. */
   readonly level: string;
   /** The service's word for it (`project`, `environment`). */
   readonly word: string;
-  /** The identifier the call named there (`prj_x`, `preview`). */
+  /** The resource's ref (`prj_x`, `prj_x:production`); a 5.x entry: the slice's segment. */
   readonly ref: string;
   /** How a person reads it (`web`, `production`); `null`: the ref itself. */
   readonly name: string | null;

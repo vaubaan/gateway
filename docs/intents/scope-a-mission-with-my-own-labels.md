@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-25
 ---
 
 # Scope a mission with my own labels
@@ -94,7 +94,7 @@ anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gate
 status: implemented
 requires: account, plugin, mission
 relieves: a-permission-that-silently-needs-a-label
-anchors: plugins/github/src/resource-types.ts, plugins/vercel/src/resource-types.ts, plugins/supabase/src/resource-types.ts, plugins/gmail/src/resource-types.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
+anchors: plugins/github/src/resource-types.ts, plugins/vercel/src/resource-types.ts, plugins/supabase/src/resource-types.ts, plugins/gmail/src/resource-types.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/call-path.ts, apps/gateway/src/server/execution/call-path.test.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
 acceptance:
 
 - A GitHub account is one repository and a mission is granted by branch; its default rules, written when the account is connected, put `main`, `release/*` and protected branches in `protected`, and `feature-*`, `feat/*` and `fix/*` in `work`.

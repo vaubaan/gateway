@@ -34,6 +34,7 @@ import { createResourceStage } from './resource-stage';
 import { withReachAsk } from './reach-ask';
 import { pluginCeiling } from './ceiling';
 import { SlidingWindowRateLimiter, type SlidingWindows } from '../rate-limit';
+import { withCallPath } from './call-path';
 import { withDecisionTelemetry, type TelemetrySink } from './telemetry-sink';
 import { createRiskStage } from './risk-stage';
 import { withGrantAsk } from './grant-ask';
@@ -113,7 +114,13 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
   const logger = deps.logger.child({ component: 'execution-door' });
   const credentialCache = new AccountCredentialCache(deps.cache);
 
-  const callAudit = deps.store.auditWriter;
+  // Each decided call is written with the path its parts named (spec §8, the Activity's "Where").
+  const callAudit = withCallPath(deps.store.auditWriter, {
+    registry: deps.registry,
+    accounts: deps.store.accounts,
+    onError: (error) =>
+      logger.warn('call path not recorded', { error: upstreamErrorClassName(error) }),
+  });
   // The plugin's rate ceiling, judged before the five refusals and recorded on the calls
   // that reach the service (risk model §4bis, §8).
   const ceiling = pluginCeiling({

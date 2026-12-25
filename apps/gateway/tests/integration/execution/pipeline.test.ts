@@ -119,9 +119,10 @@ describe('execution door: the call pipeline', () => {
         mission_log_id: missionLog?.id,
         account_id: instance.account.id,
         resource_ref: 'scratch',
-        // SDK 6: no path of slices (`where`, null on a call split into parts); the parts, each
-        // with the label it was placed in (handbook execution-door, `AuditPart`, migration 0081).
-        where: null,
+        // SDK 6: the path its parts named, each resource by its name (spec §8, the Activity's
+        // "Where"); the parts, each with the label it was placed in (handbook execution-door,
+        // `AuditPart`, migration 0081).
+        where: [{ level: 'space', word: 'space', ref: 'scratch', name: 'scratch' }],
         parts: [{ resource: 'scratch', type: 'space', action: READ, label: 'mission-1' }],
         tool: 'depot__read_item',
         arguments_hash: fingerprintArguments(args),
