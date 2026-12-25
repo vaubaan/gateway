@@ -3,7 +3,7 @@ title: Let my agent work alone on a mission
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-25
 ---
 
 # Let my agent work alone on a mission
@@ -78,6 +78,20 @@ requires: mission-token, mission
 relieves: an-agent-that-keeps-hitting-walls
 anchors: apps/gateway/src/server/execution/account-root.ts, apps/gateway/src/server/execution/upstream-stage.ts, apps/gateway/src/server/git/upstream.ts, packages/plugin-sdk/src/plugin.ts, packages/plugin-sdk/src/testing/execute-context.ts, apps/gateway/tests/integration/execution/root-in-execute.test.ts
 spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
+
+### Let my agent push a change of more than 300 files when I raise the GitHub account's limit
+
+status: proposed
+requires: mission-token, mission
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
+acceptance:
+
+- A GitHub account has a setting "Files a push may change", edited on the account's page: empty means 300, today's limit; it accepts a whole number from 300 to 5000
+- A pushed ref changing more files than GitHub's compare lists (300) is still reviewed when the setting allows it: the review lists every path the ref changes against its merge base by comparing the two trees, and judges every one of them, workflow files included
+- A ref changing more files than the setting allows is refused before anything is stored, with the number it changes, the account's limit and where to raise it
+- A tree GitHub truncates, or a ref bringing more commits than the review reads (250 compared, 100 for a repository's first branch), is still refused as today: the setting raises the files only
+- A repository's first branch is held to the same setting
 
 ### Read what my agent did
 
