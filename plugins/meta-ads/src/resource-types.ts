@@ -3,9 +3,12 @@
  * plugin-sdk-6-declares-resource-types-actions-and-parts).
  *
  * One account is one system user token of a business: the root, on which the gateway lists
- * the ad accounts the mission holds. The ad accounts assigned to the system user are under it,
- * listed by discovery; campaigns, ad sets and ads live inside an ad account and are never
- * sorted apart. The type's id is `account`, its word "ad account".
+ * the ad accounts, Pages and Instagram accounts the mission holds. The ad accounts, Pages and
+ * Instagram accounts the system user reaches are under it, listed by discovery; campaigns, ad
+ * sets, ads, creatives and media live inside an ad account and are never sorted apart. The
+ * ad account type's id is `account`, its word "ad account". A Page and an Instagram account
+ * are resources so that the mission picks whose name an ad speaks in (ADR
+ * a-meta-page-is-a-resource-the-mission-picks).
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
@@ -13,13 +16,17 @@ import type { ResourceType } from '@vaubaan/plugin-sdk';
 export const BUSINESS_TYPE = 'business';
 /** An ad account, under the business. */
 export const AD_ACCOUNT_TYPE = 'account';
+/** A Facebook Page the system user may advertise for, under the business. */
+export const PAGE_TYPE = 'page';
+/** An Instagram account linked to one of those Pages, under the business. */
+export const INSTAGRAM_TYPE = 'instagram-account';
 
 export const metaAdsResourceTypes: readonly ResourceType[] = [
   {
     id: BUSINESS_TYPE,
     word: { one: 'business', other: 'businesses' },
     narrative:
-      'The business whose system user the token belongs to. Listing its ad accounts is answered by the gateway from what it discovered: no ad account outside the mission is named, and nothing is read at Meta.',
+      'The business whose system user the token belongs to. Listing its ad accounts, Pages and Instagram accounts is answered by the gateway from what it discovered: none outside the mission is named, and nothing is read at Meta.',
   },
   {
     id: AD_ACCOUNT_TYPE,
@@ -27,6 +34,20 @@ export const metaAdsResourceTypes: readonly ResourceType[] = [
     word: { one: 'ad account', other: 'ad accounts' },
     parent: BUSINESS_TYPE,
     narrative:
-      "One ad account: its campaigns, ad sets, ads and results. Pausing stops spend; changing a budget or a bid commits money up to the ceiling the account's users set; creating a campaign leaves it paused; activating starts spending at once, publicly, and money spent is not refunded.",
+      "One ad account: its campaigns, ad sets, ads, creatives, media and results. Pausing stops spend; a budget or a bid commits money up to the ceiling the account's users set; everything is created paused; activating or launching starts spending at once, publicly, and money spent is not refunded.",
+  },
+  {
+    id: PAGE_TYPE,
+    word: { one: 'page', other: 'pages' },
+    parent: BUSINESS_TYPE,
+    narrative:
+      'A Facebook Page an ad shows under. Building a creative under it is its one action: the ad speaks in its name once launched, so a mission advertises only for the Pages it picks.',
+  },
+  {
+    id: INSTAGRAM_TYPE,
+    word: { one: 'instagram account', other: 'instagram accounts' },
+    parent: BUSINESS_TYPE,
+    narrative:
+      'An Instagram professional account linked to a Page. A creative shown on Instagram speaks in its name once launched, so a mission advertises only as the Instagram accounts it picks.',
   },
 ];

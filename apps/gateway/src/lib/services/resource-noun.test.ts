@@ -29,7 +29,8 @@ const NOUNS: Readonly<Record<string, string>> = {
   gmail: 'correspondent/correspondents',
   'google-calendar': 'calendar/calendars',
   'google-drive': 'drive or folder/drives or folders',
-  'meta-ads': 'ad account/ad accounts',
+  'meta-ads':
+    'ad account or page or instagram account/ad accounts and pages and instagram accounts',
   miro: 'board/boards',
   mux: 'environment/environments',
   notion: 'teamspace or private space/teamspaces and private spaces',

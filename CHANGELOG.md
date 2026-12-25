@@ -9,9 +9,27 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **Meta Ads 3.0.0: generate a new System User token to prepare whole campaigns.** The token now
+  needs `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` and `instagram_basic`
+  beside `ads_read` and `ads_management`, and each Page the ads show under must be assigned to
+  the system user with the task Advertise. An older token still reads and steers ads, but lists no
+  Page, so no creative can be built.
+
 ### Added
 
 - A GitHub account's setting "Files a push may change" (GitHub 8.1.0): a git push of more than 300 files per ref is reviewed when the owner raises it, up to 5000; the review lists the changed paths by comparing the two trees, past the 300 GitHub's comparison lists.
+- **Meta Ads plugin 3.0.0: prepare a whole campaign, paused, and launch it in one act.** Pages and
+  Instagram accounts are resources the mission picks (ADR
+  a-meta-page-is-a-resource-the-mission-picks); eleven tools list them, the custom audiences and
+  pixels, create paused ad sets within the ad account's ceilings, import images (base64, 8 MB at
+  most) and videos (by an address Meta fetches), build image, video and carousel creatives under a
+  Page of the mission, create paused ads, and launch a campaign: its ads, ad sets, then the
+  campaign, after checking every budget and bid against the ceilings again. New actions
+  `read-pages`, `read-audiences`, `upload-media`, `advertise-as-page`,
+  `advertise-as-instagram`; `create-paused` and `activate` cover the new creations and the
+  launch (spec meta-ads, P975 decided, P976 working assumption).
 
 ### Changed
 

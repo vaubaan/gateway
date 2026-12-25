@@ -258,91 +258,64 @@ acceptance:
 
 Spec: [meta-ads](../spec/meta-ads.md). Decided P975: one launch act, behind one yes. Working
 assumption P976: Pages and Instagram accounts picked by the mission, uploads and audiences their
-own actions.
+own actions (Meta Ads 3.0.0).
 
 ### Advertise as the Pages and Instagram accounts the mission picks
 
-status: proposed
+status: implemented
 creates: resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/meta-ads/src/credential.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/src/resource-types.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#3-account-and-resources
-acceptance:
-
-- The connect guide asks for `pages_show_list`, `pages_manage_ads`, `pages_read_engagement` and `instagram_basic` beside `ads_read` and `ads_management`, and for each Page to be assigned to the system user with the task Advertise
-- The account's resources list each Page and each Instagram account the system user reaches, under the business
-- `list_pages` and `list_instagram_accounts` name only the Pages and Instagram accounts of the mission; one outside it is neither named nor counted
 
 ### Find the audiences and pixels a new ad set uses
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/parts.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
-acceptance:
-
-- `list_custom_audiences` answers the named ad account's audiences (name, kind, approximate size), under its own action `meta-ads.read-audiences`
-- `list_pixels` answers the named ad account's pixels, under `meta-ads.read-ads`
 
 ### Create a paused ad set within the budget ceiling
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/money.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#4-the-money-axis
-acceptance:
-
-- `create_ad_set` always creates the ad set paused: `status` is not an argument
-- A daily budget or a bid above the ad account's ceiling, or on an empty ceiling, is refused at classification with the sentence `set_daily_budget` gives, stating no fact of the ad account
-- A lifetime budget is refused at classification
-- A campaign, an audience or a pixel of another ad account is declined before anything is created
 
 ### Import an image or a video into an ad account
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
-acceptance:
-
-- `upload_image` takes an image in base64 up to the plugin's cap and answers its hash; a larger one is refused at classification
-- `upload_video` takes an `https` address Meta fetches, never the gateway, and answers the video's id; `get_video` says whether it is ready
-- Both count under their own action `meta-ads.upload-media`, with its daily limit
 
 ### Build a creative under a Page of the mission
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/parts.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#6-classification
-acceptance:
-
-- `create_ad_creative` builds a single image, a video or a carousel creative from hashes and video ids of the named ad account
-- A Page or an Instagram account outside the mission is refused with the same text as one that does not exist
-- A carousel of fewer than 2 or more than 10 cards is refused at classification
 
 ### Create a paused ad from a creative
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#6-classification
-acceptance:
-
-- `create_ad` always creates the ad paused: `status` is not an argument
-- An ad set or a creative of another ad account is declined before anything is created
 
 ### Launch a reviewed campaign in one act
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
+anchors: plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#4-the-money-axis
-acceptance:
-
-- `launch_campaign` activates the campaign's paused ads, then its ad sets, then the campaign, under `meta-ads.activate`: a mission that asks a yes for an activation asks it once, for the whole launch
-- When a step fails before the campaign is activated, nothing spends, and the answer lists what was activated
-- `activate` keeps activating one campaign, ad set or ad
 
 ## Let my agent change my Supabase data in SQL
 

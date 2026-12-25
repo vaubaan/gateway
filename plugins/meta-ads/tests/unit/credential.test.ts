@@ -47,7 +47,9 @@ describe('the Meta token', () => {
       'Create & manage ads with Marketing API',
       'Customize',
     ]);
-    expect(useCase?.do).toMatch(/add ads_read and ads_management if they are missing/);
+    expect(useCase?.do).toMatch(
+      /add ads_read, ads_management, pages_show_list, pages_read_engagement, pages_manage_ads and instagram_basic if they are missing/,
+    );
   });
 
   test('the guide checks Require App Secret briefly, after the app is chosen, naming no app', () => {

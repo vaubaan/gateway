@@ -2,7 +2,8 @@
 
 Meta ads (Facebook and Instagram, Marketing API) as a Vaubaan Gateway plugin: campaigns, ad sets,
 ads and results to read, pausing, daily budgets and bids changed **within the ceilings the owner
-sets on each ad account**, campaigns created paused, and activation under the highest permission.
+sets on each ad account**, whole campaigns prepared paused (ad sets, images and videos, creatives,
+ads) under the Pages the mission picks, and a launch under the highest permission.
 The person connects with a System User token of their own Business Manager.
 
 - **What it lets an agent do, permission by permission**: its page,

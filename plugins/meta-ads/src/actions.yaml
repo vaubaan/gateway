@@ -18,12 +18,23 @@ actions:
     default_limit: { limit: 8, period_seconds: 86400 }
     rate_ceiling: { calls: 10, window_seconds: 60 }
 
+  - id: meta-ads.read-pages
+    type: business
+    label: List the Pages and Instagram accounts of the mission
+    reason: >-
+      Id and name of each Page and Instagram account of the mission. Answered by the gateway
+      from what it discovered: none outside the mission is named, and nothing is read at Meta.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
   - id: meta-ads.read-ads
     type: account
     label: Read campaigns, ad sets, ads and results
     reason: >-
-      Names, statuses, budgets and spend of the ad account come back to the agent. Nothing
-      changes.
+      Names, statuses, budgets and spend of the ad account, its creatives, pixels and the
+      processing of its videos come back to the agent. Nothing changes.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
     default_limit: { limit: 120, period_seconds: 86400 }
@@ -49,22 +60,45 @@ actions:
     default_limit: { limit: 10, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
-  - id: meta-ads.create-paused
+  - id: meta-ads.read-audiences
     type: account
-    label: Create a paused campaign
+    label: List the custom audiences
     reason: >-
-      A campaign is created paused: it spends nothing until it is activated.
+      Name, kind and approximate size of each custom audience of the ad account. Its members
+      never come back, but an audience is made of the business's customers.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
-    default_limit: { limit: 4, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: meta-ads.create-paused
+    type: account
+    label: Create paused campaigns, ad sets, creatives and ads
+    reason: >-
+      Everything is created paused: it spends nothing until it is activated or launched. An ad
+      set's budget and bid stay within the ad account's ceilings.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: meta-ads.upload-media
+    type: account
+    label: Import images and videos
+    reason: >-
+      An image or a video joins the ad account's library; nothing shows until a launched ad
+      uses it. A video is fetched by Meta from the address given, never by the gateway.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
 
   - id: meta-ads.activate
     type: account
-    label: Activate a campaign, an ad set or an ad
+    label: Activate or launch a campaign, an ad set or an ad
     reason: >-
-      Spending starts at once, at whatever budget the object carries, and the ads show
-      publicly; money spent is not refunded.
+      Spending starts at once, at whatever budget the objects carry, and the ads show
+      publicly; a launch starts a whole campaign. Money spent is not refunded.
     facts:
       {
         reversibility: irreversible,
@@ -73,5 +107,24 @@ actions:
         cost: unbounded,
         visibility: public,
       }
-    default_limit: { limit: 2, period_seconds: 86400 }
+    default_limit: { limit: 3, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: meta-ads.advertise-as-page
+    type: page
+    label: Build ads under this Page
+    reason: >-
+      A creative shows under the Page; once launched, the ad speaks in its name to the public.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: meta-ads.advertise-as-instagram
+    type: instagram-account
+    label: Build ads as this Instagram account
+    reason: >-
+      A creative shows on Instagram as this account; once launched, the ad speaks in its name
+      to the public.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }

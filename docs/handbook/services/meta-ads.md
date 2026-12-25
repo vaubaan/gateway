@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-25
 ---
 
 # Meta Ads plugin — handbook
@@ -20,12 +20,19 @@ Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/w
 ```text
 business  · root, the account itself
 │  ▸ List the ad accounts of the mission
-└─ ad account  · sorted by rules on name (`client-*`) or by hand
-      ▸ Read campaigns, ad sets, ads and results
-      ▸ Pause a campaign, an ad set or an ad
-      ▸ Change a daily budget or a bid, within the ceiling
-      ▸ Create a paused campaign
-      ▸ Activate a campaign, an ad set or an ad
+│  ▸ List the Pages and Instagram accounts of the mission
+├─ ad account  · sorted by rules on name (`client-*`) or by hand
+│     ▸ Read campaigns, ad sets, ads and results
+│     ▸ Pause a campaign, an ad set or an ad
+│     ▸ Change a daily budget or a bid, within the ceiling
+│     ▸ List the custom audiences
+│     ▸ Create paused campaigns, ad sets, creatives and ads
+│     ▸ Import images and videos
+│     ▸ Activate or launch a campaign, an ad set or an ad
+├─ page  · sorted by rules or by hand
+│     ▸ Build ads under this Page
+└─ instagram account  · sorted by rules or by hand
+      ▸ Build ads as this Instagram account
 ```
 
 <!-- resource-tree:end -->
@@ -37,8 +44,9 @@ business  · root, the account itself
 - [`src/call.ts`](../../../plugins/meta-ads/src/call.ts) — `readCall`, the one reader: account,
   ids, the ceiling check, the slices `parts` reads its actions from, the request and the object
   to check first.
-- [`src/execute.ts`](../../../plugins/meta-ads/src/execute.ts) — the ownership check,
-  `withholdToken`, the 190 → 401 mapping, discovery.
+- [`src/execute.ts`](../../../plugins/meta-ads/src/execute.ts) — the ownership checks (by
+  `account_id`, and in the ad account's own lists for pixels, images and videos), the launch,
+  `withholdToken`, the 190 → 401 mapping, discovery of ad accounts, Pages and Instagram accounts.
 - [`src/parts.ts`](../../../plugins/meta-ads/src/parts.ts) — the parts of a call, from the
   slices of `readCall`; [`src/actions.yaml`](../../../plugins/meta-ads/src/actions.yaml) and
   [`src/resource-types.ts`](../../../plugins/meta-ads/src/resource-types.ts) declare what they name.
@@ -67,11 +75,32 @@ guide, this table, the field's help and the refusal do.
 
 - **Amounts are major units**: `25.5` on a EUR account is sent as `daily_budget=2550`; on a JPY
   account (offset 1) `2550` is sent as `2550`. A currency outside Meta's table is refused.
-- **Ownership before action**: a campaign, ad set or ad named by id is read
-  (`GET /<id>?fields=account_id`) and the call declined unless it belongs to the named ad account.
-  Lists go through `/act_<id>/…`, so they never leave the account.
-- **Created paused**: `status` is not an argument of `create_campaign`; the plugin sends `PAUSED`.
-  Activating is `activate`, irreversible: spending starts at once.
+- **Ownership before action**: a campaign, ad set, ad, creative or custom audience named by id is
+  read (`GET /<id>?fields=account_id`) and the call declined unless it belongs to the named ad
+  account. Lists go through `/act_<id>/…`, so they never leave the account.
+- **Pixels, images and videos are checked in the ad account's lists**, not by `account_id` (a
+  pixel is shared between ad accounts, a video node has no `account_id`): `adspixels` and
+  `advideos` paged by 100, at most 10 pages, `adimages?hashes=[…]`.
+- **Created paused**: `status` is not an argument of `create_campaign`, `create_ad_set` or
+  `create_ad`; the plugin sends `PAUSED`. Activating is `activate` or `launch_campaign`,
+  irreversible: spending starts at once.
+- **A launch reads before it writes** (`launch_campaign`): the campaign, its ad sets
+  (`/<campaign>/adsets`) and its ads (`/<campaign>/ads`), 100 of each at most, else declined. Every
+  daily budget and bid is compared in minor units with the ceilings of the moment; one above, a
+  lifetime budget, or an empty ceiling with a budget set declines it before any write. Then the
+  `PAUSED` ads, the `PAUSED` ad sets, the campaign last. A Meta error midway answers `isError`
+  with `activated` (what is now `ACTIVE`) and `spending: false`: the campaign is still paused.
+- **A creative names its Page and Instagram account as resources**: `page_id` and
+  `instagram_user_id` must be resources given to `readCall` (the account's for `parts`, the
+  mission's for `execute`), refused with `unknownResource` otherwise, and read after every other
+  argument so that an argument's refusal never depends on the account. Each becomes a part on that
+  resource (`advertise-as-page`, `advertise-as-instagram`).
+- **Uploads never make the gateway fetch**: `upload_image` sends the base64 the agent gave
+  (`bytes`), JPEG or PNG by its first bytes, at most `IMAGE_MAX_BYTES` (8 MB) decoded;
+  `upload_video` sends `file_url`, which Meta fetches.
+- **`advantage_audience` always sent**: `create_ad_set` sends `targeting_automation:
+{advantage_audience: 0|1}`, 0 when left out. Targeting is countries, ages, genders, custom
+  audiences and placements; interests and cities are not arguments.
 - **Budget sharing always sent**: `create_campaign` sends `is_adset_budget_sharing_enabled` on
   every creation, `0` when the argument is left out or false, `1` when true. The campaign carries
   no budget of its own (the tool takes none), so Meta requires the field.
@@ -79,7 +108,8 @@ guide, this table, the field's help and the refusal do.
   `paging.next` and `paging.previous` (Meta writes `access_token=` into them; `paging.cursors.after`
   is kept for the next page) and any occurrence of the token's value is replaced.
 - Requests are built field by field (form fields); undeclared arguments are refused.
-- **A call names its ad account** (SDK 6): every tool but `list_ad_accounts` requires
+- **A call names its ad account** (SDK 6): every tool but the three root lists (`list_ad_accounts`,
+  `list_pages`, `list_instagram_accounts`) requires
   `ad_account`, never deduced, even when one alone is known. A refusal names and counts no ad
   account and sends to `list_ad_accounts`.
 - **SDK 6: the business is the root resource.** Discovery lists it first, ref = the system user's
@@ -89,13 +119,15 @@ guide, this table, the field's help and the refusal do.
   The ceilings stay metadata of the ad account, read by `readCall`. `list_ad_accounts` answers
   each ad account's ref, name, currency and ceilings (no environment). The six actions keep their
   ids; only the fallback `meta-ads.uncategorized-write` drops (`tombe`).
-- **Discovery reads one page of 100** assigned ad accounts: when Meta names a next page
-  (`paging.next`), the list is flagged as cut (`truncated`), so no ad account past it is marked
-  gone.
+- **Discovery reads one page of 100** assigned ad accounts, and one of 100 Pages: when Meta names
+  a next page (`paging.next`), the list is flagged as cut (`truncated`), so nothing past it is
+  marked gone. Pages and Instagram accounts are resources under the business (ADR
+  a-meta-page-is-a-resource-the-mission-picks); `list_pages` and `list_instagram_accounts` are
+  root parts (`read-pages`) answered from the mission's resources.
 
 ## Use cases and default limits
 
-The test kit replays the use cases of [`src/demo.ts`](../../../plugins/meta-ads/src/demo.ts) on an invented business with two ad accounts, each with its currency and ceilings
+The test kit replays the use cases of [`src/demo.ts`](../../../plugins/meta-ads/src/demo.ts) on an invented business with two ad accounts, each with its currency and ceilings, a Page and its Instagram account,
 and counts the calls of a busy working day per action (`tests/unit/sdk6.test.ts`): a heavy day,
 not an average one, and every action reached by at least one use case. Each default limit is that
 day times the headroom of the action's row (risk model §4.6: about twice the day for a harmless
@@ -106,18 +138,38 @@ multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stay
 rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
 right.
 
-Use cases (runs per busy day): read yesterday’s results by campaign and by ad set (4), look at one ad set and its ads before deciding (8), pause an ad set whose cost per sale doubled (6), raise the daily budget of the best ad set and trim its bid, within the ceilings (4), create the winter sale campaign, paused, for review (2), switch on a campaign a person reviewed (2).
+Use cases (runs per busy day): read yesterday’s results by campaign and by ad set (4), look at one ad set and its ads before deciding (8), pause an ad set whose cost per sale doubled (6), raise the daily budget of the best ad set and trim its bid, within the ceilings (4), create the winter sale campaign, paused, for review (2), prepare the winter sale end to end, paused: audiences, pixel, images, a video, two ad sets, two creatives, two ads (1), launch a campaign a person reviewed, with its ad sets and ads (2), switch back on one ad paused the day before (1). The demo business also holds one Page and its Instagram account.
 
-| Action                                                                       | Row | Busy day | Default limit |
-| ---------------------------------------------------------------------------- | --- | -------- | ------------- |
-| List the ad accounts of the mission (`meta-ads.read-ad-accounts`)            | 1   | 4        | 8 per day     |
-| Read campaigns, ad sets, ads and results (`meta-ads.read-ads`)               | 1   | 56       | 120 per day   |
-| Pause a campaign, an ad set or an ad (`meta-ads.pause`)                      | 1   | 6        | 12 per day    |
-| Change a daily budget or a bid, within the ceiling (`meta-ads.budget-write`) | 3   | 8        | 10 per day    |
-| Create a paused campaign (`meta-ads.create-paused`)                          | 1   | 2        | 4 per day     |
-| Activate a campaign, an ad set or an ad (`meta-ads.activate`)                | 4   | 2        | 2 per day     |
+| Action                                                                         | Row | Busy day | Default limit |
+| ------------------------------------------------------------------------------ | --- | -------- | ------------- |
+| List the ad accounts of the mission (`meta-ads.read-ad-accounts`)              | 1   | 4        | 8 per day     |
+| List the Pages and Instagram accounts of the mission (`meta-ads.read-pages`)   | 1   | 2        | 4 per day     |
+| Read campaigns, ad sets, ads and results (`meta-ads.read-ads`)                 | 1   | 60       | 120 per day   |
+| List the custom audiences (`meta-ads.read-audiences`)                          | 1   | 1        | 2 per day     |
+| Pause a campaign, an ad set or an ad (`meta-ads.pause`)                        | 1   | 6        | 12 per day    |
+| Change a daily budget or a bid, within the ceiling (`meta-ads.budget-write`)   | 3   | 8        | 10 per day    |
+| Create paused campaigns, ad sets, creatives and ads (`meta-ads.create-paused`) | 1   | 9        | 20 per day    |
+| Import images and videos (`meta-ads.upload-media`)                             | 1   | 3        | 6 per day     |
+| Activate or launch a campaign, an ad set or an ad (`meta-ads.activate`)        | 4   | 3        | 3 per day     |
+| Build ads under this Page (`meta-ads.advertise-as-page`)                       | 2   | 2        | 3 per day     |
+| Build ads as this Instagram account (`meta-ads.advertise-as-instagram`)        | 2   | 2        | 3 per day     |
 
 ## Traps
+
+- **Since v23 a new ad set must say `advantage_audience`** (0 or 1) in `targeting_automation`
+  when its targeting narrows age, gender or audiences; v26 makes it an error for housing,
+  employment and financial campaigns. The plugin always sends it.
+- **`instagram_actor_id` is gone since v22**: the creative names `instagram_user_id` inside
+  `object_story_spec`. Not yet seen on a real account (2026-12-25): check the first real creative
+  with `validate_only` (Debug).
+- **A new ad goes to review** (`PENDING_REVIEW`) and comes back to `PAUSED`; a launch may
+  activate an ad still in review, which shows once approved.
+- **A video is processed asynchronously**: `upload_video` answers an id at once; a creative
+  fails at Meta until `status.video_status` is `ready` (`get_video`).
+- **Pages come from `/me/accounts`** with `tasks`: only Pages with `ADVERTISE` become resources.
+  A token without the Page permissions answers 400 (code 200 or 10) there: discovery keeps the ad
+  accounts and lists no Page. A 190 there is still an expired token. That a system user's token lists
+  its assigned Pages there is read from Meta's docs, not yet seen on a real account (2026-12-25).
 
 - **An invalid or expired token is a 400 with `code: 190`**, not a 401: `request` rethrows it as
   `UpstreamAuthError(401)` so the host marks the account expired.
@@ -153,9 +205,20 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
   shows; "Require App Secret" is a short check after the app is chosen, and every check says there
   is nothing to do when it already holds.
 - In **Business Settings › Users › System users**: a system user, assigned the ad accounts with
-  "Manage campaigns" **and the app with "Manage app"**, then a token: Select app › Token expiration
-  "Never" › `ads_read` and `ads_management`. No Meta App Review: standard access suffices for an
-  app managing its own business's ad accounts.
+  "Manage campaigns", the Pages the ads show under with the task "Advertise" (an Instagram account
+  linked to a Page comes with it) **and the app with "Manage app"**, then a token: Select app ›
+  Token expiration "Never" › `ads_read`, `ads_management`, `pages_show_list`,
+  `pages_read_engagement`, `pages_manage_ads`, `instagram_basic`. No Meta App Review: standard
+  access suffices for an app managing its own business's assets. A token made before 3.0.0 must be
+  generated again with the four Page permissions.
+- Whole-campaign sources, read 2026-12-25 on developers.facebook.com (_fallback: no Context7 in
+  this conversation_): Ad Account › Ad Sets (`/docs/marketing-api/reference/ad-account/adsets/`:
+  status ACTIVE or PAUSED at creation, `promoted_object` `pixel_id` + `custom_event_type`), Ad
+  Images (`bytes` base64 → `hash`), Ad Videos (`file_url`, chunked phases), Ad Creatives and Ad
+  Creative (`object_story_spec`, `link_data.child_attachments`, `video_data`), Ads (PAUSED,
+  `PENDING_REVIEW`, `conversion_domain`), Promote Pages (`pages_show_list`, `pages_manage_ads`),
+  Instagram Accounts, Advantage+ Audience and the 2025-06-13 blog post on its v23 behaviour, the
+  v22 changelog (`instagram_user_id`), the FB video ads guide (`status.video_status`).
 - Sources, read 2026-12-18 on developers.facebook.com (_fallback: Context7 missing — check by hand
   at the next refresh_): System users overview (the business must own an app, same business as the
   system user), Install apps and generate tokens (the guide's `docsUrl`), Managed Partner Ads ›

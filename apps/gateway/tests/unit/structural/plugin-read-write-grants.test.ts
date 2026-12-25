@@ -7,7 +7,8 @@
  * gone. On the day it went, the 28 shipped plugins declared these 39 `read-write` permissions and
  * scopes, none of them refused before or after. A change to one of them, or a new one, turns this
  * test red: the catalog review then checks by hand that no tool it names only reads
- * (handbook plugin-sdk, Traps), and this snapshot is updated in the same change.
+ * (handbook plugin-sdk, Traps), and this snapshot is updated in the same change. Meta Ads 3.0.0
+ * added the 40th, `pages_manage_ads` (create_ad_creative builds a creative under a Page).
  *
  * It leaves with the intent "Say whether an action reads" (docs/intents/ship-a-plugin.md),
  * which brings the refusal back on a declared fact.
@@ -251,11 +252,23 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
       name: 'ads_management',
       tools: [
         'meta_ads__activate',
+        'meta_ads__create_ad',
+        'meta_ads__create_ad_creative',
+        'meta_ads__create_ad_set',
         'meta_ads__create_campaign',
+        'meta_ads__launch_campaign',
         'meta_ads__pause',
         'meta_ads__set_bid',
         'meta_ads__set_daily_budget',
+        'meta_ads__upload_image',
+        'meta_ads__upload_video',
       ],
+    },
+    // Meta Ads 3.0.0: the Page permission a creative needs; create_ad_creative writes.
+    {
+      at: 'guide.permissions[4]',
+      name: 'pages_manage_ads',
+      tools: ['meta_ads__create_ad_creative'],
     },
   ],
   miro: [
@@ -572,7 +585,7 @@ describe('the read-write grants of the shipped plugins, frozen until an action s
       const grants = readWriteGrantsOf(plugin);
       if (grants.length > 0) found[plugin.id] = grants;
     }
-    expect(Object.values(found).flat()).toHaveLength(39);
+    expect(Object.values(found).flat()).toHaveLength(40);
     expect(found).toEqual(READ_WRITE_GRANTS);
   });
 });

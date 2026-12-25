@@ -186,7 +186,7 @@ No risk is qualified by a label: staging versus production is which ad accounts 
 ## 8. Out of scope
 
 Lifetime budgets; deleting or archiving; editing an ad set's targeting or an ad's creative once
-created; creating audiences or pixels, and the Conversions API; the ad account's spend caps;
+created; targeting by interests, behaviours or places finer than a country; creating audiences or pixels, and the Conversions API; the ad account's spend caps;
 dynamic creatives and catalog ads; WhatsApp; OAuth (Facebook Login), which would need Meta's App
 Review of a Vaubaan app.
 

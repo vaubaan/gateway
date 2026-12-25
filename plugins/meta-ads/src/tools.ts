@@ -4,7 +4,7 @@
  * Spec     : docs/spec/meta-ads.md.
  * Handbook : docs/handbook/services/meta-ads.md.
  *
- * Every tool but `list_ad_accounts` takes `ad_account`, required, the numeric id of a
+ * Every tool but the lists of the mission's ad accounts, Pages and Instagram accounts takes `ad_account`, required, the numeric id of a
  * mission ad account (no `act_`) : it is never deduced, even when the mission holds one. Amounts are in major
  * units of the account's currency (`25.5` is 25.50 EUR on a EUR account).
  */
@@ -32,19 +32,27 @@ const level = {
   description: 'What the id names: a campaign, an ad set or an ad.',
 };
 
+/** The tools answered from the mission's resources, on the business: they name no ad account. */
+export const ROOT_TOOLS: readonly string[] = [
+  TOOL.listAdAccounts,
+  TOOL.listPages,
+  TOOL.listInstagramAccounts,
+];
+
 function tool(
   name: string,
   description: string,
   properties: Readonly<Record<string, unknown>>,
   required: readonly string[] = [],
 ): McpToolDeclaration {
+  const root = ROOT_TOOLS.includes(name);
   return {
     name,
     description,
     inputSchema: {
       type: 'object',
       properties: { ...account, ...properties },
-      ...(name === TOOL.listAdAccounts
+      ...(root
         ? required.length > 0
           ? { required: [...required] }
           : {}
@@ -52,6 +60,96 @@ function tool(
     },
   };
 }
+
+const id = (description: string) => ({ type: 'string', description });
+
+const OPTIMIZATION_GOALS = [
+  'LINK_CLICKS',
+  'LANDING_PAGE_VIEWS',
+  'IMPRESSIONS',
+  'REACH',
+  'OFFSITE_CONVERSIONS',
+  'VALUE',
+  'POST_ENGAGEMENT',
+  'THRUPLAY',
+  'LEAD_GENERATION',
+] as const;
+
+const CALLS_TO_ACTION = [
+  'LEARN_MORE',
+  'SHOP_NOW',
+  'SIGN_UP',
+  'SUBSCRIBE',
+  'BOOK_NOW',
+  'CONTACT_US',
+  'DOWNLOAD',
+  'GET_OFFER',
+  'GET_QUOTE',
+  'APPLY_NOW',
+  'ORDER_NOW',
+  'BUY_NOW',
+  'WATCH_MORE',
+  'NO_BUTTON',
+] as const;
+
+const CONVERSION_EVENTS = [
+  'PURCHASE',
+  'ADD_TO_CART',
+  'INITIATED_CHECKOUT',
+  'ADD_PAYMENT_INFO',
+  'LEAD',
+  'COMPLETE_REGISTRATION',
+  'CONTACT',
+  'SUBSCRIBE',
+  'START_TRIAL',
+  'CONTENT_VIEW',
+  'SEARCH',
+] as const;
+
+export const META_ADS_ENUMS = {
+  optimizationGoals: OPTIMIZATION_GOALS,
+  billingEvents: ['IMPRESSIONS', 'LINK_CLICKS', 'THRUPLAY'] as const,
+  bidStrategies: ['LOWEST_COST_WITHOUT_CAP', 'LOWEST_COST_WITH_BID_CAP', 'COST_CAP'] as const,
+  callsToAction: CALLS_TO_ACTION,
+  conversionEvents: CONVERSION_EVENTS,
+  platforms: ['facebook', 'instagram', 'audience_network', 'messenger'] as const,
+  facebookPositions: [
+    'feed',
+    'right_hand_column',
+    'marketplace',
+    'video_feeds',
+    'story',
+    'search',
+    'profile_feed',
+    'facebook_reels',
+  ] as const,
+  instagramPositions: [
+    'stream',
+    'story',
+    'explore',
+    'explore_home',
+    'reels',
+    'profile_feed',
+  ] as const,
+} as const;
+
+const strings = (values: readonly string[], description: string) => ({
+  type: 'array',
+  items: { type: 'string', enum: [...values] },
+  description,
+});
+
+const card = {
+  type: 'object',
+  properties: {
+    image_hash: id('Hash of an image of the ad account (upload_image).'),
+    video_id: id('Id of a ready video of the ad account (upload_video, get_video).'),
+    link: { type: 'string', description: 'https address the card opens.' },
+    headline: { type: 'string' },
+    description: { type: 'string' },
+  },
+  required: ['link'],
+};
 
 export const metaAdsTools: readonly McpToolDeclaration[] = [
   tool(
@@ -174,6 +272,162 @@ export const metaAdsTools: readonly McpToolDeclaration[] = [
     },
     ['name', 'objective'],
   ),
+  tool(
+    TOOL.listPages,
+    'List the Facebook Pages of the mission, the ones an ad may show under: id and name.',
+    {},
+  ),
+  tool(
+    TOOL.listInstagramAccounts,
+    'List the Instagram accounts of the mission, the ones an ad may show as on Instagram: id and name.',
+    {},
+  ),
+  tool(
+    TOOL.listCustomAudiences,
+    'List the custom audiences of an ad account: name, kind and approximate size, to target or exclude in an ad set.',
+    page,
+  ),
+  tool(
+    TOOL.listPixels,
+    'List the pixels of an ad account, to name the one an ad set counts conversions with.',
+    page,
+  ),
+  tool(
+    TOOL.createAdSet,
+    "Create an ad set in a campaign, always paused. Budget and bid in major units of the account's currency, within the account's ceilings; no lifetime budget.",
+    {
+      campaign_id: id('The campaign of the ad account it goes in.'),
+      name: { type: 'string' },
+      optimization_goal: { type: 'string', enum: [...OPTIMIZATION_GOALS] },
+      billing_event: {
+        type: 'string',
+        enum: ['IMPRESSIONS', 'LINK_CLICKS', 'THRUPLAY'],
+        description: 'IMPRESSIONS when omitted.',
+      },
+      daily_budget: {
+        type: 'number',
+        description:
+          'Daily budget, e.g. 25.5 for 25.50; omit when the campaign carries the budget.',
+      },
+      bid_strategy: {
+        type: 'string',
+        enum: ['LOWEST_COST_WITHOUT_CAP', 'LOWEST_COST_WITH_BID_CAP', 'COST_CAP'],
+      },
+      bid_amount: { type: 'number', description: 'Bid or cost cap, e.g. 1.2 for 1.20.' },
+      countries: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Two-letter country codes the ad set targets (at least one).',
+      },
+      age_min: { type: 'integer', minimum: 18, maximum: 65 },
+      age_max: { type: 'integer', minimum: 18, maximum: 65 },
+      genders: strings(['male', 'female'], 'Both when omitted.'),
+      custom_audiences: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Ids of audiences of the ad account to target.',
+      },
+      excluded_custom_audiences: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Ids of audiences of the ad account to exclude.',
+      },
+      advantage_audience: {
+        type: 'boolean',
+        description:
+          'Whether Meta may reach beyond this targeting (Advantage+ audience). Off when omitted.',
+      },
+      publisher_platforms: strings(
+        META_ADS_ENUMS.platforms,
+        'Where the ads show; every placement Meta chooses when omitted.',
+      ),
+      facebook_positions: strings(META_ADS_ENUMS.facebookPositions, 'Facebook placements.'),
+      instagram_positions: strings(META_ADS_ENUMS.instagramPositions, 'Instagram placements.'),
+      pixel_id: id('The pixel of the ad account that counts the conversions.'),
+      conversion_event: {
+        type: 'string',
+        enum: [...CONVERSION_EVENTS],
+        description: 'The event the pixel counts; with pixel_id.',
+      },
+      start_time: { type: 'string', description: 'ISO 8601 start, e.g. 2027-01-05T08:00:00+0100.' },
+      end_time: { type: 'string', description: 'ISO 8601 end.' },
+    },
+    ['campaign_id', 'name', 'optimization_goal', 'countries'],
+  ),
+  tool(
+    TOOL.uploadImage,
+    'Import a JPEG or PNG image, in base64, into the ad account; answers its hash. At most 8 MB once decoded.',
+    {
+      image_base64: { type: 'string', description: 'The image file, base64.' },
+      name: { type: 'string', description: 'Its name in the library.' },
+    },
+    ['image_base64'],
+  ),
+  tool(
+    TOOL.uploadVideo,
+    'Import a video into the ad account from an https address Meta fetches; answers its id. Meta processes it before an ad may use it: read get_video.',
+    {
+      file_url: { type: 'string', description: 'https address of the video file.' },
+      name: { type: 'string', description: 'Its name in the library.' },
+    },
+    ['file_url'],
+  ),
+  tool(
+    TOOL.getVideo,
+    "Read a video of the ad account: its name and whether Meta finished processing it (status.video_status 'ready').",
+    { video_id: id('The video id upload_video answered.') },
+    ['video_id'],
+  ),
+  tool(
+    TOOL.createAdCreative,
+    'Build a creative under a Page of the mission, and an Instagram account of the mission when it shows on Instagram: a single image, a video or a carousel of 2 to 10 cards. Spends nothing.',
+    {
+      name: { type: 'string' },
+      page_id: id('A Page of the mission (list_pages).'),
+      instagram_user_id: id('An Instagram account of the mission (list_instagram_accounts).'),
+      format: { type: 'string', enum: ['image', 'video', 'carousel'] },
+      message: { type: 'string', description: 'The text above the ad.' },
+      link: { type: 'string', description: 'https address the ad opens.' },
+      headline: { type: 'string' },
+      description: { type: 'string' },
+      call_to_action: {
+        type: 'string',
+        enum: [...CALLS_TO_ACTION],
+        description: 'LEARN_MORE when omitted.',
+      },
+      image_hash: id('For image: an image hash of the ad account; for video: its thumbnail.'),
+      video_id: id('For video: a ready video of the ad account.'),
+      cards: {
+        type: 'array',
+        items: card,
+        minItems: 2,
+        maxItems: 10,
+        description: 'For carousel: 2 to 10 cards.',
+      },
+    },
+    ['name', 'page_id', 'format', 'link'],
+  ),
+  tool(
+    TOOL.createAd,
+    'Create an ad in an ad set from a creative, always paused. Meta reviews it; it shows only once launched.',
+    {
+      adset_id: id('The ad set of the ad account it goes in.'),
+      creative_id: id('A creative of the ad account (create_ad_creative).'),
+      name: { type: 'string' },
+      conversion_domain: {
+        type: 'string',
+        description:
+          'The domain conversions happen on (example.com), when the ad set counts a pixel.',
+      },
+    },
+    ['adset_id', 'creative_id', 'name'],
+  ),
+  tool(
+    TOOL.launchCampaign,
+    "Launch a paused campaign: activate its ads, then its ad sets, then the campaign, after checking every ad set's budget and bid against the account's ceilings again. Spending starts; one yes covers the whole campaign.",
+    { campaign_id: id('The campaign of the ad account to launch.') },
+    ['campaign_id'],
+  ),
 ];
 
 /** What each tool does, in a few words a person reads at a glance. Never part of `tools/list`. */
@@ -191,4 +445,15 @@ export const metaAdsToolTitles: Readonly<Record<string, string>> = {
   [TOOL.setDailyBudget]: 'Change a daily budget',
   [TOOL.setBid]: 'Change a bid',
   [TOOL.createCampaign]: 'Create a paused campaign',
+  [TOOL.listPages]: 'List Pages',
+  [TOOL.listInstagramAccounts]: 'List Instagram accounts',
+  [TOOL.listCustomAudiences]: 'List custom audiences',
+  [TOOL.listPixels]: 'List pixels',
+  [TOOL.createAdSet]: 'Create a paused ad set',
+  [TOOL.uploadImage]: 'Import an image',
+  [TOOL.uploadVideo]: 'Import a video',
+  [TOOL.getVideo]: 'Read a video',
+  [TOOL.createAdCreative]: 'Build a creative',
+  [TOOL.createAd]: 'Create a paused ad',
+  [TOOL.launchCampaign]: 'Launch a campaign',
 };

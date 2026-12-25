@@ -7,7 +7,8 @@
  * Every request goes to the Graph API with the System User token in the
  * `Authorization` header, never in a URL the plugin builds. An object named
  * by id is read first and the call declined unless it belongs to the named
- * ad account. Every answer loses its paging links (Meta writes the token into
+ * ad account; a pixel, an image or a video is looked for in the ad account's
+ * own list. A launch checks every budget again before it activates anything. Every answer loses its paging links (Meta writes the token into
  * them) and is scrubbed of the token's value before the agent reads it.
  */
 
@@ -30,10 +31,10 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { readCall, type GraphRequest } from './call.ts';
-import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD } from './identity.ts';
-import { CEILINGS, ceilingOf, currencyOf } from './money.ts';
-import { AD_ACCOUNT_TYPE, BUSINESS_TYPE } from './parts.ts';
+import { readCall, type GraphRequest, type Listed, type RootAnswer } from './call.ts';
+import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD, TOOL } from './identity.ts';
+import { CEILINGS, ceilingOf, currencyOf, offsetOf, toMinor } from './money.ts';
+import { AD_ACCOUNT_TYPE, BUSINESS_TYPE, INSTAGRAM_TYPE, PAGE_TYPE } from './parts.ts';
 
 /** What replaces the token wherever an answer would carry it. */
 export const TOKEN_WITHHELD = '[withheld]';
@@ -45,19 +46,242 @@ export async function executeMetaAds(
 ): Promise<McpToolResult> {
   const call = readCall(tool, args, ctx.resources);
   if ('denied' in call) return refusalResult(call.denied);
-  if (call.request === null) {
-    return jsonResult({ ad_accounts: missionAccounts(ctx.resources) });
-  }
-  if (call.owned !== undefined) {
-    const object = await request(ctx, 'GET', `/${call.owned}?fields=account_id`, isRecord);
-    if (String(object.account_id ?? '') !== call.account) {
-      return refusalResult(
-        `${call.owned} does not belong to ad account ${call.account ?? ''}: it is not acted on`,
-      );
+  if (call.answer !== undefined) return jsonResult(rootAnswer(call.answer, ctx.resources));
+  const account = call.account ?? '';
+  for (const owned of call.owned) {
+    const object = await request(ctx, 'GET', `/${owned}?fields=account_id`, isRecord);
+    if (String(object.account_id ?? '') !== account) {
+      return refusalResult(`${owned} does not belong to ad account ${account}: it is not acted on`);
     }
   }
+  if (call.listed !== undefined) {
+    const missing = await notListed(ctx, account, call.listed);
+    if (missing !== null) {
+      return refusalResult(`${missing} is not one of ad account ${account}'s: it is not used`);
+    }
+  }
+  const token = tokenOf(ctx);
+  if (call.special?.kind === 'video') {
+    const video = await findVideo(ctx, account, call.special.video);
+    if (video === null) {
+      return refusalResult(
+        `${call.special.video} is not a video of ad account ${account}: it is not read`,
+      );
+    }
+    return jsonResult(withholdToken(video, token));
+  }
+  if (call.special?.kind === 'launch') {
+    return launch(ctx, account, call.special.campaign, token);
+  }
+  if (call.request === null) return refusalResult(`${tool}: nothing to send`);
   const answer = await send(ctx, call.request);
-  return jsonResult(withholdToken(answer ?? { done: true }, tokenOf(ctx)));
+  return jsonResult(withholdToken(answer ?? { done: true }, token));
+}
+
+/** What a tool on the business answers: the mission's resources of a type, nothing read at Meta. */
+function rootAnswer(answer: RootAnswer, resources: readonly Resource[]) {
+  if (answer === 'ad-accounts') return { ad_accounts: missionAccounts(resources) };
+  const type = answer === 'pages' ? PAGE_TYPE : INSTAGRAM_TYPE;
+  const key = answer === 'pages' ? 'page_id' : 'instagram_user_id';
+  return {
+    [answer === 'pages' ? 'pages' : 'instagram_accounts']: resources
+      .filter((r) => r.service === SERVICE_ID && r.type === type)
+      .map((r) => ({ [key]: r.ref, name: r.displayName })),
+  };
+}
+
+/** Pages of an ad account's list read before a pixel or a video is taken for not its own. */
+const LIST_PAGES = 10;
+
+/** The ids (`field`) of a list of the ad account, page after page, at most `LIST_PAGES` of 100. */
+async function* listed(
+  ctx: AccountContext,
+  path: string,
+  fields: string,
+): AsyncGenerator<Record<string, unknown>> {
+  let after: string | undefined;
+  for (let page = 0; page < LIST_PAGES; page++) {
+    const query = `fields=${fields}&limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`;
+    const answer = await request(ctx, 'GET', `${path}?${query}`, isRecord);
+    for (const item of isList(answer.data) ? answer.data : []) if (isRecord(item)) yield item;
+    const paging = isRecord(answer.paging) ? answer.paging : {};
+    const cursors = isRecord(paging.cursors) ? paging.cursors : {};
+    if (typeof paging.next !== 'string' || typeof cursors.after !== 'string') return;
+    after = cursors.after;
+  }
+}
+
+/** The first pixel, image or video the call names that the ad account does not hold, or `null`. */
+async function notListed(
+  ctx: AccountContext,
+  account: string,
+  wanted: Listed,
+): Promise<string | null> {
+  for (const [edge, ids] of [
+    ['adspixels', wanted.pixels],
+    ['advideos', wanted.videos],
+  ] as const) {
+    if (ids === undefined || ids.length === 0) continue;
+    const left = new Set(ids);
+    for await (const item of listed(ctx, `/act_${account}/${edge}`, 'id')) {
+      left.delete(String(item.id ?? ''));
+      if (left.size === 0) break;
+    }
+    const [first] = left;
+    if (first !== undefined) return first;
+  }
+  if (wanted.images !== undefined && wanted.images.length > 0) {
+    const hashes = encodeURIComponent(JSON.stringify(wanted.images));
+    const answer = await request(
+      ctx,
+      'GET',
+      `/act_${account}/adimages?hashes=${hashes}&fields=hash`,
+      isRecord,
+    );
+    const held = new Set(
+      (isList(answer.data) ? answer.data : []).map((i) => (isRecord(i) ? String(i.hash) : '')),
+    );
+    const missing = wanted.images.find((hash) => !held.has(hash));
+    if (missing !== undefined) return missing;
+  }
+  return null;
+}
+
+/** A video of the ad account with its processing status, or `null` when it holds none by that id. */
+async function findVideo(
+  ctx: AccountContext,
+  account: string,
+  video: string,
+): Promise<Record<string, unknown> | null> {
+  for await (const item of listed(ctx, `/act_${account}/advideos`, 'id,title,status,length')) {
+    if (String(item.id ?? '') === video) return item;
+  }
+  return null;
+}
+
+/** An answer that is an error but no refusal: something was done, and it says what. */
+function stoppedResult(payload: unknown): McpToolResult {
+  return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: true };
+}
+
+/**
+ * A launch (spec §4): the campaign's ad sets and ads are read, every daily budget and bid is
+ * checked against the ceilings of the moment, and only then are the paused ads activated, then
+ * the paused ad sets, then the campaign, last: while it is paused nothing spends, so a launch
+ * stopped halfway has spent nothing, and says what it activated.
+ */
+async function launch(
+  ctx: ExecuteContext,
+  account: string,
+  campaign: string,
+  token: string,
+): Promise<McpToolResult> {
+  const resource = ctx.resources.find(
+    (r) =>
+      r.service === SERVICE_ID &&
+      (r.type ?? AD_ACCOUNT_TYPE) === AD_ACCOUNT_TYPE &&
+      r.ref === account,
+  );
+  const BUDGETS = 'id,name,status,daily_budget,lifetime_budget';
+  const head = await request(ctx, 'GET', `/${campaign}?fields=${BUDGETS}`, isRecord);
+  const sets = await request(
+    ctx,
+    'GET',
+    `/${campaign}/adsets?fields=${BUDGETS},bid_amount&limit=100`,
+    isRecord,
+  );
+  const ads = await request(
+    ctx,
+    'GET',
+    `/${campaign}/ads?fields=id,name,status&limit=100`,
+    isRecord,
+  );
+  const items = (answer: Record<string, unknown>) =>
+    (isList(answer.data) ? answer.data : []).filter(isRecord);
+  const more = (answer: Record<string, unknown>) =>
+    isRecord(answer.paging) && typeof answer.paging.next === 'string';
+  if (more(sets) || more(ads)) {
+    return refusalResult(
+      `${TOOL.launchCampaign}: campaign ${campaign} holds more than 100 ad sets or ads; nothing was activated: activate them one by one`,
+    );
+  }
+  const currency = resource === undefined ? null : currencyOf(resource);
+  const offset = currency === null ? null : offsetOf(currency);
+  const limit = (key: (typeof CEILINGS)[keyof typeof CEILINGS]): number | null => {
+    const max = resource === undefined ? null : ceilingOf(resource, key);
+    return max === null || offset === null ? null : toMinor(max, offset);
+  };
+  const maxBudget = limit(CEILINGS.dailyBudget);
+  const maxBid = limit(CEILINGS.bid);
+  const minor = (value: unknown): number => {
+    const n = typeof value === 'string' || typeof value === 'number' ? Number(value) : 0;
+    return Number.isFinite(n) ? n : 0;
+  };
+  let total = 0;
+  for (const object of [head, ...items(sets)]) {
+    const id = String(object.id ?? campaign);
+    if (minor(object.lifetime_budget) > 0) {
+      return refusalResult(
+        `${TOOL.launchCampaign}: ${id} carries a lifetime budget, which no ceiling bounds; nothing was activated`,
+      );
+    }
+    const budget = minor(object.daily_budget);
+    const bid = minor(object.bid_amount);
+    if (
+      (budget > 0 && (maxBudget === null || budget > maxBudget)) ||
+      (bid > 0 && (maxBid === null || bid > maxBid))
+    ) {
+      return refusalResult(
+        `${TOOL.launchCampaign}: ${id} carries a daily budget or a bid that is not within the ceilings of ad account ${account} as they are now; nothing was activated: lower it with set_daily_budget or set_bid, or ask the owner to raise the ceiling`,
+      );
+    }
+    total += budget;
+  }
+  const activated: { ads: string[]; ad_sets: string[]; campaign: string | null } = {
+    ads: [],
+    ad_sets: [],
+    campaign: null,
+  };
+  const paused = (answer: Record<string, unknown>) =>
+    items(answer)
+      .filter(
+        (o) => o.status === 'PAUSED' && typeof o.id === 'string' && /^[0-9]{1,25}$/.test(o.id),
+      )
+      .map((o) => o.id as string);
+  const activate = (id: string) =>
+    request(ctx, 'POST', `/${id}`, anyJson, new URLSearchParams({ status: 'ACTIVE' }));
+  try {
+    for (const id of paused(ads)) {
+      await activate(id);
+      activated.ads.push(id);
+    }
+    for (const id of paused(sets)) {
+      await activate(id);
+      activated.ad_sets.push(id);
+    }
+    await activate(campaign);
+    activated.campaign = campaign;
+  } catch (error) {
+    if (!(error instanceof UpstreamHttpError) || error instanceof UpstreamAuthError) throw error;
+    return stoppedResult(
+      withholdToken(
+        {
+          launched: false,
+          spending: false,
+          activated,
+          stopped_by: error.message,
+          note: 'The campaign is still paused, so nothing spends; what was activated stays active and shows once the campaign is launched.',
+        },
+        token,
+      ),
+    );
+  }
+  return jsonResult({
+    launched: true,
+    activated,
+    daily_budget_total: offset === null ? null : total / offset,
+    currency,
+  });
 }
 
 /** The mission's ad accounts with the ceilings their owner set, from the resources. */
@@ -147,9 +371,65 @@ export async function discoverMetaAdsResources(
       },
     ];
   });
-  const resources = [root, ...accounts];
-  const cut = isRecord(answer.paging) && typeof answer.paging.next === 'string';
+  const identities = await discoverIdentities(ctx, id);
+  const resources = [root, ...accounts, ...identities.resources];
+  const cut =
+    (isRecord(answer.paging) && typeof answer.paging.next === 'string') || identities.truncated;
   return cut ? { resources, truncated: true } : resources;
+}
+
+const PAGE_FIELDS = 'id,name,tasks,instagram_business_account{id,username,name}';
+
+/**
+ * The Pages the system user may advertise for (task ADVERTISE), and the Instagram account each
+ * links to. A token without the Page permissions (made before 3.0.0) lists none: its ad
+ * accounts still are, and the connect guide says to generate a new token.
+ */
+async function discoverIdentities(
+  ctx: AccountContext,
+  business: string,
+): Promise<{ resources: Resource[]; truncated: boolean }> {
+  let answer: Record<string, unknown>;
+  try {
+    answer = await request(ctx, 'GET', `/me/accounts?fields=${PAGE_FIELDS}&limit=100`, isRecord);
+  } catch (error) {
+    if (error instanceof UpstreamHttpError && !(error instanceof UpstreamAuthError)) {
+      return { resources: [], truncated: false };
+    }
+    throw error;
+  }
+  const digits = (value: unknown): value is string =>
+    typeof value === 'string' && /^[1-9][0-9]{0,24}$/.test(value);
+  const named = (value: unknown, fallback: string) =>
+    typeof value === 'string' && value !== '' ? value : fallback;
+  const resources: Resource[] = [];
+  const seen = new Set<string>();
+  for (const page of isList(answer.data) ? answer.data : []) {
+    if (!isRecord(page) || !digits(page.id)) continue;
+    if (isList(page.tasks) && !page.tasks.includes('ADVERTISE')) continue;
+    resources.push({
+      service: SERVICE_ID,
+      ref: page.id,
+      type: PAGE_TYPE,
+      parent: business,
+      displayName: named(page.name, page.id),
+    });
+    const instagram = page.instagram_business_account;
+    if (isRecord(instagram) && digits(instagram.id) && !seen.has(instagram.id)) {
+      seen.add(instagram.id);
+      resources.push({
+        service: SERVICE_ID,
+        ref: instagram.id,
+        type: INSTAGRAM_TYPE,
+        parent: business,
+        displayName: named(instagram.username, named(instagram.name, instagram.id)),
+      });
+    }
+  }
+  return {
+    resources,
+    truncated: isRecord(answer.paging) && typeof answer.paging.next === 'string',
+  };
 }
 
 function send(ctx: AccountContext, req: GraphRequest): Promise<unknown> {

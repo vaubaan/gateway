@@ -92,10 +92,12 @@ describe('meta-ads plugin — structural kit', () => {
     assertNoWildcard(metaAdsPlugin.actions.map((a) => a.id));
   });
 
-  test('the root is the business ; its ad accounts are under it', () => {
+  test('the root is the business ; its ad accounts, Pages and Instagram accounts are under it', () => {
     expect(metaAdsPlugin.resourceTypes.map((t) => [t.id, t.word.one, t.parent])).toEqual([
       ['business', 'business', undefined],
       ['account', 'ad account', 'business'],
+      ['page', 'page', 'business'],
+      ['instagram-account', 'instagram account', 'business'],
     ]);
   });
 
@@ -389,6 +391,15 @@ describe('executeMetaAds with mockFetch', () => {
         url: `${GRAPH_API_BASE}/61550000000000/assigned_ad_accounts?fields=account_id,name,currency&limit=100`,
         body: { data: [{ id: `act_${A}`, account_id: A, name: 'Acme EU', currency: 'EUR' }] },
       },
+      // A token made before 3.0.0 has no Page permission: Meta refuses the Pages, the ad
+      // accounts are listed all the same.
+      {
+        url: /\/me\/accounts\?/,
+        status: 400,
+        body: {
+          error: { message: '(#200) Missing permissions', type: 'OAuthException', code: 200 },
+        },
+      },
     ]);
     expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
       { service: SERVICE_ID, ref: '61550000000000', type: 'business', displayName: 'gateway' },
@@ -414,6 +425,7 @@ describe('executeMetaAds with mockFetch', () => {
           url: `${GRAPH_API_BASE}/61550000000000/assigned_ad_accounts?fields=account_id,name,currency&limit=100`,
           body: { data: [{ account_id: A, name: 'Acme EU', currency: 'EUR' }], paging },
         },
+        { url: /\/me\/accounts\?/, body: { data: [] } },
       ]);
     const cut = await metaAdsPlugin.discoverResources(
       ctx(answer({ cursors: { after: 'x' }, next: 'https://graph.facebook.com/next' })),

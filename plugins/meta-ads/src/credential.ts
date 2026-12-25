@@ -23,6 +23,14 @@
  * "Create & manage ads with Marketing API", whose customization holds
  * `ads_read` and `ads_management` ; a non-Business app shows "Create & manage
  * app ads with Meta Ads Manager" instead.
+ *
+ * Read on 2026-12-25 on developers.facebook.com (no Context7 in this session;
+ * check by hand at the next refresh) : `GET /act_<id>/promote_pages` needs
+ * `pages_show_list` and `pages_manage_ads` (Ad Account › Promote Pages); a
+ * Page is assigned to a system user with tasks such as ADVERTISE (System
+ * Users › Install apps and generate tokens, `access_tokens` scope
+ * `ads_management,pages_read_engagement,pages_show_list`); managing Instagram
+ * accounts for ads also needs `instagram_basic`.
  */
 
 import {
@@ -55,13 +63,32 @@ export const META_ADS_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.listAds,
       TOOL.getAd,
       TOOL.getInsights,
+      TOOL.listCustomAudiences,
+      TOOL.listPixels,
+      TOOL.getVideo,
     ],
   },
   {
     name: 'ads_management',
     access: 'read-write',
-    tools: [TOOL.pause, TOOL.activate, TOOL.setDailyBudget, TOOL.setBid, TOOL.createCampaign],
+    tools: [
+      TOOL.pause,
+      TOOL.activate,
+      TOOL.setDailyBudget,
+      TOOL.setBid,
+      TOOL.createCampaign,
+      TOOL.createAdSet,
+      TOOL.uploadImage,
+      TOOL.uploadVideo,
+      TOOL.createAdCreative,
+      TOOL.createAd,
+      TOOL.launchCampaign,
+    ],
   },
+  { name: 'pages_show_list', access: 'read', tools: [TOOL.listPages] },
+  { name: 'pages_read_engagement', access: 'read', tools: [TOOL.listInstagramAccounts] },
+  { name: 'pages_manage_ads', access: 'read-write', tools: [TOOL.createAdCreative] },
+  { name: 'instagram_basic', access: 'read', tools: [TOOL.listInstagramAccounts] },
 ];
 
 export const metaAdsCredential: ApiKeyCredentialSpec = {
@@ -93,7 +120,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Create app', 'Create & manage ads with Marketing API'],
       },
       {
-        do: 'Check that this use case has the two permissions below: open Customize and add ads_read and ads_management if they are missing. Nothing to do if they are there.',
+        do: 'Check that this use case has the six permissions below: open Customize and add ads_read, ads_management, pages_show_list, pages_read_engagement, pages_manage_ads and instagram_basic if they are missing. Nothing to do if they are there.',
         path: ['Use cases', 'Create & manage ads with Marketing API', 'Customize'],
       },
       {
@@ -110,11 +137,15 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Assign assets', 'Ad accounts', 'Manage campaigns'],
       },
       {
+        do: 'Add the Facebook Pages your ads will show under, with the task Advertise; an Instagram account linked to one of them comes with it. Skip this when the agents only read and steer existing ads.',
+        path: ['Assign assets', 'Pages', 'Advertise'],
+      },
+      {
         do: 'Add the app to it too, with the permission to manage the app: the token dialog offers only an app the system user was given.',
         path: ['Assign assets', 'Apps', 'Manage app'],
       },
       {
-        do: 'Generate a token: select the app, choose Never for the expiry, and tick the two permissions below.',
+        do: 'Generate a token: select the app, choose Never for the expiry, and tick the six permissions below. A token made before for this gateway lacks the Page permissions: generate a new one to list your Pages.',
         path: ['Generate new token', 'Select app', 'Token expiration', 'Permissions'],
       },
       {
@@ -122,9 +153,10 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
       },
     ],
     reach: {
-      what: 'Ad accounts',
-      grant: 'The ad accounts the agents work on, with ads_read and ads_management',
-      why: 'This gateway gives a mission only the ad accounts and permissions it names, and refuses any budget or bid above the ceiling the owner sets on each ad account, in major units of its currency.',
+      what: 'Ad accounts and Pages',
+      grant:
+        'The ad accounts the agents work on and the Pages their ads show under, with the six permissions below',
+      why: 'This gateway gives a mission only the ad accounts, Pages and Instagram accounts and the permissions it names, creates everything paused, and refuses any budget or bid above the ceiling the owner sets on each ad account, in major units of its currency.',
     },
     permissions: META_ADS_PERMISSIONS,
     expiry: {
