@@ -263,7 +263,11 @@ the (i) itself never leaves the page.
   this call", the arguments in clear, secret values as a fingerprint), the action's row, the room
   left, the agent's reason when it gave one, and what each answer does. **A yes is given on this page
   only.** Its statement is the plugin's label of the action plus the tool and arguments by name,
-  never a sentence composed from arguments. "Reach this resource" offers, for a resource in Unsorted,
+  never a sentence composed from arguments. **A resource is named by its name**, as the account
+  listed it when the call was decided — on the request's head, its row, the mission's waiting
+  rows and each part of what the call touches (the action by its label) —, its identifier beside
+  it in small type; with no name known, the identifier, a long opaque one shortened and whole on
+  hover. "Reach this resource" offers, for a resource in Unsorted,
   the labels of its type and writes a rule, and for one in a label, says which users would stop
   reaching the mission; "grant this action" sets its limit, period and ask and names the other missions it
   reaches; "add this label" (an account's root) says which users would stop reaching the mission. A request already

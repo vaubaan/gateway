@@ -41,6 +41,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   request's URL; the request page shows every label and action, takes a limit, period and ask
   for each, and one yes grants them all.
 
+### Changed
+
+- **Requests and the Activity name the resources** (T143). The head of an approval, its row,
+  the mission's waiting rows and the Activity read a resource by the name the account gave it
+  when the call was decided — "Ask Railway's agent to act · api/production", no longer its
+  project and environment ids —, the ref beside it in small type; "Touches" lists each part as
+  the action's label and the resource's name, the technical form one click away; a ref with no
+  name known has its long opaque ids shortened (`9d6150be…`), whole on hover. The Activity's
+  "Where" of an SDK 6 call is written again, read off its parts (lost since step 17b). Migration
+  0084 adds `audit.resource_name` (additive, no dry-run report); entries written before keep
+  their refs.
+
 ## [2.0.0-alpha.55] - 2026-12-24
 
 Release R3: the gateway runs the plugin SDK 6.0.0 and only it. 2.0.0-alpha.55 is the R3
