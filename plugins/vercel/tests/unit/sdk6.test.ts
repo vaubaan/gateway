@@ -10,6 +10,7 @@ import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -55,6 +56,7 @@ describe('vercel in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vercelPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(vercelPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(vercelPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -160,41 +162,60 @@ describe('vercel in SDK 6', () => {
     });
   });
 
-  it('declines a name two projects of the account share exactly as a name no project bears, in parts and in execute', async () => {
-    const docs = resources.find((r) => r.ref === 'prj_docs')!;
-    // A project of the same name in another team, in the mission or not.
-    const twin: Resource = { ...docs, ref: 'prj_docs_twin' };
-    const account = [...resources, twin];
-    const shared = partsOfVercel(TOOL.getProject, { projectId: 'docs' }, account);
-    const unknown = partsOfVercel(TOOL.getProject, { projectId: 'blog' }, account);
-    expect(shared).toEqual({
-      declined: "'docs' is not a known project",
-      unknown: { type: 'project', ref: 'docs' },
-    });
-    // Word for word the decline of a name no project bears, the value given aside.
-    expect('declined' in shared && shared.declined.replace('docs', 'blog')).toBe(
-      'declined' in unknown && unknown.declined,
-    );
-    const sharedText = await executeRefusal(TOOL.getProject, { projectId: 'docs' }, account);
-    const unknownText = await executeRefusal(TOOL.getProject, { projectId: 'blog' }, account);
-    expect(sharedText.replace('docs', 'blog')).toBe(unknownText);
-    expect(sharedText).toMatch(/'docs' is not a known project$/);
-    expect(sharedText).not.toMatch(/more than one|by its id/);
+  // P923 (threat model A51): a name resolves among the projects the mission reaches alone.
+  const docs = resources.find((r) => r.ref === 'prj_docs')!;
+  const onDocs = { parts: [{ type: 'project', resource: 'prj_docs', action: ACTION.readProject }] };
+  /** The mission's refs: every project of the demo, never the twins added beside them. */
+  const reaching = { fields: {}, reached: resources.map((r) => r.ref) };
+  /** Projects of the same name in other teams, outside the mission. */
+  const twins = (name: string, count: number): Resource[] =>
+    Array.from({ length: count }, (_, i) => ({ ...docs, ref: `prj_twin_${i}`, displayName: name }));
+
+  it("splits a name the mission's project bears on it, whatever the account holds outside under that name", () => {
+    for (const count of [0, 1, 2]) {
+      const account = [...resources, ...twins('docs', count)];
+      expect(
+        partsOfVercel(TOOL.getProject, { projectId: 'docs' }, account, reaching),
+        `${count} outside`,
+      ).toEqual(onDocs);
+    }
   });
 
-  it('splits a name no other project bears, declines it once a twin appears, and splits the project by its ref', () => {
-    const docs = resources.find((r) => r.ref === 'prj_docs')!;
+  // Y (2026-12-25): the one project outside bearing the name is split onto, which the gateway
+  // refuses as a value no project bears; none or several outside: that decline itself.
+  it('declines a name no mission project bears as a value no project bears, or splits onto the one project outside that bears it', () => {
+    const unknown = (value: string) => ({
+      declined: `'${value}' is not a known project`,
+      unknown: { type: 'project', ref: value },
+    });
+    for (const value of ['blog', 'my blog']) {
+      const call = (account: Resource[]) =>
+        partsOfVercel(TOOL.getProject, { projectId: value }, account, reaching);
+      expect(call(resources), value).toEqual(unknown(value));
+      expect(call([...resources, ...twins(value, 2)]), value).toEqual(unknown(value));
+      expect(call([...resources, ...twins(value, 1)]), value).toEqual({
+        parts: [{ type: 'project', resource: 'prj_twin_0', action: ACTION.readProject }],
+      });
+    }
+    expect(partsOfVercel(TOOL.getProject, { projectId: 'x\ny' }, resources, reaching)).toEqual({
+      declined: 'projectId: malformed project ref',
+    });
+  });
+
+  it('declines a name two mission projects share naming their ids alone, in parts and in execute', async () => {
     const twin: Resource = { ...docs, ref: 'prj_docs_twin' };
-    const onDocs = {
-      parts: [{ type: 'project', resource: 'prj_docs', action: ACTION.readProject }],
-    };
-    expect(parts(TOOL.getProject, { projectId: 'docs' })).toEqual(onDocs);
+    const outside: Resource = { ...docs, ref: 'prj_docs_outside' };
+    const mission = [...resources, twin];
+    const text =
+      "projectId: 'docs' is the name of several projects of this mission (prj_docs, prj_docs_twin); name one with projectId by its ref.";
     expect(
-      partsOfVercel(TOOL.getProject, { projectId: 'docs' }, [...resources, twin]),
-    ).toMatchObject({ declined: "'docs' is not a known project" });
-    expect(partsOfVercel(TOOL.getProject, { projectId: 'prj_docs' }, [...resources, twin])).toEqual(
-      onDocs,
-    );
+      partsOfVercel(TOOL.getProject, { projectId: 'docs' }, [...mission, outside], {
+        fields: {},
+        reached: mission.map((r) => r.ref),
+      }),
+    ).toEqual({ declined: text });
+    expect(await executeRefusal(TOOL.getProject, { projectId: 'docs' }, mission)).toContain(text);
+    expect(partsOfVercel(TOOL.getProject, { projectId: 'prj_docs' }, mission)).toEqual(onDocs);
   });
 });
 

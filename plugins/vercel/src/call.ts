@@ -34,9 +34,12 @@
 
 import {
   declaredArgumentsOf,
+  givenName,
+  resourceByName,
   undeclaredArgumentDenial,
   unknownResource,
   type Denial,
+  type PartsAccount,
   type Resource,
   pathIdent,
 } from '@vaubaan/plugin-sdk';
@@ -246,18 +249,22 @@ export function isClassifiedTool(tool: string): boolean {
 }
 
 /**
- * Resolve the project a call touches : `projectId`, one of the Vercel projects given, by its
- * id (`prj_…`) or by its name (the resource's display name, Vercel's project slug) ; the
- * answer is always the resource's id, a `pathIdent`. A missing `projectId` is never deduced,
- * not even the only project, and a refusal names no project and counts none : `parts`
- * receives every project of the account, the mission's and the others (handbook
- * plugin-sdk-6-porting, "What a refusal of parts() says"), so it repeats only what the agent
- * gave and points to `list_projects`.
+ * Resolve the project a call touches : `projectId`, one of the Vercel projects given by its id
+ * (`prj_…`), or one the mission reaches by its name (the resource's display name, Vercel's
+ * project slug; `resourceByName`, P923) ; the answer is always the resource's id, a
+ * `pathIdent`. A missing `projectId` is never deduced, not even the only project, and a
+ * refusal names no project outside the mission and counts none : `parts` receives every
+ * project of the account, the mission's and the others (handbook plugin-sdk-6-porting, "What a
+ * refusal of parts() says"), so it repeats only what the agent gave and points to
+ * `list_projects`. A name no mission project bears is declined as an id no project bears,
+ * whatever the account holds under it; a name several mission projects share (two teams) is
+ * declined naming their ids.
  */
 export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   required: boolean,
+  account?: PartsAccount,
 ): { ref: string | null } | Denial {
   // The team, the account's root, and the environments are no projects (SDK 6 discovery).
   const own = resources.filter((r) => r.service === SERVICE_ID && !NOT_A_PROJECT.has(r.type ?? ''));
@@ -266,11 +273,17 @@ export function resolveProject(
   const given = args.projectId;
   const byRef = own.find((r) => r.ref === given);
   if (byRef !== undefined) return refOf(byRef);
-  const byName = own.filter((r) => r.displayName === given);
-  // A name two projects share (two teams) is declined as a name no project bears: telling
-  // them apart would say a second project exists (P852); the agent names it by its id.
-  if (byName.length === 1) return refOf(byName[0]!);
-  const explicit = pathIdent(given);
+  if (typeof given === 'string') {
+    const byName = resourceByName(own, account, (r) => r.displayName === given, {
+      type: PROJECT_TYPE,
+      argument: 'projectId',
+      value: given,
+    });
+    if (byName !== undefined) return 'denied' in byName ? byName : refOf(byName);
+  }
+  // No ref, and no resource's name: a value no resource bears, unless it is no name at all
+  // (`givenName`), so a name outside the mission and one nowhere read alike (P923).
+  const explicit = pathIdent(given) ?? givenName(given);
   if (explicit === null) return { denied: 'projectId: malformed project ref' };
   return unknownResource(PROJECT_TYPE, explicit);
 }
@@ -303,8 +316,9 @@ export function readCheckedVercelCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): VercelCallReading | Denial {
-  const call = readVercelCall(tool, args, resources);
+  const call = readVercelCall(tool, args, resources, account);
   if ('denied' in call) return call;
   const malformed = malformedVercelArgument(tool, args) ?? undeclaredArgument(tool, args);
   return malformed === null ? call : { denied: malformed };
@@ -375,6 +389,7 @@ export function readVercelCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): VercelCallReading | Denial {
   if (UNBOUND_TOOLS.has(tool)) return { denied: unboundToolDenial(tool) };
   const accountTool = ACCOUNT_TOOLS.has(tool);
@@ -382,7 +397,7 @@ export function readVercelCall(
     return { denied: `unknown vercel tool '${tool}'.` };
   }
   // Account tools accept a projectId too (it is then checked, not used).
-  const project = resolveProject(args, resources, !accountTool);
+  const project = resolveProject(args, resources, !accountTool, account);
   if ('denied' in project) return project;
   const deployments = readDeploymentTargets(tool, args);
   if ('denied' in deployments) return deployments;

@@ -15,7 +15,7 @@
  * the project's environments under the project (`projectResources`); an environment carries its
  * Railway name in the rule field `environment`.
  */
-import { isRecord, qualifiedRef, type Resource } from '@vaubaan/plugin-sdk';
+import { isRecord, qualifiedRef, type PartsAccount, type Resource } from '@vaubaan/plugin-sdk';
 
 import { environmentsOf, servicesOf } from './call.ts';
 import {
@@ -88,6 +88,28 @@ export function projectResources(project: RailwayProjectFacts): Resource[] {
     },
     ...environmentResources(project),
   ];
+}
+
+/**
+ * The account as `resolveTarget` reads it over the projects `projectsOf` builds: a project is
+ * reached when the mission reaches it or one of its environments (`PartsAccount.reached` names
+ * the listed resources, and a mission may pick environments alone), so a project's name resolves
+ * among the mission's projects only (P923). Absent `reached`: the account as given.
+ */
+export function withProjectsReached(
+  resources: readonly Resource[],
+  account: PartsAccount | undefined,
+): PartsAccount | undefined {
+  if (account?.reached === undefined) return account;
+  const reached = new Set(account.reached);
+  const projects = new Set(reached);
+  for (const r of resources) {
+    const project = r.metadata?.project;
+    if (reached.has(r.ref) && isRecord(project) && typeof project.id === 'string') {
+      projects.add(project.id);
+    }
+  }
+  return { ...account, reached: [...projects] };
 }
 
 export function projectsOf(resources: readonly Resource[]): Resource[] {

@@ -12,6 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertUseCases,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -53,6 +54,7 @@ describe('caldav in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(caldavPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(caldavPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(caldavPlugin)).not.toThrow();
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {

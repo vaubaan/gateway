@@ -38,9 +38,12 @@
 
 import {
   declaredArgumentsOf,
+  givenName,
+  resourceByName,
   undeclaredArgumentDenial,
   unknownResource,
   type Denial,
+  type PartsAccount,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -219,8 +222,9 @@ export function resolveTarget(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): RailwayTarget | Denial {
-  const project = locateProject(tool, args, resources);
+  const project = locateProject(tool, args, resources, account);
   if ('denied' in project) return project;
   // The ref of the resource is sent like an argument is : same grammar.
   if (railwayId(project.ref) === null) {
@@ -312,17 +316,6 @@ function readService(
 }
 
 /**
- * The Railway project the call targets : named by `projectId`, or by the environment
- * `environmentId` names. `projectId` names one of the projects given by its ref or by its
- * exact display name (the project's name) — never a partial or case-folded match — and the
- * answer is the resource, whose ref the request carries. A name two projects share is
- * declined as a name no project bears (P852) : the agent names one by its id. A project the
- * call names neither way is never deduced, not even the only one, and a refusal names no
- * project and counts none : `parts` receives every project of the account, the mission's and
- * the others (handbook
- * plugin-sdk-6-porting, "What a refusal of parts() says").
- */
-/**
  * The value the agent named the project by, unknown: its `projectId`, else the `environmentId`
  * that found the project (`locateProject` finds it by no other way). Never what was deduced.
  */
@@ -332,10 +325,23 @@ export function unknownGiven(args: Readonly<Record<string, unknown>>): Denial {
     : unknownResource(ENVIRONMENT_TYPE, String(args.environmentId));
 }
 
+/**
+ * The Railway project the call targets : named by `projectId`, or by the environment
+ * `environmentId` names. `projectId` names one of the projects given by its ref, or one the
+ * mission reaches by its exact display name (the project's name; `resourceByName`, P923) —
+ * never a partial or case-folded match — and the answer is the resource, whose ref the request
+ * carries. A name no mission project bears is declined as an id no project bears, whatever the
+ * account holds under it; a name several mission projects share is declined naming their ids. A
+ * project the call names neither way is never deduced, not even the only one, and a refusal
+ * names no project outside the mission and counts none : `parts` receives every project of the
+ * account, the mission's and the others (handbook plugin-sdk-6-porting, "What a refusal of
+ * parts() says").
+ */
 function locateProject(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account: PartsAccount | undefined,
 ): Resource | Denial {
   const own = resources.filter((r) => r.service === SERVICE_ID);
 
@@ -343,12 +349,17 @@ function locateProject(
     const given = args.projectId;
     const byRef = own.find((r) => r.ref === given);
     if (byRef !== undefined) return byRef;
-    const byName = own.filter((r) => r.displayName === given);
-    if (byName.length === 1) return byName[0]!;
-    // A name two projects of the account share: parts() sees them all, the mission's or not,
-    // so telling it apart would say a second one exists (P852, option B).
-    if (byName.length > 1) return unknownResource(PROJECT_TYPE, String(given));
-    const explicit = railwayId(given);
+    if (typeof given === 'string') {
+      const byName = resourceByName(own, account, (r) => r.displayName === given, {
+        type: PROJECT_TYPE,
+        argument: 'projectId',
+        value: given,
+      });
+      if (byName !== undefined) return byName;
+    }
+    // No ref, and no resource's name: a value no resource bears, unless it is no name at all
+    // (`givenName`), so a name outside the mission and one nowhere read alike (P923).
+    const explicit = railwayId(given) ?? givenName(given);
     if (explicit === null) {
       return {
         denied: `projectId: malformed ref, and not the name of a known project. ${LIST_HINT}`,

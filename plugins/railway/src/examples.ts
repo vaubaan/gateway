@@ -63,6 +63,8 @@ export const railwayExamples: ToolSamples = samplesOn(
       { args: {}, expectDenied: true },
       // A project the account does not hold : an unknown value, said with unknownResource.
       { args: { projectId: '00000000-0000-4000-8000-0000000000ff' }, expectDenied: true },
+      // By its name: a resource of the same name outside the mission changes nothing (P923).
+      { args: { projectId: STAGING_PROJECT.displayName } },
     ],
     [TOOL.listDeployments]: [
       { args: { ...onStaging, limit: 10 } },

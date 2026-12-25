@@ -32,6 +32,7 @@ import {
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
+  type PartsAccount,
   type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
@@ -107,12 +108,13 @@ export function partsOfUpstashRedis(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): PartsOutcome {
   if (!MANAGEMENT_TOOL_NAMES.has(tool) && !DATA_TOOL_NAMES.has(tool)) {
     return { declined: `unknown upstash-redis tool '${tool}'.` };
   }
   // Account tools accept a databaseId too (it is then checked, not used).
-  const database = resolveDatabase(args, resources, !ACCOUNT_TOOL_NAMES.has(tool));
+  const database = resolveDatabase(args, resources, !ACCOUNT_TOOL_NAMES.has(tool), account);
   if ('denied' in database) return declinedOf(database);
   if (ACCOUNT_TOOL_NAMES.has(tool)) {
     const root = rootResourceOf(resources, upstashRedisResourceTypes);

@@ -13,6 +13,7 @@ import {
   CredentialKindMismatch,
   discoveredList,
   type ExecuteContext,
+  type PartsAccount,
   type PluginLogger,
   type Resource,
   UpstreamProtocolError,
@@ -131,8 +132,13 @@ describe('upstash-redis plugin — structural kit', () => {
 
 describe('partsOfUpstashRedis — database resolution against the account resources', () => {
   /** The parts of a call, each as `resource:action`. */
-  const partsAt = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
-    const out = partsOfUpstashRedis(tool, args, resources);
+  const partsAt = (
+    tool: string,
+    args: Record<string, unknown>,
+    resources: readonly Resource[],
+    account?: PartsAccount,
+  ) => {
+    const out = partsOfUpstashRedis(tool, args, resources, account);
     if ('declined' in out) throw new Error(out.declined);
     return out.parts.map((part) => `${part.resource}:${part.action}`);
   };
@@ -168,6 +174,12 @@ describe('partsOfUpstashRedis — database resolution against the account resour
     });
     expect(
       partsOfUpstashRedis('upstash_redis__get', { databaseId: 'db abc', key: 'k' }, [cache]),
+    ).toEqual({
+      declined: "'db abc' is not a known database",
+      unknown: { type: 'database', ref: 'db abc' },
+    });
+    expect(
+      partsOfUpstashRedis('upstash_redis__get', { databaseId: 'db\nabc', key: 'k' }, [cache]),
     ).toEqual({ declined: 'databaseId: malformed database ref' });
     expect(
       partsOfUpstashRedis('upstash_redis__get', { database_id: 42, key: 'k' }, [cache]),
@@ -198,19 +210,16 @@ describe('partsOfUpstashRedis — database resolution against the account resour
     ).toBe(true);
   });
 
-  test('a name two databases of the account share is answered as a name no database bears; each id still names its own', () => {
-    // parts() reads every database of the account, the mission's or not: telling a shared name
-    // apart would say a second one exists (P852, option B).
+  test('a name two mission databases share is declined naming their ids, one outside the mission changes nothing; each id still names its own', () => {
+    // P923: a name resolves among the databases the mission reaches (`reached`) alone.
     const twin: Resource = { ...queue, displayName: 'app-cache' };
-    expect(
-      partsOfUpstashRedis('upstash_redis__get', { databaseId: 'app-cache', key: 'k' }, [
-        cache,
-        twin,
-      ]),
-    ).toEqual({
-      declined: "'app-cache' is not a known database",
-      unknown: { type: 'database', ref: 'app-cache' },
+    const call = { databaseId: 'app-cache', key: 'k' };
+    expect(partsOfUpstashRedis('upstash_redis__get', call, [cache, twin])).toEqual({
+      declined: `databaseId: 'app-cache' is the name of several databases of this mission (${[cache.ref, twin.ref].sort().join(', ')}); name one with databaseId by its ref.`,
     });
+    expect(
+      partsAt('upstash_redis__get', call, [cache, twin], { fields: {}, reached: [cache.ref] }),
+    ).toEqual(R(cache.ref));
     // The id still names each of them.
     expect(
       partsAt('upstash_redis__get', { databaseId: 'db-def-456', key: 'k' }, [cache, twin]),

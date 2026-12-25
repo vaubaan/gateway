@@ -12,6 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -35,6 +36,7 @@ describe('onedrive in SDK 6', () => {
           "its only facts are names the agent writes, which the decoy check covers: account_email is the root's ref, folder_id the folder's id",
       }),
     ).not.toThrow();
+    expect(() => assertNamesStayInMission(oneDrivePlugin)).not.toThrow();
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {

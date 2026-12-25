@@ -11,6 +11,7 @@ import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -52,6 +53,7 @@ describe('cloudflare-dns in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(cloudflareDnsPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(cloudflareDnsPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(cloudflareDnsPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -103,43 +105,64 @@ describe('cloudflare-dns in SDK 6', () => {
     expect('declined' in out).toBe(true);
   });
 
-  it('declines a name two zones of the account share exactly as a name no zone bears, in parts and in execute', async () => {
-    const zone = resources.find((r) => r.ref === 'z-nordwind')!;
-    // The same domain in a second Cloudflare account, in the mission or not.
-    const twin: Resource = { ...zone, ref: 'z-nordwind-twin' };
-    const account = [...resources, twin];
-    const twinName = zone.displayName;
-    const unknownName = 'nowhere.example';
-    const shared = partsOfCloudflareDns(TOOL.getZone, { zone_id: twinName }, account);
-    const unknown = partsOfCloudflareDns(TOOL.getZone, { zone_id: unknownName }, account);
-    expect(shared).toEqual({
-      declined: `'${twinName}' is not a known zone`,
-      unknown: { type: 'zone', ref: twinName },
-    });
-    // Word for word the decline of a name no zone bears, the value given aside.
-    expect('declined' in shared && shared.declined.replace(twinName, unknownName)).toBe(
-      'declined' in unknown && unknown.declined,
-    );
-    const sharedText = await executeRefusal(TOOL.getZone, { zone_id: twinName }, account);
-    const unknownText = await executeRefusal(TOOL.getZone, { zone_id: unknownName }, account);
-    expect(sharedText.replace(twinName, unknownName)).toBe(unknownText);
-    expect(sharedText).toBe(`cloudflare-dns: ${'declined' in shared ? shared.declined : ''}`);
-    expect(sharedText).not.toMatch(/more than one|by its id/);
+  // P923 (threat model A51): a name resolves among the zones the mission reaches alone.
+  const zone = resources.find((r) => r.ref === 'z-nordwind')!;
+  const reaching = { fields: {}, reached: resources.map((r) => r.ref) };
+  /** The same domain in other Cloudflare accounts, outside the mission. */
+  const twins = (name: string, count: number): Resource[] =>
+    Array.from({ length: count }, (_, i) => ({
+      ...zone,
+      ref: `z-twin-${i}`,
+      displayName: name,
+      metadata: { ...zone.metadata, zone_name: name },
+    }));
+
+  it("splits a name the mission's zone bears on it, whatever the account holds outside under that name", () => {
+    for (const count of [0, 1, 2]) {
+      const account = [...resources, ...twins(zone.displayName, count)];
+      for (const given of [zone.displayName, zone.displayName.toUpperCase() + '.']) {
+        expect(
+          partsOfCloudflareDns(TOOL.getZone, { zone_id: given }, account, reaching),
+          `${given}, ${count} outside`,
+        ).toEqual({ parts: [onZone(ACTION.readZoneMetadata)] });
+      }
+    }
   });
 
-  it('splits a name no other zone bears, declines it once a twin appears, and splits the zone by its ref', () => {
-    const zone = resources.find((r) => r.ref === 'z-nordwind')!;
+  // Y (2026-12-25): the one zone outside bearing the name is split onto, which the gateway
+  // refuses as a value no zone bears; none or several outside: that decline itself.
+  it('declines a name no mission zone bears as a value no zone bears, or splits onto the one zone outside that bears it', () => {
+    const name = 'elsewhere.example';
+    const call = (account: Resource[]) =>
+      partsOfCloudflareDns(TOOL.getZone, { zone_id: name }, account, reaching);
+    const unknown = {
+      declined: `'${name}' is not a known zone`,
+      unknown: { type: 'zone', ref: name },
+    };
+    expect(call(resources)).toEqual(unknown);
+    expect(call([...resources, ...twins(name, 2)])).toEqual(unknown);
+    expect(call([...resources, ...twins(name, 1)])).toEqual({
+      parts: [{ type: 'zone', resource: 'z-twin-0', action: ACTION.readZoneMetadata }],
+    });
+  });
+
+  it('declines a name two mission zones share naming their ids alone, in parts and in execute', async () => {
     const twin: Resource = { ...zone, ref: 'z-nordwind-twin' };
-    const name = zone.displayName;
-    expect(parts(TOOL.getZone, { zone_id: name })).toEqual({
+    const mission = [...resources, twin];
+    const account = [...mission, { ...zone, ref: 'z-nordwind-outside' }];
+    const text = `zone_id: '${zone.displayName}' is the name of several zones of this mission (z-nordwind, z-nordwind-twin); name one with zone_id by its ref.`;
+    expect(
+      partsOfCloudflareDns(TOOL.getZone, { zone_id: zone.displayName }, account, {
+        fields: {},
+        reached: mission.map((r) => r.ref),
+      }),
+    ).toEqual({ declined: text });
+    expect(await executeRefusal(TOOL.getZone, { zone_id: zone.displayName }, mission)).toBe(
+      `cloudflare-dns: ${text}`,
+    );
+    expect(partsOfCloudflareDns(TOOL.getZone, { zone_id: 'z-nordwind' }, mission)).toEqual({
       parts: [onZone(ACTION.readZoneMetadata)],
     });
-    expect(
-      partsOfCloudflareDns(TOOL.getZone, { zone_id: name }, [...resources, twin]),
-    ).toMatchObject({ declined: `'${name}' is not a known zone` });
-    expect(
-      partsOfCloudflareDns(TOOL.getZone, { zone_id: 'z-nordwind' }, [...resources, twin]),
-    ).toEqual({ parts: [onZone(ACTION.readZoneMetadata)] });
   });
 });
 

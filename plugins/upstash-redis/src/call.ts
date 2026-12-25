@@ -37,9 +37,12 @@
  */
 
 import {
+  givenName,
   isList,
+  resourceByName,
   unknownResource,
   type Denial,
+  type PartsAccount,
   type Resource,
   pathIdent,
 } from '@vaubaan/plugin-sdk';
@@ -535,18 +538,22 @@ const MALFORMED_DATABASE = 'databaseId: malformed database ref';
 /**
  * Resolve the database a call touches, for `parts` and `execute` alike, among
  * the resources given: the account's known ones for `parts`, the mission's for `execute`.
- * The explicit argument wins and must name one of them, by its id or by its name (the
- * resource's display name, Upstash's `database_name`, matched exactly) : the answer is always
- * the resource's id, a `pathIdent`, whichever branch found it — it is a segment of the
- * Management API path, and the name is never sent. A name two databases share is declined
- * as a name no database bears (`unknownResource`, P852). Absent, the database is never deduced, even when one alone is given ;
- * every refusal says to name one with `databaseId`. A refusal names no database: those given to `parts`
- * may lie outside the mission, and `list_databases` lists the ones the mission reaches.
+ * The explicit argument wins and must name one of them by its id, or one the mission reaches
+ * by its name (the resource's display name, Upstash's `database_name`, matched exactly;
+ * `resourceByName`, P923) : the answer is always the resource's id, a `pathIdent`, whichever
+ * branch found it — it is a segment of the Management API path, and the name is never sent. A
+ * name no mission database bears is declined as an id no database bears (`unknownResource`),
+ * whatever the account holds under it; a name several mission databases share is declined
+ * naming their ids. Absent, the database is never deduced, even when one alone is given ;
+ * every refusal says to name one with `databaseId`. A refusal names no database outside the
+ * mission: those given to `parts` may lie outside it, and `list_databases` lists the ones the
+ * mission reaches.
  */
 export function resolveDatabase(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   required: boolean,
+  account?: PartsAccount,
 ): { ref: string | null } | Denial {
   // The account, the root (SDK 6), is never a database.
   const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
@@ -558,11 +565,18 @@ export function resolveDatabase(
   }
   const byRef = own.find((r) => r.ref === given);
   if (byRef !== undefined) return refOf(byRef);
-  const byName = own.filter((r) => r.displayName === given);
-  if (byName.length === 1) return refOf(byName[0]!);
-  const explicit = pathIdent(given);
+  if (typeof given === 'string') {
+    const byName = resourceByName(own, account, (r) => r.displayName === given, {
+      type: DATABASE_TYPE,
+      argument: 'databaseId',
+      value: given,
+    });
+    if (byName !== undefined) return 'denied' in byName ? byName : refOf(byName);
+  }
+  // No ref, and no resource's name: a value no resource bears, unless it is no name at all
+  // (`givenName`), so a name outside the mission and one nowhere read alike (P923).
+  const explicit = pathIdent(given) ?? givenName(given);
   if (explicit === null) return { denied: MALFORMED_DATABASE };
-  // Unknown and shared names get one refusal: how many databases bear a name is not told.
   return unknownResource(DATABASE_TYPE, explicit);
 }
 

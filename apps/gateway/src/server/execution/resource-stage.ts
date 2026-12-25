@@ -85,11 +85,20 @@ export function noAccountOfService(tool: string, service: string): string {
   return `tool '${tool}' belongs to ${service}, and this mission holds no ${service} account. If your task needs one, tell the human: a person who reaches the mission may add a label of a ${service} account to it (Edit mission), and your next call reaches it.`;
 }
 
-/** What an SDK 6 plugin may know of the account: its public fields and its settings. */
+/**
+ * What an SDK 6 plugin may know of the account: its public fields, its settings, and the refs
+ * of its resources the mission reaches (`reached`, SDK 6.1), among which alone a call names a
+ * resource by its name (P923).
+ */
 export function partsAccountOf(
-  account: Pick<MissionAccount, 'public_fields' | 'settings'>,
+  account: Pick<MissionAccount, 'id' | 'public_fields' | 'settings'>,
+  ctx: Pick<MissionContext, 'resources'>,
 ): PartsAccount {
-  return { fields: account.public_fields ?? {}, settings: account.settings ?? {} };
+  return {
+    fields: account.public_fields ?? {},
+    settings: account.settings ?? {},
+    reached: ctx.resources.filter((r) => r.account_id === account.id).map((r) => r.ref),
+  };
 }
 
 /**
@@ -137,7 +146,7 @@ function readParts(
     call.tool,
     call.args,
     withRoot(own.known, plugin, account),
-    partsAccountOf(account),
+    partsAccountOf(account, ctx),
   );
   // The parts say what the call touches: no "only resource" stands in for a call on the root.
   // A value no resource of the account carries is answered as one outside the mission (P852).
@@ -319,7 +328,7 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
             call.tool,
             call.args,
             withRoot(known, plugin, account),
-            partsAccountOf(account),
+            partsAccountOf(account, ctx),
           );
         },
       });

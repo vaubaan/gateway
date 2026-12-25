@@ -28,6 +28,7 @@
 import {
   declinedOf,
   type Part,
+  type PartsAccount,
   type PartsOutcome,
   qualifiedRef,
   type Resource,
@@ -44,7 +45,7 @@ import {
   undeclaredArgument,
   unknownGiven,
 } from './call.ts';
-import { projectsOf } from './environments.ts';
+import { projectsOf, withProjectsReached } from './environments.ts';
 import { ACCOUNT_TYPE, ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { railwayResourceTypes } from './resource-types.ts';
 
@@ -82,6 +83,7 @@ export function partsOfRailway(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): PartsOutcome {
   if (!Object.hasOwn(TOOL_KIND, tool)) return { declined: `unknown railway tool '${tool}'.` };
   // The rewrapped tools forward their arguments whole: one the schema does not declare is
@@ -106,7 +108,7 @@ export function partsOfRailway(
   const actions = ENVIRONMENT_ACTIONS[tool];
   if (actions === undefined) return { declined: `unknown railway tool '${tool}'.` };
   // A refusal of the target carries its unknown value with it.
-  const target = resolveTarget(tool, args, projects);
+  const target = resolveTarget(tool, args, projects, withProjectsReached(resources, account));
   if ('denied' in target) return declinedOf(target);
   const write = readVariableWrite(tool, args);
   if (write !== null && 'denied' in write) return declinedOf(write);

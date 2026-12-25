@@ -15,8 +15,14 @@
  * DNS has no test/live mode : the owner may label zones later.
  */
 
-import { PATH_IDENT, pathIdent, unknownResource } from '@vaubaan/plugin-sdk';
-import type { Denial, Resource } from '@vaubaan/plugin-sdk';
+import {
+  givenName,
+  PATH_IDENT,
+  pathIdent,
+  resourceByName,
+  unknownResource,
+} from '@vaubaan/plugin-sdk';
+import type { Denial, PartsAccount, Resource } from '@vaubaan/plugin-sdk';
 
 import { ACCOUNT_REF, ACCOUNT_TYPE, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
 
@@ -110,13 +116,14 @@ export function zoneNameOf(resource: Resource): string | null {
  * plugin-sdk-6-porting, "What a refusal of parts() says"), so it repeats only what the
  * agent gave and points to `list_zones`.
  *
- * `zone_id` names a zone by its id (the resource's ref, matched as given) or by its DNS
- * name (`zoneNameOf`, the name Cloudflare listed at discovery). A DNS name is
- * case-insensitive : both sides are read by `dnsName` (lower case, no trailing dot) and
- * must then be equal, so `Example.COM.` names `example.com` and nothing else. A name that
- * two zones carry (the same domain in two accounts) is declined exactly as a name no zone
- * bears (`unknownResource`): telling them apart would say a second zone exists (P852); the
- * agent names the zone by its id.
+ * `zone_id` names a zone by its id (the resource's ref, matched as given), or a zone the
+ * mission reaches by its DNS name (`zoneNameOf`, the name Cloudflare listed at discovery;
+ * `resourceByName`: the account's zones outside the mission are never looked at for a name,
+ * P923). A DNS name is case-insensitive : both sides are read by `dnsName` (lower case, no
+ * trailing dot) and must then be equal, so `Example.COM.` names `example.com` and nothing
+ * else. A name no mission zone carries is declined as an id no zone bears
+ * (`unknownResource`), whatever the account holds under it; a name several mission zones carry
+ * (the same domain in two Cloudflare accounts) is declined naming their ids.
  * Whichever branch found it, the answer is the resource, whose ref is path-safe
  * (`pathIdent`) : it is the zone segment of the request path and of the slice — the name
  * given never reaches either.
@@ -124,6 +131,7 @@ export function zoneNameOf(resource: Resource): string | null {
 export function resolveZoneResource(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): ResolvedZone {
   const own = zonesOf(resources);
   const explicit = args.zone_id;
@@ -133,10 +141,20 @@ export function resolveZoneResource(
   const byRef = own.find((r) => r.ref === explicit);
   if (byRef !== undefined) return pathSafe(byRef);
   const name = dnsName(explicit);
-  const byName = name === null ? [] : own.filter((r) => dnsName(zoneNameOf(r)) === name);
-  if (byName.length === 1) return pathSafe(byName[0]!);
+  if (name !== null) {
+    const byName = resourceByName(own, account, (r) => dnsName(zoneNameOf(r)) === name, {
+      type: ZONE_TYPE,
+      argument: 'zone_id',
+      value: String(explicit),
+    });
+    if (byName !== undefined) return 'denied' in byName ? byName : pathSafe(byName);
+  }
   const zoneId = pathIdent(explicit);
-  if (zoneId === null && name === null) return { denied: MALFORMED_ZONE_ID };
+  // No ref, and no resource's name: a value no resource bears, unless it is no name at all
+  // (`givenName`), so a name outside the mission and one nowhere read alike (P923).
+  if (zoneId === null && name === null && givenName(explicit) === null) {
+    return { denied: MALFORMED_ZONE_ID };
+  }
   return unknownResource(ZONE_TYPE, String(explicit));
 }
 

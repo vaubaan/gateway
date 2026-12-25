@@ -33,7 +33,7 @@
  */
 
 import { declinedOf, ROOT_UNKNOWN, rootResourceOf, unknownResource } from '@vaubaan/plugin-sdk';
-import type { Part, PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
+import type { Part, PartsAccount, PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
 
 import { branchParentOf, readSupabaseCall } from './call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
@@ -164,8 +164,9 @@ export function partsOfSupabase(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): PartsOutcome {
-  const read = readSupabaseCall(tool, args, resources);
+  const read = readSupabaseCall(tool, args, resources, account);
   // The reader returns the project's refusal whole, its unknown value with it.
   if ('denied' in read) return declinedOf(read);
   if (read.project === null) {

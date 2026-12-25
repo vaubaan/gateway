@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -60,6 +61,7 @@ describe('posthog in SDK 6', () => {
           'discovery writes no fact on the organization or its projects, only their ids and names',
       }),
     ).not.toThrow();
+    expect(() => assertNamesStayInMission(posthogPlugin)).not.toThrow();
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x

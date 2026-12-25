@@ -12,6 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -47,6 +48,7 @@ describe('gmail in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(gmailPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(gmailPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(gmailPlugin)).not.toThrow();
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {

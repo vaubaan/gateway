@@ -775,7 +775,7 @@ describe('executeSupabase — the guards parts() applies, on the same reading', 
     expect(fetch.calls.map((c) => c.url)).toEqual([MGMT]);
   });
 
-  test('a name two projects share is refused before any request, as a name no project bears', async () => {
+  test('a name two mission projects share is refused before any request, naming their refs (P923)', async () => {
     const fetch = mockFetch([]);
     const twin: Resource = { service: 'supabase', ref: OTHER_REF, displayName: 'shop' };
     const ctx: ExecuteContext = {
@@ -783,10 +783,10 @@ describe('executeSupabase — the guards parts() applies, on the same reading', 
       resources: [{ ...project, displayName: 'shop' }, twin],
     };
     const result = await underTest.execute(ctx, 'supabase__get_project', { project_ref: 'shop' });
-    const unknown = await underTest.execute(ctx, 'supabase__get_project', { project_ref: 'blog' });
-    // Decision A (2026-12-23): the decline of an unknown name, word for word (P852).
-    expect(resultText(result).replace('shop', 'blog')).toBe(resultText(unknown));
-    expect(resultText(result)).not.toMatch(/more than one|by its ref/);
+    const refs = [project.ref, OTHER_REF].sort().join(', ');
+    expect(resultText(result)).toContain(
+      `project_ref: 'shop' is the name of several projects of this mission (${refs}); name one with project_ref by its ref.`,
+    );
     expect(fetch.calls).toHaveLength(0);
   });
 });

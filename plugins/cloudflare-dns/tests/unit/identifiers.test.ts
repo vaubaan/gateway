@@ -16,6 +16,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  givenName,
   type ExecuteContext,
   type PartsOutcome,
   type Resource,
@@ -211,13 +212,17 @@ describe('the grammars', () => {
 describe('`zone_id` — the zone segment of the request path', () => {
   for (const tool of [...ZONE_TOOLS, ...RECORD_TOOLS]) {
     test(`${tool} : a hostile zone_id is refused by the split and reaches no request`, async () => {
-      // `a.b` reads as a DNS name : it is refused as no zone of the mission.
+      // `a.b` reads as a DNS name, and any printable value as a name (`givenName`, P923) : it is
+      // refused as no zone of the mission. The rest is malformed.
       for (const zone_id of HOSTILE.filter((v) => v !== 'a.b')) {
+        const printable = givenName(zone_id) !== null;
         await expectRefused(
           tool,
           declared(tool, { zone_id, record_id: RECORD_ID }),
-          'zone_id: malformed zone id',
-          /zone_id: malformed zone id/,
+          printable ? `'${zone_id}' is not a known zone` : 'zone_id: malformed zone id',
+          printable ? /is not a known zone/ : /zone_id: malformed zone id/,
+          [zone],
+          printable ? { type: ZONE_TYPE, ref: zone_id } : undefined,
         );
       }
       await expectRefused(

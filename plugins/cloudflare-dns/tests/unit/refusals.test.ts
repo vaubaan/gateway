@@ -100,12 +100,19 @@ describe('partsOfCloudflareDns — identifiers that reach the URL path', () => {
   });
 
   test('a zone_id that is a dot segment, a wildcard or holds a separator is refused', () => {
+    // Printable, it reads as a name no zone bears (P923); a control character, as malformed.
     for (const zone_id of ['.', '..', '*', 'z1/..', 'z1/dns_records', '~']) {
       for (const tool of ['cloudflare_dns__get_zone', 'cloudflare_dns__delete_zone']) {
         expect(split(tool, { zone_id }, [zone]), `${tool} ${zone_id}`).toEqual({
-          declined: 'zone_id: malformed zone id',
+          declined: `'${zone_id}' is not a known zone`,
+          unknown: { type: 'zone', ref: zone_id },
         });
       }
+    }
+    for (const zone_id of ['z1\n..', 'z1\u0000']) {
+      expect(split('cloudflare_dns__get_zone', { zone_id }, [zone]), zone_id).toEqual({
+        declined: 'zone_id: malformed zone id',
+      });
     }
   });
 

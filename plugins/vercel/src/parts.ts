@@ -26,6 +26,7 @@
 import {
   declinedOf,
   type Part,
+  type PartsAccount,
   type PartsOutcome,
   qualifiedRef,
   type Resource,
@@ -113,8 +114,9 @@ export function partsOfVercel(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): PartsOutcome {
-  const read = readCheckedVercelCall(tool, args, resources);
+  const read = readCheckedVercelCall(tool, args, resources, account);
   // The reader returns the project's refusal whole, its unknown value with it.
   if ('denied' in read) return declinedOf(read);
   if (ACCOUNT_TOOLS.has(tool)) {

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -57,6 +58,7 @@ describe('upstash-redis in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(upstashRedisPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(upstashRedisPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(upstashRedisPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {
@@ -130,37 +132,90 @@ describe('upstash-redis in SDK 6', () => {
     );
   });
 
-  it('declines a name two databases of the account share exactly as a name no database bears, and still splits each by its id', async () => {
+  // P923 (threat model A51): a name resolves among the databases the mission reaches alone.
+  describe('a database named by its name', () => {
     const cache = resources.find((r) => r.ref === CACHE)!;
-    // A second database of the account bearing the cache's name, in the mission or not.
-    const twin: Resource = { ...cache, ref: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' };
-    const account = [...resources, twin];
-    const name = cache.displayName;
-    const unknown = partsOfUpstashRedis(TOOL.get, { databaseId: 'no-such-db', key: 'k' }, account);
-    const shared = partsOfUpstashRedis(TOOL.get, { databaseId: name, key: 'k' }, account);
-    expect(shared).toEqual({
-      declined: `'${name}' is not a known database`,
-      unknown: { type: 'database', ref: name },
+    const reaching = { fields: {}, reached: resources.map((r) => r.ref) };
+    const onCacheParts = {
+      parts: [ACTION.readDatabaseMetadata, ACTION.readData].map((action) => ({
+        type: 'database',
+        resource: CACHE,
+        action,
+      })),
+    };
+    /** Databases of the account outside the mission bearing `name`. */
+    const twins = (name: string, count: number): Resource[] =>
+      Array.from({ length: count }, (_, i) => ({
+        ...cache,
+        ref: `7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4${i}`,
+        displayName: name,
+      }));
+
+    it("splits a name the mission's database bears on it, whatever the account holds outside under that name", () => {
+      for (const count of [0, 1, 2]) {
+        const account = [...resources, ...twins(cache.displayName, count)];
+        expect(
+          partsOfUpstashRedis(
+            TOOL.get,
+            { databaseId: cache.displayName, key: 'k' },
+            account,
+            reaching,
+          ),
+          `${count} outside`,
+        ).toEqual(onCacheParts);
+      }
     });
-    expect('declined' in shared && shared.declined.replace(name, 'no-such-db')).toBe(
-      'declined' in unknown && unknown.declined,
-    );
-    expect(await executeRefusal(TOOL.get, { databaseId: name, key: 'k' }, account)).toBe(
-      'declined' in shared && shared.declined,
-    );
-    // The same name on an account where it is unique, and each id on the twin account, split.
-    expect(actions(TOOL.get, { databaseId: name, key: 'k' })).toEqual(
-      onCache(ACTION.readDatabaseMetadata, ACTION.readData),
-    );
-    for (const ref of [CACHE, twin.ref]) {
-      expect(partsOfUpstashRedis(TOOL.get, { databaseId: ref, key: 'k' }, account)).toEqual({
-        parts: [ACTION.readDatabaseMetadata, ACTION.readData].map((action) => ({
-          type: 'database',
-          resource: ref,
-          action,
-        })),
-      });
-    }
+
+    // Y (2026-12-25): the one database outside bearing the name is split onto, which the
+    // gateway refuses as a value no database bears; none or several outside: that decline.
+    it('declines a name no mission database bears as a value no database bears, or splits onto the one database outside that bears it', () => {
+      for (const name of ['elsewhere', 'my cache']) {
+        const call = (account: Resource[]) =>
+          partsOfUpstashRedis(TOOL.get, { databaseId: name, key: 'k' }, account, reaching);
+        const unknown = {
+          declined: `'${name}' is not a known database`,
+          unknown: { type: 'database', ref: name },
+        };
+        expect(call(resources), name).toEqual(unknown);
+        expect(call([...resources, ...twins(name, 2)]), name).toEqual(unknown);
+        const [outside] = twins(name, 1);
+        expect(call([...resources, outside!]), name).toEqual({
+          parts: [ACTION.readDatabaseMetadata, ACTION.readData].map((action) => ({
+            type: 'database',
+            resource: outside!.ref,
+            action,
+          })),
+        });
+      }
+      expect(
+        partsOfUpstashRedis(TOOL.get, { databaseId: 'x\ny', key: 'k' }, resources, reaching),
+      ).toEqual({ declined: 'databaseId: malformed database ref' });
+    });
+
+    it('declines a name two mission databases share naming their ids alone, in parts and in execute; each splits by its id', async () => {
+      const twin: Resource = { ...cache, ref: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' };
+      const mission = [...resources, twin];
+      const account = [...mission, ...twins(cache.displayName, 1)];
+      const ids = [CACHE, twin.ref].sort().join(', ');
+      const text = `databaseId: '${cache.displayName}' is the name of several databases of this mission (${ids}); name one with databaseId by its ref.`;
+      const call = { databaseId: cache.displayName, key: 'k' };
+      expect(
+        partsOfUpstashRedis(TOOL.get, call, account, {
+          fields: {},
+          reached: mission.map((r) => r.ref),
+        }),
+      ).toEqual({ declined: text });
+      expect(await executeRefusal(TOOL.get, call, mission)).toBe(text);
+      for (const ref of [CACHE, twin.ref]) {
+        expect(partsOfUpstashRedis(TOOL.get, { databaseId: ref, key: 'k' }, mission)).toEqual({
+          parts: [ACTION.readDatabaseMetadata, ACTION.readData].map((action) => ({
+            type: 'database',
+            resource: ref,
+            action,
+          })),
+        });
+      }
+    });
   });
 
   it('gives every call that can make a key go away a delete-data part, so write-data alone never runs it', () => {

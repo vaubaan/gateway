@@ -13,6 +13,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertUseCases,
   demoResources,
   mockFetch,
@@ -72,6 +73,7 @@ describe('google-calendar in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(googleCalendarPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(googleCalendarPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(googleCalendarPlugin)).not.toThrow();
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {

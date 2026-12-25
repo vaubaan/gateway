@@ -836,13 +836,12 @@ describe('readSupabaseCall — strict-fail', () => {
     ).toEqual([`supabase.project[${STAGING_REF}].project-settings.R`]);
   });
 
-  test('a name two mission projects share is declined as a name no project bears', () => {
-    // Decision A (2026-12-23): telling a shared name apart would say a second project exists (P852).
+  test('a name two mission projects share is declined naming their refs (P923)', () => {
     const a = { ...staging, displayName: 'shop' };
     const b = { ...prod, displayName: 'shop' };
+    const refs = [a.ref, b.ref].sort().join(', ');
     expect(readSlices('supabase__get_project', { project_ref: 'shop' }, [a, b])).toEqual({
-      denied: `'shop' is not a known project`,
-      unknown: { type: 'project', ref: 'shop' },
+      denied: `project_ref: 'shop' is the name of several projects of this mission (${refs}); name one with project_ref by its ref.`,
     });
   });
 

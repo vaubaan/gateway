@@ -436,8 +436,8 @@ describe('sdkInRange', () => {
     expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
   });
 
-  it('runs on this 6.0 host 6.x builds only: 6.0 starts a new contract (resource types, actions, parts)', () => {
-    expect(SDK_VERSION).toBe('6.0.0');
+  it('runs on this 6.1 host 6.x builds up to 6.1 only: 6.0 starts a new contract (resource types, actions, parts)', () => {
+    expect(SDK_VERSION).toBe('6.1.0');
     // Before: a 5.1 host ran every 5.x build up to 5.1, and refuses a 6.0 build.
     expect(sdkInRange('5.1.0', '^5.0.0', '5.0.0')).toBe(true);
     expect(sdkInRange('5.1.0', '^6.0.0', '5.0.0')).toBe(false);
@@ -447,7 +447,8 @@ describe('sdkInRange', () => {
       expect(sdkInRange(SDK_VERSION, range)).toBe(false);
     }
     expect(sdkInRange(SDK_VERSION, '^6.0.0')).toBe(true);
-    expect(sdkInRange(SDK_VERSION, '^6.1.0')).toBe(false);
+    expect(sdkInRange(SDK_VERSION, '^6.1.0')).toBe(true);
+    expect(sdkInRange(SDK_VERSION, '^6.2.0')).toBe(false);
     // A 5.1 host (alpha.54) refuses a 6.0 build: it reaches the catalog with this host (R3).
     expect(sdkInRange('5.1.0', '^6.0.0', '5.0.0')).toBe(false);
   });

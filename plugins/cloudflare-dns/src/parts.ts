@@ -20,6 +20,7 @@
 import {
   declinedOf,
   type Part,
+  type PartsAccount,
   type PartsOutcome,
   type Resource,
   ROOT_UNKNOWN,
@@ -78,8 +79,9 @@ export function partsOfCloudflareDns(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): PartsOutcome {
-  const read = readCloudflareDnsCall(tool, args, resources);
+  const read = readCloudflareDnsCall(tool, args, resources, account);
   if ('denied' in read) return declinedOf(read);
 
   if (tool === TOOL.listZones) {
@@ -90,7 +92,7 @@ export function partsOfCloudflareDns(
 
   const actions = ZONE_ACTIONS[tool];
   if (actions === undefined) return { declined: `unknown ${SERVICE_ID} tool '${tool}'.` };
-  const target = resolveZoneResource(args, resources);
+  const target = resolveZoneResource(args, resources, account);
   if ('denied' in target) return { declined: target.denied };
   const zone = target.resource;
   const reached =

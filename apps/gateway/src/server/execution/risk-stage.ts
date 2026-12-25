@@ -71,7 +71,7 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
         call.tool,
         call.args,
         withRoot(await accountResourcesOf(deps, ctx, target.account.id), plugin, target.account),
-        partsAccountOf(target.account),
+        partsAccountOf(target.account, ctx),
       );
       // A log line that throws leaves this stage throwing: the pipeline still refuses the call.
       if ('thrown' in outcome) deps.onSplitError?.(outcome.thrown, call);

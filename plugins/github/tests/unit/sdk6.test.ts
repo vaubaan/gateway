@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertFieldsDescribeResources,
   assertUseCases,
@@ -32,6 +33,7 @@ describe('github in SDK 6', () => {
 
   it('tells the agent nothing of what its mission does not reach when it declines a call', () => {
     expect(() => assertDeclinesTellNothing(githubPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(githubPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

@@ -79,11 +79,14 @@
 
 import {
   declaredArgumentsOf,
+  givenName,
   isList,
   isRecord,
+  resourceByName,
   undeclaredArgumentDenial,
   unknownResource,
   type Denial,
+  type PartsAccount,
   type Resource,
   type Slice,
   type SliceSegment,
@@ -516,23 +519,26 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
  * `partsOfSupabase` and for `executeSupabase` alike.
  *
  *   - `project_ref` names one of the Supabase projects given (the account's known ones for
- *     `parts`, the mission's for `execute`), by its ref or by its exact name ; the answer is
- *     always the resource's ref, held to the ref grammar. A name two projects share is
- *     declined exactly as a name no project bears (`unknownResource`) : telling them apart
- *     would say a second project exists (P852), so the agent names it by its ref ; anything
- *     else, an array or an object included, is a denial — never coerced, never skipped. The
+ *     `parts`, the mission's for `execute`) by its ref, or one the mission reaches by its exact
+ *     name (`resourceByName`: the account's projects outside the mission are never looked at
+ *     for a name, P923) ; the answer is always the resource's ref, held to the ref grammar. A
+ *     name no mission project bears is declined as a ref no project bears (`unknownResource`),
+ *     whatever the account holds under it ; a name several mission projects share is declined
+ *     naming their refs ; anything else, an array or an object included, is a denial — never
+ *     coerced, never skipped. The
  *     value as the agent gave it comes back with the ref (`given`) : a later refusal names it,
  *     never the ref it resolved to (SDK `unknownResource`) ;
  *   - `project_ref` absent : refused, never deduced, even when one project alone is given ;
  *   - the camelCase `projectRef` is not an argument of any tool : a call
  *     carrying it is denied, so no second spelling can name another project.
  *
- * A refusal names no project and counts none (those `parts` reads may lie outside the
- * mission) : it sends to `supabase__list_projects`, which keeps to the mission.
+ * A refusal names no project outside the mission and counts none (those `parts` reads may lie
+ * outside it) : it sends to `supabase__list_projects`, which keeps to the mission.
  */
 export function resolveProjectRef(
   args: Args,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): { ref: string; given: string } | Denial {
   if (args.projectRef !== undefined) {
     return { denied: 'projectRef: unknown argument, name the project with project_ref.' };
@@ -546,9 +552,17 @@ export function resolveProjectRef(
   const given = args.project_ref;
   const byRef = own.find((r) => r.ref === given);
   if (byRef !== undefined) return refOf(byRef, byRef.ref);
-  const byName = own.filter((r) => r.displayName === given);
-  if (byName.length === 1) return refOf(byName[0]!, byName[0]!.displayName);
-  const explicit = projectRefIdent(given);
+  if (typeof given === 'string') {
+    const byName = resourceByName(own, account, (r) => r.displayName === given, {
+      type: PROJECT_TYPE,
+      argument: 'project_ref',
+      value: given,
+    });
+    if (byName !== undefined) return 'denied' in byName ? byName : refOf(byName, given);
+  }
+  // No ref, and no resource's name: a value no resource bears, unless it is no name at all
+  // (`givenName`), so a name outside the mission and one nowhere read alike (P923).
+  const explicit = projectRefIdent(given) ?? givenName(given);
   if (explicit === null) return { denied: missing('project_ref') };
   return unknownResource(PROJECT_TYPE, explicit);
 }
@@ -674,11 +688,12 @@ export function readSupabaseCall(
   tool: string,
   args: Args,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): SupabaseCallReading | Denial {
   if (tool === TOOL.listProjects) return readListProjects(args, resources);
   const descriptor = descriptorOf(tool);
   if (!descriptor) return { denied: `unknown supabase tool '${tool}'.` };
-  const target = resolveProjectRef(args, resources);
+  const target = resolveProjectRef(args, resources, account);
   if ('denied' in target) return target;
   if (BRANCH_ONLY_TOOLS.has(tool) && branchParentOf(target.ref, resources) === null) {
     return unknownResource(PROJECT_TYPE, target.given);

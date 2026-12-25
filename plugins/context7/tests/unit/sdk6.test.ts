@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -24,6 +25,7 @@ describe('context7 in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(context7Plugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(context7Plugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(context7Plugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

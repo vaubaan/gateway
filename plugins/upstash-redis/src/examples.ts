@@ -41,6 +41,8 @@ export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXA
     { args: {}, expectDenied: true },
     // A database the account does not hold: an unknown value, said with unknownResource.
     { args: { databaseId: 'db-unknown' }, expectDenied: true },
+    // By its name: a resource of the same name outside the mission changes nothing (P923).
+    { args: { databaseId: EXAMPLE_DATABASE.displayName } },
   ],
   [TOOL.getDatabaseStats]: [{ args: d }],
   [TOOL.createDatabase]: [{ args: { name: 'new-cache', region: 'eu-west-1' } }],

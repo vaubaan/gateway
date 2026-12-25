@@ -150,6 +150,10 @@ describe('partsOfVercel — project resolution against the account resources', (
       declined: PROJECT_ID_MISSING,
     });
     expect(partsOfVercel('vercel__list_env_vars', { projectId: 'prj abc' }, [app])).toEqual({
+      declined: "'prj abc' is not a known project",
+      unknown: { type: 'project', ref: 'prj abc' },
+    });
+    expect(partsOfVercel('vercel__list_env_vars', { projectId: 'prj\nabc' }, [app])).toEqual({
       declined: 'projectId: malformed project ref',
     });
     expect(partsOfVercel('vercel__list_env_vars', { projectId: 42 }, [app])).toEqual({
@@ -170,13 +174,21 @@ describe('partsOfVercel — project resolution against the account resources', (
       'prj_dot:vercel.read-env-var',
       'prj_dot:vercel.read-project',
     ]);
-    // Two projects of that name (two teams): declined as a name no project bears (decision A,
-    // 2026-12-23: telling them apart would say a second project exists, P852).
+    // Two mission projects of that name (two teams): declined naming their ids (P923); a twin
+    // outside the mission changes nothing.
     const twin: Resource = { service: 'vercel', ref: 'prj_twin', displayName: 'site' };
     const ambiguous = partsOfVercel('vercel__get_project', { projectId: 'site' }, [site, twin]);
     expect('declined' in ambiguous ? ambiguous.declined : null).toBe(
-      "'site' is not a known project",
+      "projectId: 'site' is the name of several projects of this mission (prj_site, prj_twin); name one with projectId by its ref.",
     );
+    expect(
+      partsOfVercel('vercel__get_project', { projectId: 'site' }, [site, twin], {
+        fields: {},
+        reached: [site.ref],
+      }),
+    ).toEqual({
+      parts: [{ type: 'project', resource: 'prj_site', action: 'vercel.read-project' }],
+    });
     // A name outside the mission is refused like an id, and the refusal names no project.
     const refused = partsOfVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
     expect('declined' in refused ? refused.declined : null).toBe("'other' is not a known project");

@@ -25,6 +25,7 @@ import {
   declaredArgumentsOf,
   undeclaredArgumentDenial,
   type Denial,
+  type PartsAccount,
   type Resource,
   type Slice,
   type SliceSegment,
@@ -98,6 +99,7 @@ export function readCloudflareDnsCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: PartsAccount,
 ): { readonly slices: readonly Slice[] } | Denial {
   if (!KNOWN_TOOLS.has(tool)) return { denied: unknownTool(tool) };
 
@@ -112,7 +114,7 @@ export function readCloudflareDnsCall(
     return { slices: [slice('R', [name('zones-list')])] };
   }
 
-  const target = resolveZoneResource(args, resources);
+  const target = resolveZoneResource(args, resources, account);
   if ('denied' in target) return target;
   const undeclared = undeclaredArgument(tool, args);
   if (undeclared !== null) return { denied: undeclared };

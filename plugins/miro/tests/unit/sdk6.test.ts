@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -49,6 +50,7 @@ describe('miro in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(miroPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(miroPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(miroPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

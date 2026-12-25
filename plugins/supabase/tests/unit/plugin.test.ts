@@ -115,6 +115,12 @@ describe('supabase plugin — structural kit', () => {
     expect(
       supabasePlugin.parts('supabase__get_project', { project_ref: 'a b' }, [staging]),
     ).toEqual({
+      declined: "'a b' is not a known project",
+      unknown: { type: 'project', ref: 'a b' },
+    });
+    expect(
+      supabasePlugin.parts('supabase__get_project', { project_ref: 'a\nb' }, [staging]),
+    ).toEqual({
       declined: 'project_ref: missing or malformed.',
     });
     expect(

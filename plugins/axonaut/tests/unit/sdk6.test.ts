@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -43,6 +44,7 @@ describe('axonaut in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(axonautPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(axonautPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(axonautPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

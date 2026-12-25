@@ -77,17 +77,17 @@ account  · root, the account itself
 - **One project resolution**: `execute` builds every URL from `resolveProjectRef` and never reads
   `args.project_ref`. The ref must be a host label (it becomes `https://{ref}.supabase.co`) and a
   mission resource. `project_ref` also takes a project's exact name (the resource's display name),
-  answered as its ref: the name never reaches a slice or a URL. A name two projects of the account share
-  is declined exactly as a name no project bears (`unknownResource`, the gateway answers
-  `label-not-in-mission`): telling them apart would say a second project exists; the agent calls
-  again by ref. A ref wins over a name that spells it.
+  answered as its ref: the name never reaches a slice or a URL. A name resolves among the projects
+  the mission reaches first (`resourceByName`, `PartsAccount.reached`, 8.2.0, P923): a project
+  outside the mission under the same name changes nothing for a mission project, and a name no mission project bears is refused to the agent as a ref no project bears (`unknownResource`, the gateway answers `label-not-in-mission`), whatever the account holds; when exactly one project outside the mission bears it, the split lands on that project, which the gateway refuses the same, and only the "reach this resource" request the person answers names it. A value that is no ref but printable text of at most 256 characters (`givenName`) is declined as a ref no project bears; only other values are malformed. A name several mission projects share is
+  declined naming their refs; the agent calls again by ref. A ref wins over a name that spells it.
 - `list_projects` (6.3.0) answers the mission's projects of the account from the resources the
   gateway passes (`missionProjects`): ref, name, region, URL, and a preview branch's `branch_of` and
   `git_branch` (6.8.0 drops `environment`, the old environment model's word); no request reaches
   Supabase, and a project outside the mission is never named. Since 7.0.0 it emits one root leaf,
   `projects-list.R` (naming no project), priced by `supabase.list-projects`, and is refused when
-  the mission holds none. A project refusal (unknown or shared name, malformed ref) names
-  no project and counts none, and points to `list_projects`.
+  the mission holds none. A project refusal (unknown name, malformed value) names no project and
+  counts none, and points to `list_projects`; a name mission projects share names those alone.
 - **The tree** (SDK 5.0, ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
   the root word is "account". Only `list_projects` reaches it: the root group `list-projects`

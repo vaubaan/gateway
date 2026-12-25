@@ -18,6 +18,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  givenName,
   pathIdent,
   type ExecuteContext,
   type Part,
@@ -153,6 +154,16 @@ async function expectDeclined(
   await expectExecuteRefused(tool, args, reason, resources, label);
 }
 
+/**
+ * How the split refuses a hostile databaseId: as a value no database bears when it could be a
+ * name (printable, `givenName`; P923), as malformed otherwise.
+ */
+function refusalOf(id: string): { reason: string; unknown?: { type: string; ref: string } } {
+  return givenName(id) === null
+    ? { reason: 'databaseId: malformed database ref' }
+    : { reason: `'${id}' is not a known database`, unknown: { type: 'database', ref: id } };
+}
+
 describe('the grammar of a database ref', () => {
   test('pathIdent accepts the ids Upstash issues and refuses anything else', () => {
     for (const id of [DATABASE_ID, 'db-abc-123', 'a'.repeat(64)]) expect(pathIdent(id)).toBe(id);
@@ -177,16 +188,9 @@ describe('the database — a segment of the Management API path', () => {
   for (const [tool, rest, actions] of DATABASE_TOOLS) {
     test(`${tool} : a hostile databaseId is refused by the split and reaches no request`, async () => {
       for (const id of [...HOSTILE, '']) {
-        await expectDeclined(
-          tool,
-          { ...rest, databaseId: id },
-          'databaseId: malformed database ref',
-        );
-        await expectDeclined(
-          tool,
-          { ...rest, database_id: id },
-          'databaseId: malformed database ref',
-        );
+        const { reason, unknown } = refusalOf(id);
+        await expectDeclined(tool, { ...rest, databaseId: id }, reason, [database], unknown);
+        await expectDeclined(tool, { ...rest, database_id: id }, reason, [database], unknown);
       }
     });
 
@@ -254,10 +258,13 @@ describe('the database — a segment of the Management API path', () => {
   test('account-level tools refuse a hostile databaseId too, without a request', async () => {
     for (const tool of ['upstash_redis__list_databases', 'upstash_redis__create_database']) {
       for (const id of HOSTILE) {
+        const { reason, unknown } = refusalOf(id);
         await expectDeclined(
           tool,
           { name: 'n', region: 'r', databaseId: id },
-          'databaseId: malformed database ref',
+          reason,
+          [database],
+          unknown,
         );
       }
     }

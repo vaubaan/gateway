@@ -149,7 +149,11 @@ describe('partsOfCloudflareDns — zone resolution', () => {
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'secret.io' }, both)).toBe(
       "'secret.io' is not a known zone",
     );
+    // No id, but printable text a zone could bear as its name: a zone no one bears (P923).
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'z 1' })).toBe(
+      "'z 1' is not a known zone",
+    );
+    expect(denied('cloudflare_dns__get_zone', { zone_id: 'z\n1' })).toBe(
       'zone_id: malformed zone id',
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 42 })).toBe('zone_id: malformed zone id');
@@ -174,15 +178,15 @@ describe('partsOfCloudflareDns — zone resolution', () => {
     );
   });
 
-  test('a name two zones share is declined as a name no zone bears ; a refusal names and counts no zone', () => {
+  test('a name two mission zones share is declined naming their ids ; a refusal names and counts no other zone', () => {
     const twin: Resource = {
       ...exampleCom,
       ref: 'z8',
       metadata: { account_id: 'acct2', zone_name: 'example.com' },
     };
-    // Decision A (2026-12-23): telling a shared name apart would say a second zone exists (P852).
+    // P923: a name resolves among the mission's zones; two of them sharing it are named.
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example.com' }, [exampleCom, twin])).toBe(
-      "'example.com' is not a known zone",
+      `zone_id: 'example.com' is the name of several zones of this mission (${exampleCom.ref}, z8); name one with zone_id by its ref.`,
     );
     expect(on('cloudflare_dns__get_zone', { zone_id: 'z8' }, [exampleCom, twin])).toEqual(['z8']);
     // However many zones the account holds, a refusal names none and counts none.
@@ -571,13 +575,14 @@ describe('executeCloudflareDns with mockFetch', () => {
 
   test('a path-unsafe zone never reaches the API, as an argument or as the mission zone', async () => {
     const fetch = mockFetch([]);
+    // Printable, they read as a name no zone bears (P923); none reaches a path.
     for (const zone_id of ['.', '..', 'z1/..', 'z1/dns_records', '*']) {
       expect(
         refusalOf(
           await cloudflareDnsPlugin.execute(ctx(fetch), 'cloudflare_dns__delete_zone', { zone_id }),
         ),
         zone_id,
-      ).toMatch(/zone_id: malformed zone id/);
+      ).toBe(`cloudflare-dns: '${zone_id}' is not a known zone`);
     }
     const unsafe: Resource = { ...exampleCom, ref: '..' };
     expect(

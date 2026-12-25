@@ -143,6 +143,22 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   gateway could pass on: it does not reach the agent. Any other decline (an argument missing, a
   malformed value, a guard) keeps its own text and never names a resource. The kit requires the
   helper wherever a decline says a value is not a known resource.
+- **A name resolves among the mission's resources first** (SDK 6.1, P923, threat model A51). A
+  value looked up by ref may find any resource the account lists; a value looked up by name goes
+  through `resourceByName(candidates, account, matches, { type, argument, value })`, which reads
+  the refs `account.reached` names first. One there: that resource. Several there: the helper's
+  denial names their refs, the mission's alone, and asks for one by its ref. None there: the one
+  resource outside the mission that bears the name, whose part the gateway refuses word for word
+  as a value no resource bears while its reach request names it to the person; none or several
+  outside: `undefined`, which the plugin declines with `unknownResource`. A value that is neither
+  a ref nor found goes to `unknownResource` too when `givenName(value)` reads it (printable, at
+  most `GIVEN_NAME_MAX` = 256 characters), and stays a malformed-argument denial otherwise, so
+  malformed never tells a name outside the mission from a value nowhere. `execute` calls the same
+  resolver without `account`: its resources are the mission's. The kit's
+  `assertNamesStayInMission` adds resources outside the mission beside each sample's: twins of
+  its resources (the split or refusal must not change), and one then two bearers of a value it
+  declines as unknown (two: the same refusal; one: the same refusal, or a split onto that
+  resource alone).
 - **A refusal states no fact of a resource either, not only no name** (Refacto, 2026-12-21, after
   lot 8c found Meta Ads giving an ad account's ceiling). A resource the agent names may be outside
   the mission: no ceiling, currency or setting of it, nor whether one is set, goes into a refusal.

@@ -11,6 +11,7 @@ import { parseSlice, ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -43,6 +44,7 @@ describe('supabase in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(supabasePlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(supabasePlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(supabasePlugin)).not.toThrow();
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
@@ -279,51 +281,91 @@ describe('supabase in SDK 6', () => {
     });
   });
 
-  // From classify.test.ts:845 (5.x). Decision A (2026-12-23): an ambiguous name is declined as
-  // an unknown one; telling them apart would say a second project exists (P852).
-  it('declines a name two projects of the account share exactly as a name no project bears, in parts and in execute', async () => {
-    const twins = account([REF_A, 'shop'], [REF_B, 'shop']);
-    const shared = partsOfSupabase(TOOL.getProject, { project_ref: 'shop' }, twins);
-    const unknown = partsOfSupabase(TOOL.getProject, { project_ref: 'blog' }, twins);
-    expect(shared).toEqual({
-      declined: `'shop' is not a known project`,
-      unknown: { type: 'project', ref: 'shop' },
+  const REF_C = 'cccccccccccccccccccc';
+  const onA = { parts: [{ type: 'project', resource: REF_A, action: ACTION.readData }] };
+  /** The account's fields, with the refs of its projects the mission reaches (P923). */
+  const reaching = (...refs: string[]) => ({ fields: {}, reached: refs });
+  const refusal = async (name: string, mission: Resource[]) => {
+    const fetch = mockFetch([]);
+    const ctx = executeContextOf(supabasePlugin, {
+      credential: { kind: 'api-key', fields: { access_token: 'sbp_access' }, metadata: {} },
+      fetch,
+      resources: mission,
     });
-    expect('declined' in shared && shared.declined.replace('shop', 'blog')).toBe(
-      'declined' in unknown && unknown.declined,
-    );
-    const refusal = async (name: string) => {
-      const fetch = mockFetch([]);
-      const ctx = executeContextOf(supabasePlugin, {
-        credential: { kind: 'api-key', fields: { access_token: 'sbp_access' }, metadata: {} },
-        fetch,
-        resources: twins,
-      });
-      const result = await supabasePlugin.execute(ctx, TOOL.getProject, { project_ref: name });
-      expect(fetch.calls).toHaveLength(0);
-      expect(result.isError).toBe(true);
-      return (result.content[0] as { text: string }).text;
-    };
-    const sharedText = await refusal('shop');
-    expect(sharedText.replace('shop', 'blog')).toBe(await refusal('blog'));
-    expect(sharedText).toBe('declined' in shared && shared.declined);
-    expect(sharedText).not.toMatch(/more than one|by its ref/);
+    const result = await supabasePlugin.execute(ctx, TOOL.getProject, { project_ref: name });
+    expect(fetch.calls).toHaveLength(0);
+    expect(result.isError).toBe(true);
+    return (result.content[0] as { text: string }).text;
+  };
+
+  // P923 (threat model A51): a name resolves among the projects the mission reaches alone.
+  it("splits a name the mission's project bears on it, whatever the account holds outside under that name", () => {
+    for (const outside of [
+      [],
+      [[REF_B, 'shop']],
+      [
+        [REF_B, 'shop'],
+        [REF_C, 'shop'],
+      ],
+    ] as [string, string][][]) {
+      const known = account([REF_A, 'shop'], ...outside);
+      expect(
+        partsOfSupabase(TOOL.getProject, { project_ref: 'shop' }, known, reaching(REF_A)),
+        `${outside.length} outside`,
+      ).toEqual(onA);
+    }
   });
 
-  it('splits a name no other project bears, declines it once a twin appears, and splits the project by its ref', () => {
-    const onA = { parts: [{ type: 'project', resource: REF_A, action: ACTION.readData }] };
-    expect(
-      partsOfSupabase(
-        TOOL.getProject,
-        { project_ref: 'shop' },
-        account([REF_A, 'shop'], [REF_B, 'app']),
-      ),
-    ).toEqual(onA);
-    const twins = account([REF_A, 'shop'], [REF_B, 'shop']);
-    expect(partsOfSupabase(TOOL.getProject, { project_ref: 'shop' }, twins)).toMatchObject({
-      declined: `'shop' is not a known project`,
+  // Y (merge conversation, 2026-12-25): a name no mission project bears is declined as a value
+  // no project bears, unless exactly one project outside bears it; then the call splits onto that
+  // project, which the gateway refuses word for word alike, its request naming it to the person.
+  it('declines a name no mission project bears as a value no project bears, or splits onto the one project outside that bears it', () => {
+    const blog = (known: Resource[]) =>
+      partsOfSupabase(TOOL.getProject, { project_ref: 'blog' }, known, reaching(REF_A));
+    const unknown = {
+      declined: `'blog' is not a known project`,
+      unknown: { type: 'project', ref: 'blog' },
+    };
+    expect(blog(account([REF_A, 'app']))).toEqual(unknown);
+    expect(blog(account([REF_A, 'app'], [REF_B, 'blog'], [REF_C, 'blog']))).toEqual(unknown);
+    expect(blog(account([REF_A, 'app'], [REF_B, 'blog']))).toEqual({
+      parts: [{ type: 'project', resource: REF_B, action: ACTION.readData }],
     });
-    expect(partsOfSupabase(TOOL.getProject, { project_ref: REF_A }, twins)).toEqual(onA);
+  });
+
+  it('declines a value that is no ref but could be a name as a value no project bears, and a value that is neither as malformed', () => {
+    const named = (value: string, known: Resource[] = account([REF_A, 'app'])) =>
+      partsOfSupabase(TOOL.getProject, { project_ref: value }, known, reaching(REF_A));
+    expect(named('My Blog')).toEqual({
+      declined: `'My Blog' is not a known project`,
+      unknown: { type: 'project', ref: 'My Blog' },
+    });
+    expect(named('My Blog', account([REF_A, 'app'], [REF_B, 'My Blog']))).toEqual({
+      parts: [{ type: 'project', resource: REF_B, action: ACTION.readData }],
+    });
+    expect(named('x\ny')).toEqual({ declined: 'project_ref: missing or malformed.' });
+  });
+
+  it('declines a name two mission projects share naming their refs alone, in parts and in execute', async () => {
+    const known = account([REF_A, 'shop'], [REF_B, 'shop'], [REF_C, 'shop']);
+    const shared = partsOfSupabase(
+      TOOL.getProject,
+      { project_ref: 'shop' },
+      known,
+      reaching(REF_A, REF_B),
+    );
+    const text = `project_ref: 'shop' is the name of several projects of this mission (${REF_A}, ${REF_B}); name one with project_ref by its ref.`;
+    expect(shared).toEqual({ declined: text });
+    // execute is given the mission's projects: the same refusal, nothing sent.
+    expect(await refusal('shop', account([REF_A, 'shop'], [REF_B, 'shop']))).toBe(text);
+    expect(
+      partsOfSupabase(TOOL.getProject, { project_ref: REF_A }, known, reaching(REF_A, REF_B)),
+    ).toEqual(onA);
+  });
+
+  it('declines in execute a name no mission project bears with the words of parts', async () => {
+    const text = await refusal('blog', account([REF_A, 'shop']));
+    expect(text).toBe(`'blog' is not a known project`);
   });
 });
 

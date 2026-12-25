@@ -124,11 +124,12 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   the ref matched as given first, else the zone's DNS name (`zone_name` metadata, which discovery
   sets to Cloudflare's name; the display name only as fallback, since the owner may relabel it),
   compared after `dnsName` on both sides (DNS is case-insensitive: `Example.COM.` is
-  `example.com`; no prefix or subdomain match). A name two zones of the account share (same domain in
-  two accounts) is declined exactly as a name no zone bears (`unknownResource`, the gateway
-  answers `label-not-in-mission`): telling them apart would say a second zone exists; the agent
-  calls again with the id. A call without `zone_id` is refused, even on an account
-  of one zone; no refusal names or counts a zone: `parts` sees every zone of the account, so a
+  `example.com`; no prefix or subdomain match). A name resolves among the zones the mission reaches
+  first (`resourceByName`, `PartsAccount.reached`, 6.2.0, P923): the same domain in an account outside the
+  mission changes nothing for a mission zone, and a name no mission zone bears is refused to the agent as an id no zone bears (`unknownResource`, the gateway answers `label-not-in-mission`), whatever the account holds; when exactly one zone outside the mission bears it, the split lands on that zone, which the gateway refuses the same, and only the "reach this resource" request the person answers names it. A value that is no id but printable text of at most 256 characters (`givenName`) is declined as an id no zone bears; only other values are malformed. A name two mission zones share
+  (same domain in two accounts) is declined naming their ids; the agent calls again with the id. A
+  call without `zone_id` is refused, even on an account
+  of one zone; no refusal names or counts a zone outside the mission: `parts` sees every zone of the account, so a
   refusal repeats only what the agent gave and points to `list_zones` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **`list_zones` sends no request**: it answers the mission's zones from `ctx.resources` (id, name,
   account). Filtering one page of `GET /zones` (20 by default) to the mission dropped mission zones

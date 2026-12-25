@@ -11,6 +11,7 @@ import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -32,6 +33,7 @@ describe('fly in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(flyPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(flyPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(flyPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

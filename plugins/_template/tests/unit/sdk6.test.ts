@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   partsCoverageIssues,
@@ -27,6 +28,7 @@ describe('the template in SDK 6', () => {
   it('covers every tool and every action with its samples, and its declines name nothing', () => {
     expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(templatePlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(templatePlugin)).not.toThrow();
   });
 
   it('names, in the kit, a sample resource without a resource type or with an undeclared one: the gateway would store neither', () => {

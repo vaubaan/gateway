@@ -57,6 +57,8 @@ export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE
     { args: {}, expectDenied: true },
     // A project the account does not hold: an unknown value, said with unknownResource.
     { args: { project_ref: 'unknownprojectref00' }, expectDenied: true },
+    // By its name: a resource of the same name outside the mission changes nothing (P923).
+    { args: { project_ref: EXAMPLE_STAGING_PROJECT.displayName } },
   ],
   [TOOL.getAnonKey]: [{ args: p }],
   [TOOL.listTables]: [{ args: { ...p, schemas: ['public', 'app'] } }],

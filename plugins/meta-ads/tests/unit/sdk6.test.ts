@@ -11,6 +11,7 @@ import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -38,6 +39,7 @@ describe('meta-ads in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(metaAdsPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(metaAdsPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(metaAdsPlugin)).not.toThrow();
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x

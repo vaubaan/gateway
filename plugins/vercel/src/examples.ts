@@ -45,6 +45,8 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_PROJ
     { args: {}, expectDenied: true },
     // A project the account does not hold: an unknown value, said with unknownResource.
     { args: { projectId: 'prj_unknown' }, expectDenied: true },
+    // By its name: a resource of the same name outside the mission changes nothing (P923).
+    { args: { projectId: EXAMPLE_PROJECT.displayName } },
   ],
   [TOOL.listProjectDomains]: [{ args: p }],
   [TOOL.listDeployments]: [{ args: p }],

@@ -40,9 +40,6 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   refused it, and asked for the first label alone when several did. The refusal carries the
   request's URL; the request page shows every label and action, takes a limit, period and ask
   for each, and one yes grants them all.
-
-### Changed
-
 - **Requests and the Activity name the resources** (T143). The head of an approval, its row,
   the mission's waiting rows and the Activity read a resource by the name the account gave it
   when the call was decided — "Ask Railway's agent to act · api/production", no longer its
@@ -52,6 +49,26 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "Where" of an SDK 6 call is written again, read off its parts (lost since step 17b). Migration
   0084 adds `audit.resource_name` (additive, no dry-run report); entries written before keep
   their refs.
+
+### Security
+
+- **A call by a resource's name tells the agent nothing of what lies outside its mission**
+  (threat model A51). On Supabase (8.2.0), Vercel (6.2.0), Railway (8.2.0), Cloudflare DNS (6.2.0)
+  and Upstash Redis (6.1.0), a project, zone or database the account holds outside the mission
+  under the same name no longer turns a call by name into a refusal: the call acts on the
+  mission's resource. A name no mission resource bears is refused `label-not-in-mission` word for
+  word as a name the account does not list, whatever the account holds; when exactly one resource
+  outside bears it, only the reach request the person answers names it. A printable value that is
+  no ref (up to 256 characters) is refused the same way instead of as malformed. A name several
+  mission resources share is `call-declined`, naming those resources' refs only. Calls by ref are
+  unchanged.
+
+### Plugin SDK
+
+- **SDK 6.1.0**: `PartsAccount.reached` (the refs of the account's resources the mission reaches,
+  which the gateway gives on every split), `resourceByName` (a name resolved among them first), `givenName` and
+  the kit's `assertNamesStayInMission`, run by every SDK 6 plugin's suite. The five plugins above
+  declare `^6.1.0`: the gateway moves before the catalog.
 
 ## [2.0.0-alpha.55] - 2026-12-24
 

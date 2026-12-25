@@ -99,12 +99,76 @@ export function declinedOf(denial: Denial): PartsOutcome {
 
 /**
  * What `parts` may know of the account a call goes through: the non-secret fields of the
- * form the account was made with (a Fly organization slug), and its current settings. Never
- * a secret, never a label. Absent when the host has none to give (tests, catalog tooling).
+ * form the account was made with (a Fly organization slug), its current settings, and which of
+ * its resources the call's mission reaches. Never a secret, never a label. Absent when the host
+ * has none to give (tests, catalog tooling).
  */
 export interface PartsAccount {
   readonly fields: Readonly<Record<string, string>>;
   readonly settings?: Readonly<Record<string, string>>;
+  /**
+   * The refs of the account's resources the call's mission reaches (SDK 6.1): a call naming a
+   * resource by its name resolves among them alone (`resourceByName`), so what the account
+   * holds outside the mission under that name changes nothing (P923). Absent: every resource
+   * given is reached (tests, catalog tooling, a host before 6.1).
+   */
+  readonly reached?: readonly string[];
+}
+
+/**
+ * The resource of `candidates` a call names by its name (SDK 6.1): `matches` reads the value
+ * the agent gave against a resource's name, as the plugin spells names. The resources the
+ * mission reaches are looked at first (`account.reached`; every candidate when it is absent, as
+ * in `execute`, whose resources are the mission's), so what the call acts on never depends on
+ * the account's other resources (P923):
+ *
+ *   - one reached resource has the name: that resource;
+ *   - several have it: a denial that names their refs, the mission's alone, and asks for one
+ *     by its ref;
+ *   - none has it, and exactly one resource outside the mission does: that resource. Its part
+ *     lies outside the mission, so the gateway refuses the call exactly as it refuses a value no
+ *     resource bears, and only the "reach this resource" request the person answers names it;
+ *   - none has it, and none or several outside: `undefined`, which the plugin declines as a
+ *     value no resource bears (`unknownResource`).
+ *
+ * A plugin looks a value up by ref first, among every resource given: a ref names one
+ * resource, inside the mission or not. Pure.
+ */
+export function resourceByName<R extends { readonly ref: string }>(
+  candidates: readonly R[],
+  account: PartsAccount | undefined,
+  matches: (resource: R) => boolean,
+  named: { readonly type: string; readonly argument: string; readonly value: string },
+): R | Denial | undefined {
+  const reached = account?.reached === undefined ? null : new Set(account.reached);
+  const bearing = candidates.filter(matches);
+  const found = bearing.filter((r) => reached === null || reached.has(r.ref));
+  if (found.length === 1) return found[0]!;
+  if (found.length > 1) {
+    const refs = [...new Set(found.map((r) => r.ref))].sort();
+    return {
+      denied:
+        `${named.argument}: '${named.value.slice(0, REPEATED_VALUE_MAX)}' is the name of several ` +
+        `${named.type}s of this mission (${refs.join(', ')}); name one with ${named.argument} by its ref.`,
+    };
+  }
+  return bearing.length === 1 ? bearing[0]! : undefined;
+}
+
+/** The longest value a plugin reads as a name a resource could bear (`givenName`). */
+export const GIVEN_NAME_MAX = 256;
+
+/**
+ * The agent's value as a name some resource could bear, or `null` (SDK 6.1): a string of 1 to
+ * `GIVEN_NAME_MAX` characters with no control character. A plugin declines such a value that
+ * names no resource with `unknownResource`, as it declines a well-formed ref no resource bears,
+ * so a value that is no ref but the name of a resource outside the mission reads as one that
+ * exists nowhere (P923); anything else (`x\ny`, an empty or overlong string, a non-string) stays
+ * a malformed argument. Pure.
+ */
+export function givenName(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > GIVEN_NAME_MAX) return null;
+  return /\p{Cc}/u.test(value) ? null : value;
 }
 
 /**

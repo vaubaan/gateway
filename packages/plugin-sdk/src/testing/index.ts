@@ -13,4 +13,5 @@ export * from './guide.ts';
 export * from './use-cases.ts';
 export * from './parts-coverage.ts';
 export * from './declines.ts';
+export * from './names.ts';
 export * from './field-or-type.ts';

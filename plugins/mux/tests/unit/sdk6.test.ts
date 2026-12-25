@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -63,6 +64,7 @@ describe('mux in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(muxPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(muxPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(muxPlugin)).not.toThrow();
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x

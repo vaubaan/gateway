@@ -9,6 +9,7 @@ import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -33,6 +34,7 @@ describe('github-org in SDK 6', () => {
 
   it('tells the agent nothing of what its mission does not reach when it declines a call', () => {
     expect(() => assertDeclinesTellNothing(githubOrgPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(githubOrgPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

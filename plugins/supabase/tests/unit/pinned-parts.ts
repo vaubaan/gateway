@@ -12,7 +12,12 @@ export const PINNED_PARTS: Readonly<
   >
 > = {
   supabase__list_projects: [[['account', 'account', 'supabase.list-projects']], null],
-  supabase__get_project: [[['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']], null, null],
+  supabase__get_project: [
+    [['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']],
+    null,
+    null,
+    [['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']],
+  ],
   supabase__get_anon_key: [[['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']]],
   supabase__list_tables: [[['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']]],
   supabase__list_migrations: [[['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.read-data']]],

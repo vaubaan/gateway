@@ -18,6 +18,7 @@
 import type {
   CallRequest,
   MissionAccount,
+  MissionContext,
   ResourceStage,
   UpstreamStage,
 } from '@vaubaan/gateway-core';
@@ -90,12 +91,13 @@ export interface CeilingDeps {
 /** The ceilings of one call on one account: none when its plugin is not loaded. */
 async function ceilingsOf(
   deps: CeilingDeps,
+  ctx: Pick<MissionContext, 'resources'>,
   call: CallRequest,
   account: MissionAccount,
 ): Promise<CallCeiling[]> {
   const plugin = deps.registry.get(account.service)?.plugin;
   if (plugin === undefined) return [];
-  return actionCeilingsOf(deps, plugin, call, account);
+  return actionCeilingsOf(deps, ctx, plugin, call, account);
 }
 
 /**
@@ -105,6 +107,7 @@ async function ceilingsOf(
  */
 async function actionCeilingsOf(
   deps: CeilingDeps,
+  ctx: Pick<MissionContext, 'resources'>,
   plugin: PartsSplitter & Pick<ServicePlugin, 'actions'>,
   call: CallRequest,
   account: MissionAccount,
@@ -119,7 +122,7 @@ async function actionCeilingsOf(
     call.tool,
     call.args,
     withRoot(known, plugin, account),
-    partsAccountOf(account),
+    partsAccountOf(account, ctx),
   );
   if ('declined' in outcome) return [];
   const touched = new Set(outcome.parts.map((part) => part.action));
@@ -138,12 +141,16 @@ async function actionCeilingsOf(
 /** The ceilings of a call, read once per call and account (the stage and the record share them). */
 function ceilingReader(deps: CeilingDeps) {
   const read = new WeakMap<CallRequest, Map<string, Promise<CallCeiling[]>>>();
-  return (call: CallRequest, account: MissionAccount): Promise<CallCeiling[]> => {
+  return (
+    ctx: Pick<MissionContext, 'resources'>,
+    call: CallRequest,
+    account: MissionAccount,
+  ): Promise<CallCeiling[]> => {
     const byAccount = read.get(call) ?? new Map<string, Promise<CallCeiling[]>>();
     read.set(call, byAccount);
     const known = byAccount.get(account.id);
     if (known) return known;
-    const ceilings = ceilingsOf(deps, call, account);
+    const ceilings = ceilingsOf(deps, ctx, call, account);
     byAccount.set(account.id, ceilings);
     return ceilings;
   };
@@ -173,7 +180,7 @@ export function pluginCeiling(deps: CeilingDeps): {
         const account = accountOf(resolution);
         if (account === null) return resolution;
         const now = nowMs();
-        for (const { key, limit } of await ceilingsFor(call, account)) {
+        for (const { key, limit } of await ceilingsFor(ctx, call, account)) {
           const over = judgeCeiling(deps.windows, key, limit, now);
           if (over === null) continue;
           return {
@@ -191,7 +198,7 @@ export function pluginCeiling(deps: CeilingDeps): {
     withCeilingRecord: (stage) => ({
       async execute(ctx, call, target) {
         const now = nowMs();
-        for (const { key, limit } of await ceilingsFor(call, target.account)) {
+        for (const { key, limit } of await ceilingsFor(ctx, call, target.account)) {
           recordCeiling(deps.windows, key, limit, now);
         }
         return stage.execute(ctx, call, target);

@@ -130,7 +130,10 @@ Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
 - `P` is `projectId` if it names a mission resource by its ref **or its exact display name** (the
   Railway project name; no case folding, no prefix), else the project whose environments contain
   `environmentId`, else denied, even on an account of one project. The request always carries `P`'s
-  id, never the name given. A name two mission projects share is refused (ask for the id).
+  id, never the name given. A name resolves among the projects the mission reaches first
+  (`resourceByName`, `PartsAccount.reached`, 8.2.0, P923): a project of the same name outside the mission
+  changes nothing for a mission project, and a name no mission project bears is refused to the agent as an id no project bears (`unknownResource`, the gateway answers `label-not-in-mission`), whatever the account holds; when exactly one project outside the mission bears it, the split lands on that project, which the gateway refuses the same, and only the "reach this resource" request the person answers names it. A value that is no id but printable text of at most 256 characters (`givenName`) is declined as an id no project bears; only other values are malformed. A
+  name two mission projects share is refused naming their ids (ask for the id).
 - `locateProject` (via `resolveTarget`) is the one resolver for `parts` and `execute`: a lookup
   added on one side only sends a project the parts did not name.
 - No refusal of a target names or counts a project: `parts` sees every project of the account, so

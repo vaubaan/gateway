@@ -190,19 +190,20 @@ acceptance:
 - A service's alias the agent writes (`primary`, `default`) resolves from the account's declared root alone, never by searching the other resources' facts, and a refusal never says what it stands for; left out, the argument stays required
 - The plugin kit checks it on every sample of every SDK 6 plugin: the same refusal with and without resources cloned from the samples' own, and no decoy named or targeted when the argument is left out
 
-### Call a resource by its name when only my mission's resources are looked at
+### Call a resource by its name without my agent learning what lies outside its mission
 
-status: proposed
+status: implemented
 requires: mission, resource, account
+anchors: packages/plugin-sdk/src/parts.ts, packages/plugin-sdk/src/testing/names.ts, packages/plugin-sdk/tests/unit/names.test.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/server/execution/classify-account.test.ts, plugins/supabase/src/call.ts, plugins/vercel/src/call.ts, plugins/railway/src/call.ts, plugins/railway/src/environments.ts, plugins/cloudflare-dns/src/resources.ts, plugins/upstash-redis/src/call.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/gateway-risk-model.md#31-how-a-call-is-split
 acceptance:
 
-- Delivered after R3 (P923, accepted for R3 as leak A51 of the threat model on 2026-12-23)
 - A call that names a resource by its name, when one resource the mission reaches has that name, acts on that resource, whatever the account holds outside the mission under the same name; its parts and its record name that resource's ref
-- A name that no resource the mission reaches has is refused `label-not-in-mission`, word for word as a name the account does not list, whether the account holds none, one or several resources of that name outside the mission
+- A name that no resource the mission reaches has is refused `label-not-in-mission`, word for word as a name the account does not list, whether the account holds none, one or several resources of that name outside the mission. So is a value that is no ref but printable text a resource could bear as its name (up to 256 characters, no control character); only a value outside that bound is refused as malformed
 - A name that several resources the mission reaches share is declined (`call-declined`), naming those resources' refs and asking for one by its ref; the refusal never names or counts a resource outside the mission
-- Calling the same resource by its ref behaves as before, and the plugin kit checks every SDK 6 plugin that resolves names: adding resources of the same name outside the mission to its samples changes neither the split nor the refusal
+- The agent's refusal never changes with the resources outside the mission: its text, code and fields are the same whatever the account holds outside. The "reach this resource" request the person answers may name the one resource outside the mission of that name, and none when there are none or several. Why: the leak (A51 of the threat model) was a fact told to the agent, that a twin exists or that a value names something; here the agent is told nothing, and only the owner, who answers the request and already sees the whole account, sees which resource the name stands for, which is acceptable
+- Calling the same resource by its ref behaves as before, and the plugin kit checks every SDK 6 plugin (`assertNamesStayInMission`): adding resources of the same name outside the mission to its samples changes neither the split for names the mission holds nor the agent's refusal; only the request's target may differ
 
 ### Have the kit prove that a decline tells my agent no fact of what its mission does not reach
 

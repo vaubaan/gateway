@@ -10,6 +10,7 @@ import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -41,6 +42,7 @@ describe('brevo in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(brevoPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(brevoPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(brevoPlugin)).not.toThrow();
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x

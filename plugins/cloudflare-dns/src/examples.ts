@@ -31,6 +31,8 @@ export const cloudflareDnsExamples: ToolSamples = samplesOn([ACCOUNT_RESOURCE, E
     { args: { zone_id: 'z1' } },
     // A zone the account does not hold: refused as unknown, nothing said of the others.
     { args: { zone_id: 'z9' }, expectDenied: true },
+    // By its name: a resource of the same name outside the mission changes nothing (P923).
+    { args: { zone_id: EXAMPLE_ZONE.displayName } },
   ],
   [TOOL.listRecords]: [{ args: { zone_id: 'z1', type: 'A' } }],
   [TOOL.getRecord]: [{ args: { zone_id: 'z1', record_id: 'r1' } }],

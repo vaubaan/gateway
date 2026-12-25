@@ -10,6 +10,7 @@ import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
+  assertNamesStayInMission,
   assertPartsCoverage,
   assertUseCases,
   demoResources,
@@ -48,6 +49,7 @@ describe('railway in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(railwayPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(railwayPlugin)).not.toThrow();
+    expect(() => assertNamesStayInMission(railwayPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -297,53 +299,73 @@ describe('railway in SDK 6: what the shared resolveTarget refuses, in parts and 
     }
   });
 
-  it('declines a name two projects of the account share exactly as a name no project bears, in parts and in execute (P852)', async () => {
-    const twins = [...project('nw-shop-1', 'shop'), ...project('nw-shop-2', 'shop')];
-    const none = project('nw-billing', 'billing');
-    const call = { projectId: 'shop' };
-    const unknown = await declinedBoth(TOOL.listServices, call, none);
-    const twin = await declinedBoth(TOOL.listServices, call, [...none, ...twins]);
-    expect(twin).toEqual(unknown);
-    expect(twin).toEqual({
-      declined: "'shop' is not a known project",
-      unknown: { type: 'project', ref: 'shop' },
-    });
-    const refusal = async (on: readonly Resource[]) =>
-      refusalText(railwayPlugin.execute(executeOn(mockFetch([]), on), TOOL.listServices, call));
-    expect(await refusal([...none, ...twins])).toBe(await refusal(none));
+  // P923 (threat model A51): a name resolves among the projects the mission reaches alone.
+  const reaching = (on: readonly Resource[]) => ({ fields: {}, reached: on.map((r) => r.ref) });
+  const servicesOf = (outcome: PartsOutcome) =>
+    'parts' in outcome ? outcome.parts.map((p) => p.resource) : outcome;
+
+  it("splits a name the mission's project bears on it, whatever the account holds outside under that name", () => {
+    const mission = [...project('nw-shop-1', 'shop'), ...project('nw-billing', 'billing')];
+    const outside = [...project('nw-shop-2', 'shop'), ...project('nw-shop-3', 'shop')];
+    for (const count of [0, 2, 4]) {
+      const account = [...mission, ...outside.slice(0, count)];
+      expect(
+        servicesOf(
+          partsOfRailway(TOOL.listServices, { projectId: 'shop' }, account, reaching(mission)),
+        ),
+        `${count / 2} outside`,
+      ).toEqual(['nw-shop-1:nw-shop-1-env']);
+    }
   });
 
-  it('on one account: a unique name splits, a twin name is declined as unknown, the twin by its id splits', async () => {
-    const account = [
+  // Y (2026-12-25): the one project outside bearing the name is split onto, which the gateway
+  // refuses as a value no project bears; none or several outside: that decline itself.
+  it('declines a name no mission project bears as a value no project bears, or splits onto the one project outside that bears it', () => {
+    const mission = project('nw-billing', 'billing');
+    for (const name of ['shop', 'my shop']) {
+      const call = (on: readonly Resource[]) =>
+        partsOfRailway(TOOL.listServices, { projectId: name }, on, reaching(mission));
+      const unknown = {
+        declined: `'${name}' is not a known project`,
+        unknown: { type: 'project', ref: name },
+      };
+      expect(call(mission), name).toEqual(unknown);
+      expect(
+        call([...mission, ...project('nw-shop-1', name), ...project('nw-shop-2', name)]),
+        name,
+      ).toEqual(unknown);
+      expect(servicesOf(call([...mission, ...project('nw-shop-1', name)])), name).toEqual([
+        'nw-shop-1:nw-shop-1-env',
+      ]);
+    }
+  });
+
+  it('declines a name two mission projects share naming their ids alone, in parts and in execute; each splits by its id', async () => {
+    const mission = [
       ...project('nw-shop-1', 'shop'),
       ...project('nw-shop-2', 'shop'),
       ...project('nw-billing', 'billing'),
     ];
-    const resourcesOf = (args: Record<string, unknown>) => {
-      const outcome = partsOfRailway(TOOL.listServices, args, account);
-      return 'parts' in outcome ? outcome.parts.map((p) => p.resource) : outcome;
-    };
-    expect(resourcesOf({ projectId: 'billing' })).toEqual(['nw-billing:nw-billing-env']);
-    expect(resourcesOf({ projectId: 'shop' })).toEqual({
-      declined: "'shop' is not a known project",
-      unknown: { type: 'project', ref: 'shop' },
-    });
-    expect(resourcesOf({ projectId: 'nw-shop-2' })).toEqual(['nw-shop-2:nw-shop-2-env']);
+    const account = [...mission, ...project('nw-shop-3', 'shop')];
+    const text =
+      "projectId: 'shop' is the name of several projects of this mission (nw-shop-1, nw-shop-2); name one with projectId by its ref.";
+    expect(
+      partsOfRailway(TOOL.listServices, { projectId: 'shop' }, account, reaching(mission)),
+    ).toEqual({ declined: text });
+    expect((await declinedBoth(TOOL.listServices, { projectId: 'shop' }, mission)).declined).toBe(
+      text,
+    );
+    expect(
+      servicesOf(partsOfRailway(TOOL.listServices, { projectId: 'nw-shop-2' }, mission)),
+    ).toEqual(['nw-shop-2:nw-shop-2-env']);
     for (const [projectId, id] of [
       ['billing', 'nw-billing'],
       ['nw-shop-2', 'nw-shop-2'],
     ] as const) {
       const fetch = answering();
-      await railwayPlugin.execute(executeOn(fetch, account), TOOL.listServices, { projectId });
+      await railwayPlugin.execute(executeOn(fetch, mission), TOOL.listServices, { projectId });
       expect(sentArguments(fetch), projectId).toEqual({ projectId: id });
     }
-    const fetch = mockFetch([]);
-    expect(
-      await refusalText(
-        railwayPlugin.execute(executeOn(fetch, account), TOOL.listServices, { projectId: 'shop' }),
-      ),
-    ).toBe("'shop' is not a known project");
-    expect(fetch.calls).toHaveLength(0);
   });
 });
 

@@ -919,12 +919,10 @@ describe("an agent finds its mission's projects", () => {
     }
   });
 
-  test('a name two projects of the account share is answered as a name no project bears (P852); the id still reaches either', async () => {
+  test('a name two mission projects share is declined naming their ids (P923); the id still reaches either', async () => {
+    const shared = `projectId: 'api (staging)' is the name of several projects of this mission (${PROJECT_STG}, ${PROJECT_OTHER}); name one with projectId by its ref.`;
     const out = split('railway__list-services', { projectId: 'api (staging)' }, [staging, twin]);
-    expect(out).toEqual({
-      declined: "'api (staging)' is not a known project",
-      unknown: { type: 'project', ref: 'api (staging)' },
-    });
+    expect(out).toEqual({ declined: shared });
     // The id still reaches either.
     expect(
       split('railway__list-services', { projectId: PROJECT_OTHER }, [staging, twin]),
@@ -936,7 +934,7 @@ describe("an agent finds its mission's projects", () => {
           projectId: 'api (staging)',
         }),
       ),
-    ).toMatch(/'api \(staging\)' is not a known project/);
+    ).toBe(shared);
     expect(never.calls).toHaveLength(0);
   });
 

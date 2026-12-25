@@ -125,9 +125,11 @@ account  · root, the account itself
 - **`databaseId` takes the id or the exact name of a database; the part and the URL carry the
   id**, through the one `resolveDatabase` that `parts` and `execute` share. `parts`
   reads the account's known databases (the gateway then checks the mission reaches the one named),
-  `execute` the mission's. The id wins over a name; a name two databases share is refused, asking
-  for the id. A refusal names no database and counts none, since `parts` may see some outside the
-  mission: it says to name one with `databaseId` and sends to `list_databases`. An absent
+  `execute` the mission's. The id wins over a name, and a name resolves among the databases the
+  mission reaches first (`resourceByName`, `PartsAccount.reached`, 6.1.0, P923): one of the same name
+  outside the mission changes nothing for a mission database, and a name no mission database bears is refused to the agent as an id no database bears (`unknownResource`, the gateway answers `label-not-in-mission`), whatever the account holds; when exactly one database outside the mission bears it, the split lands on that database, which the gateway refuses the same, and only the "reach this resource" request the person answers names it. A value that is no id but printable text of at most 256 characters (`givenName`) is declined as an id no database bears; only other values are malformed. A name two mission databases share is refused naming their ids, asking for
+  one. A refusal names no database outside the mission and counts none, since `parts` may see some
+  outside it: it says to name one with `databaseId` and sends to `list_databases`. An absent
   `databaseId` is never deduced, even when one database alone is given (porting guide, "What a
   refusal of parts() says").
 - **`list_databases` answers the mission's databases only** (`{ databases, note }`): the account

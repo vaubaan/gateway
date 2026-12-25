@@ -218,10 +218,12 @@ under Trusting.
   401 without a secret is refused with where the owner creates one; with a secret, a 401 is the
   page's answer. The secret never reaches the agent. Team mode still forwards to the MCP server.
 - **A project is named by its id or its name** (`resolveProject`): the resource's `ref` (`prj_…`)
-  or its `displayName` (Vercel's project slug, as discovered); a name two projects of the team share
-  is declined exactly as a name no project bears (`unknownResource`): telling them apart would say
-  a second project exists; the agent calls again with the id. The part and every request carry the id. A project tool without
-  `projectId` is refused, even on an account of one project; no refusal names or counts a project:
+  or its `displayName` (Vercel's project slug, as discovered). A name resolves among the projects
+  the mission reaches first (`resourceByName`, `PartsAccount.reached`, 6.2.0, P923): a project of
+  the same name outside the mission changes nothing for a mission project, and a name no mission project bears is refused to the agent as an id no project bears (`unknownResource`, the gateway answers `label-not-in-mission`), whatever the account holds; when exactly one project outside the mission bears it, the split lands on that project, which the gateway refuses the same, and only the "reach this resource" request the person answers names it. A value that is no id but printable text of at most 256 characters (`givenName`) is declined as an id no project bears; only other values are malformed. A name several mission projects share
+  (two teams) is declined naming their ids; the agent calls again with the id. The part and every
+  request carry the id. A project tool without
+  `projectId` is refused, even on an account of one project; no refusal names or counts a project outside the mission:
   `parts` sees every project of the team, so a refusal repeats only what the agent gave and points
   to `list_projects` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **Declared schema ≠ forward schema** (`tools.ts`): every project-rooted rewrapped tool declares
