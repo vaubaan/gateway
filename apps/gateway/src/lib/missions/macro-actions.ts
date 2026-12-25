@@ -73,7 +73,10 @@ export function rowsOf(
 
 /** A row as `expandAtTrustLevel` reads it, from its macro-action entry's base budget. */
 function candidateOf(
-  risk: Pick<CatalogRisk, 'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute'>,
+  risk: Pick<
+    CatalogRisk,
+    'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute' | 'always_asks'
+  >,
   entry: MacroAction['entries'][number],
 ): TrustLevelCandidate {
   return {
@@ -81,6 +84,7 @@ function candidateOf(
     vector: risk.vector,
     base: { quota: entry.quota, rate_limit: entry.rate_limit },
     rate_ceiling_per_minute: risk.rate_ceiling_per_minute,
+    ...(risk.always_asks === true ? { always_asks: true } : {}),
   };
 }
 
@@ -172,7 +176,10 @@ export function macroActionOfRisk(
 export function defaultLineOf(
   account: Pick<MacroActionAccount, 'macro_actions'>,
   trustLevels: MacroActionTrustLevels,
-  risk: Pick<CatalogRisk, 'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute'>,
+  risk: Pick<
+    CatalogRisk,
+    'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute' | 'always_asks'
+  >,
 ): {
   readonly quota: number;
   readonly gate: Gate;

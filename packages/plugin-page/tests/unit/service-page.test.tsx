@@ -403,17 +403,24 @@ describe('the intent "Read on the service’s page which action each tool needs"
     expect(chips.map((c) => c.actionId).sort()).toEqual(live.map((a) => a.id).sort());
     for (const template of TRUST_LEVELS) {
       const rights = templateRights(
-        live.map((a) => ({ id: a.id, facts: a.facts, defaultLimit: a.defaultLimit })),
+        live.map((a) => ({
+          id: a.id,
+          facts: a.facts,
+          defaultLimit: a.defaultLimit,
+          alwaysAsks: a.alwaysAsks,
+        })),
         template,
       );
       for (const chip of chips) {
         const value = chip.values.find((v) => v.template === template)!;
         const right = rights.find((r) => r.action === chip.actionId);
         expect(value.limit, `${chip.actionId} ${template}`).toBe(right?.limit ?? null);
+        const action = live.find((a) => a.id === chip.actionId)!;
+        // An action always asked is written at the Careful limit by every template.
         if (right)
           expect(right.limit).toBe(
-            live.find((a) => a.id === chip.actionId)!.defaultLimit.limit *
-              TRUST_LEVEL_BUDGET_FACTOR[template],
+            action.defaultLimit.limit *
+              TRUST_LEVEL_BUDGET_FACTOR[action.alwaysAsks ? 'careful' : template],
           );
       }
     }

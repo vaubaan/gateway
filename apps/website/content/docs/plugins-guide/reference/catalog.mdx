@@ -25,6 +25,7 @@ A plugin declares its service in two places: the resource tree, `resourceTypes` 
 | `rate_ceiling`  | `{ calls, window_seconds }`                    | no       | Positive whole numbers: at most `calls` per window on one account, whatever the mission.         |
 | `deprecated`    | `true`                                         | no       | A retired action: it still splits, so labels allowing it keep working; a template skips it.      |
 | `replaced_by`   | action id                                      | no       | Only with `deprecated`: its successor, an action of the same type.                               |
+| `always_asks`   | `true`                                         | no       | Every template writes it asked, at the Careful limit, whatever its row.                          |
 
 ## The five facts
 

@@ -36,6 +36,7 @@ function catalogOfActions({ id, actions, resourceTypes }: CatalogSource): RiskCa
     vector: action.facts,
     fallback: false,
     ...(action.deprecated === true ? { deprecated: true } : {}),
+    ...(action.alwaysAsks === true ? { always_asks: true } : {}),
     ...(action.rateCeiling
       ? {
           infra_limits: {

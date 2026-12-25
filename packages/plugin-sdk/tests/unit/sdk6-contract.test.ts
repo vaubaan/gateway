@@ -292,6 +292,13 @@ describe('the actions', () => {
       defaultLimit: { limit: 50, periodSeconds: 86400 },
       rateCeiling: { calls: 10, windowSeconds: 60 },
     });
+    expect(actions[0]?.alwaysAsks).toBeUndefined();
+    expect(parseActionsYaml(`${yaml}\n    always_asks: true`, TYPES).actions[0]).toMatchObject({
+      alwaysAsks: true,
+    });
+    expect(() => parseActionsYaml(`${yaml}\n    always_asks: yes please`, TYPES)).toThrow(
+      /alwaysAsks: a boolean/,
+    );
     expect(() => parseActionsYaml(`${yaml}\n    gate: auto\n    fallback: true`, TYPES)).toThrow(
       ActionsError,
     );

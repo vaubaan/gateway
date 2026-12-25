@@ -72,6 +72,11 @@ export interface ActionDeclaration {
   readonly deprecated?: boolean;
   /** When `deprecated`, the action that takes its place (informational). */
   readonly replacedBy?: string;
+  /**
+   * Every template writes it asked, at the Careful limit, whatever its row (risk model §4.6):
+   * an act a person answers for each time (GitHub's write on a protected branch).
+   */
+  readonly alwaysAsks?: boolean;
 }
 
 /** The action of an id. Pure. */
@@ -169,6 +174,9 @@ export function actionIssues(
     if (action.deprecated !== undefined && typeof action.deprecated !== 'boolean') {
       issues.push(`${where}.deprecated: a boolean`);
     }
+    if (action.alwaysAsks !== undefined && typeof action.alwaysAsks !== 'boolean') {
+      issues.push(`${where}.alwaysAsks: a boolean`);
+    }
     if (action.replacedBy !== undefined && action.deprecated !== true) {
       issues.push(`${where}.replacedBy: only on a deprecated action`);
     }
@@ -199,6 +207,7 @@ const ACTION_KEYS = new Set([
   'rate_ceiling',
   'deprecated',
   'replaced_by',
+  'always_asks',
 ]);
 
 export class ActionsError extends Error {
@@ -240,13 +249,14 @@ function fromYaml(entry: unknown, at: string, issues: string[]): unknown {
       : {}),
     ...(entry.deprecated !== undefined ? { deprecated: entry.deprecated } : {}),
     ...(entry.replaced_by !== undefined ? { replacedBy: entry.replaced_by } : {}),
+    ...(entry.always_asks !== undefined ? { alwaysAsks: entry.always_asks } : {}),
   };
 }
 
 /**
  * Parse `actions.yaml` held in memory: `service:` then `actions:`, each entry in snake case
  * (`default_limit: { limit, period_seconds }`, `rate_ceiling: { calls, window_seconds }`,
- * `replaced_by`). Every finding, unknown keys included, throws one `ActionsError` listing
+ * `replaced_by`, `always_asks`). Every finding, unknown keys included, throws one `ActionsError` listing
  * them all. Pure.
  */
 export function parseActionsYaml(

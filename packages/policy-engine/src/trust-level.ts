@@ -119,6 +119,12 @@ export const TRUST_LEVEL_GATES: Readonly<Record<TrustLevel, Readonly<Record<Row,
   autonomous: { 1: 'auto', 2: 'auto', 3: 'auto', 4: 'approval' },
 };
 
+/**
+ * The gate every trust level writes for an action declared always asked (risk model §4.6), at
+ * the Careful budget: a person answers for each call, whatever template the label was opened at.
+ */
+export const ALWAYS_ASKED: Gate = 'approval';
+
 /** What the trust level multiplies the base budget by (quota and rate). */
 export const TRUST_LEVEL_BUDGET_FACTOR: Readonly<Record<TrustLevel, number>> = {
   careful: 1,
@@ -193,6 +199,8 @@ export interface TrustLevelCandidate {
   readonly vector: RiskVector;
   readonly base: Budget;
   readonly rate_ceiling_per_minute: number | null;
+  /** Asked at the Careful budget under every trust level (`ALWAYS_ASKED`). */
+  readonly always_asks?: boolean;
 }
 
 /** A policy line a trust level wrote, with the row that chose its gate. */
@@ -217,7 +225,8 @@ export function expandAtTrustLevel(
   const leftOut: { risk_id: RiskId; row: Row }[] = [];
   for (const candidate of candidates) {
     const row = rowOf(candidate.vector);
-    const gate = TRUST_LEVEL_GATES[trustLevel][row];
+    const asked = candidate.always_asks === true;
+    const gate = asked ? ALWAYS_ASKED : TRUST_LEVEL_GATES[trustLevel][row];
     if (gate === null) {
       leftOut.push({ risk_id: candidate.risk_id, row });
       continue;
@@ -226,7 +235,11 @@ export function expandAtTrustLevel(
       risk_id: candidate.risk_id,
       gate,
       row,
-      ...budgetAtTrustLevel(candidate.base, trustLevel, candidate.rate_ceiling_per_minute),
+      ...budgetAtTrustLevel(
+        candidate.base,
+        asked ? DEFAULT_TRUST_LEVEL : trustLevel,
+        candidate.rate_ceiling_per_minute,
+      ),
     });
   }
   return { lines, left_out: leftOut };
@@ -238,6 +251,8 @@ export interface TemplateAction {
   readonly facts: RiskVector;
   readonly defaultLimit: { readonly limit: number; readonly periodSeconds: number };
   readonly deprecated?: boolean;
+  /** Written asked, at the Careful limit, by every template (`ALWAYS_ASKED`). */
+  readonly alwaysAsks?: boolean;
 }
 
 /** One right a template writes on a label: an action, its ask, its limit and period. */
@@ -251,8 +266,10 @@ export interface TemplateRight {
 /**
  * The rights a template writes for actions (risk model §4.6): the ask from the action's row
  * (`TRUST_LEVEL_GATES`; row 4 at Careful is no right), the limit its default limit times the
- * template's factor, over the default limit's period. A deprecated action is skipped. Pure:
- * the lines are shown, edited and saved as any; nothing stores the template.
+ * template's factor, over the default limit's period. An action declared `alwaysAsks` is
+ * written as Careful writes an asked right whatever the template (`ALWAYS_ASKED`). A deprecated
+ * action is skipped. Pure: the lines are shown, edited and saved as any; nothing stores the
+ * template.
  */
 export function templateRights(
   actions: readonly TemplateAction[],
@@ -260,13 +277,15 @@ export function templateRights(
 ): TemplateRight[] {
   return actions.flatMap((action) => {
     if (action.deprecated === true) return [];
-    const gate = TRUST_LEVEL_GATES[template][rowOf(action.facts)];
+    const asked = action.alwaysAsks === true;
+    const gate = asked ? ALWAYS_ASKED : TRUST_LEVEL_GATES[template][rowOf(action.facts)];
     if (gate === null) return [];
+    const factor = TRUST_LEVEL_BUDGET_FACTOR[asked ? DEFAULT_TRUST_LEVEL : template];
     return [
       {
         action: action.id,
         gate,
-        limit: action.defaultLimit.limit * TRUST_LEVEL_BUDGET_FACTOR[template],
+        limit: action.defaultLimit.limit * factor,
         periodSeconds: action.defaultLimit.periodSeconds,
       },
     ];

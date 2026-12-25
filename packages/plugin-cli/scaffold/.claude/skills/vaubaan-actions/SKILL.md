@@ -58,6 +58,9 @@ different consequences (a change and a delete, a draft and a send) are two actio
      ×3 Trusting, ×10 Autonomous). Size it from the use cases of `src/demo.ts` (below).
    - `rate_ceiling: { calls, window_seconds }`: what the service's API bears on one account,
      whatever the mission.
+   - `always_asks: true`, rarely: every template writes the action asked, at the Careful limit,
+     whatever its row, for an act a person answers for each time (GitHub's write on a protected
+     branch).
 4. **The use cases** (`src/demo.ts`, `definePluginDemo`): a few classic tasks of the use case,
    each with its calls and `runsPerBusyDay`, against invented demo resources of every type, the
    root first. The kit replays them (`assertUseCases`) and gives each action its suggested limit:

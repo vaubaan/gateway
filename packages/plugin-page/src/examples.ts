@@ -19,7 +19,13 @@ import {
   type SampleCall,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
-import { gateWordOf, rowOf, TRUST_LEVEL_GATES, type GateWord } from '@vaubaan/policy-engine';
+import {
+  ALWAYS_ASKED,
+  gateWordOf,
+  rowOf,
+  TRUST_LEVEL_GATES,
+  type GateWord,
+} from '@vaubaan/policy-engine';
 
 /** One part of a declared call: a resource, an action on its type, and what Careful does. */
 export interface PartInfo {
@@ -67,8 +73,9 @@ export interface SplittingDeclaration {
 }
 
 /** The gate the Careful template gives an action, as the word class the page draws. */
-export function carefulGateOf(action: Pick<ActionDeclaration, 'facts'>): GateWord {
-  const gate = TRUST_LEVEL_GATES.careful[rowOf(action.facts)];
+export function carefulGateOf(action: Pick<ActionDeclaration, 'facts' | 'alwaysAsks'>): GateWord {
+  const gate =
+    action.alwaysAsks === true ? ALWAYS_ASKED : TRUST_LEVEL_GATES.careful[rowOf(action.facts)];
   return gate === null ? 'off' : gateWordOf(gate);
 }
 

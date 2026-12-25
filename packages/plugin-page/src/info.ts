@@ -206,6 +206,8 @@ export interface ActionInfo {
   readonly rateCeiling: { readonly calls: number; readonly windowSeconds: number } | null;
   readonly deprecated: boolean;
   readonly replacedBy: string | null;
+  /** Every template writes it asked, at the Careful limit (`always_asks`). */
+  readonly alwaysAsks: boolean;
   /** The tools whose parts may carry it (`toolActions`), the plugin's tools first. */
   readonly tools: readonly string[];
   /** What each template writes for it (`templateRights`). */
@@ -441,6 +443,7 @@ function actionInfo(action: ActionDeclaration, tools: readonly string[]): Action
       : null,
     deprecated: action.deprecated === true,
     replacedBy: action.replacedBy ?? null,
+    alwaysAsks: action.alwaysAsks === true,
     tools,
     templates: templatesOf(action),
   };

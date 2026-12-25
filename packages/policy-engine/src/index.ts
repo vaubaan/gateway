@@ -39,6 +39,7 @@ export {
 } from './qualifier-labels.ts';
 export type { QualifierLabelsOf } from './qualifier-labels.ts';
 export {
+  ALWAYS_ASKED,
   ANYTHING_ELSE_BASE_BUDGET,
   ANYTHING_ELSE_MACRO_ACTION,
   budgetAtTrustLevel,

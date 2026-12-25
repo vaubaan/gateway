@@ -47,6 +47,7 @@ function riskOf(entry: RiskEntry, service: string, riskId: RiskId): CatalogRisk 
     fallback: isFallbackEntry(entry, service),
     deprecated: entry.deprecated === true,
     rate_ceiling_per_minute: entry.infra_limits?.calls_per_minute_max ?? null,
+    ...(entry.always_asks === true ? { always_asks: true } : {}),
   };
 }
 

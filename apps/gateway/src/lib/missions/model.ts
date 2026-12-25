@@ -60,6 +60,8 @@ export interface CatalogRisk {
   readonly deprecated: boolean;
   /** Hard ceiling from the catalog's `infra_limits.calls_per_minute_max`, if any. */
   readonly rate_ceiling_per_minute: number | null;
+  /** Every trust level pre-fills it asked, at the Careful budget (the entry's `always_asks`). */
+  readonly always_asks?: boolean;
 }
 
 export interface IssuanceResource {

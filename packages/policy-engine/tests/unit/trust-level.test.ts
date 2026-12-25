@@ -322,4 +322,37 @@ describe('templateRights (SDK 6 actions)', () => {
       ['x.drop', 'approval', 100],
     ]);
   });
+
+  test('an action always asked is written asked, at the Careful limit, by every template', () => {
+    const guarded: TemplateAction = {
+      ...action('x.ship', { reversibility: 'costly' }),
+      alwaysAsks: true,
+    };
+    for (const template of TRUST_LEVELS) {
+      expect(templateRights([guarded], template)).toEqual([
+        { action: 'x.ship', gate: 'approval', limit: 10, periodSeconds: 86_400 },
+      ]);
+    }
+  });
+
+  test('a trust level pre-fills an always-asked candidate asked, at the Careful budget', () => {
+    const candidate: TrustLevelCandidate = {
+      risk_id: 'x.ship',
+      vector: { ...mild, reversibility: 'costly' },
+      base: { quota: 3, rate_limit: { max: 3, window_seconds: 86_400 } },
+      rate_ceiling_per_minute: null,
+      always_asks: true,
+    };
+    for (const level of TRUST_LEVELS) {
+      expect(expandAtTrustLevel([candidate], level).lines).toEqual([
+        {
+          risk_id: 'x.ship',
+          gate: 'approval',
+          row: 3,
+          quota: 3,
+          rate_limit: { max: 3, window_seconds: 86_400 },
+        },
+      ]);
+    }
+  });
 });

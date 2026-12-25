@@ -205,6 +205,8 @@ export interface RiskEntry {
   readonly deprecated?: boolean;
   /** When `deprecated`, the replacement risk id (informational). */
   readonly replaced_by?: RiskId;
+  /** Every trust level writes it asked, at the Careful budget (an SDK 6 action's `alwaysAsks`). */
+  readonly always_asks?: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
