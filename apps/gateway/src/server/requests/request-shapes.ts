@@ -164,6 +164,16 @@ export interface RequestCall {
   readonly resource_name: string | null;
 }
 
+/** One part of a call, as the request page reads it. */
+export interface TouchedPart {
+  readonly action: RiskId;
+  /** The action's label in the plugin's catalog (`Redeploy a service`). */
+  readonly action_label: string;
+  readonly resource: string;
+  /** The resource's name when the call was decided (`AuditPart.name`); `null`: none known. */
+  readonly resource_name: string | null;
+}
+
 /** The resource a request's call resolved to: its ref and its name then (`null`: none known). */
 export interface CalledResource {
   readonly ref: string;
@@ -259,8 +269,15 @@ export interface ApprovalCall {
   readonly arguments: unknown;
   readonly arguments_erased: boolean;
   /**
-   * What the call touches: an SDK 6 call's parts (`action · resource`), a 5.x call's slices in
-   * their wire form; `null` when the audit holds no entry.
+   * What the call touches, as a person reads it: each part's action by its label and its
+   * resource by its name then; `null` for a 5.x entry (slices only) and when the audit holds
+   * no entry.
+   */
+  readonly touches: readonly TouchedPart[] | null;
+  /**
+   * The same in its technical form, folded on the page: an SDK 6 call's parts
+   * (`action · ref`), a 5.x call's slices in their wire form; `null` when the audit holds no
+   * entry.
    */
   readonly slices: readonly string[] | null;
   /** Every risk the call counts against, the gated one included. */

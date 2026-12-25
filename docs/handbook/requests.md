@@ -71,8 +71,12 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   who: a notification names nobody); the one who did is not told. A closure as
   moot (below) passes `moot: true`: `dispatch.ts` rings nobody, the waiting agents
   still wake.
-- **An approval's "Touches" reads the audit entry of the refused call** (`touchedOf`,
-  `request-reads.ts`): an SDK 6 call's parts as `action · resource`, a 5.x call's slices; the
+- **An approval's "Touches" reads the audit entry of the refused call** (`request-reads.ts`):
+  `touches`, each SDK 6 part as the action's catalog label and the resource's name when the
+  call was decided (`AuditPart.name`, written by the execution writer `withCallPath`; none
+  known: the ref, shortened by `shortRef`); `slices`, the technical form (`touchedOf`: parts as
+  `action · ref`, a 5.x call's slices), folded under "Show the technical form" (`Touches` in
+  `waiting/request-view.tsx`). A 5.x entry has `touches: null` and shows its slices alone. The
   entry has no secret's name or value, the arguments shown are the masked open copy.
 - The usual answer time an agent reads (`usual-answer.ts`) is within working
   hours when it is within those of any user the request rings; the sample is

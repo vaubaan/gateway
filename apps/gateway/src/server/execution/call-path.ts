@@ -89,16 +89,17 @@ export function callPath(
   return steps;
 }
 
-/** What the writer adds to a decided call: its path and the name of its resource. */
+/** What the writer adds to a decided call: its path, the name of its resource and of each part's. */
 interface Named {
   readonly where: CallPathStep[] | null;
   readonly resource_name: string | null;
+  readonly parts: AuditPart[] | null;
 }
 
 /**
- * The stages' audit writer, writing each decided call with the path it named and the name of
- * the resource it resolved to (migration 0084), both as the account lists them when the call
- * is decided. A reading aid: a failure to read them never holds the entry back.
+ * The stages' audit writer, writing each decided call with the path it named, the name of
+ * the resource it resolved to (migration 0084) and of each part's resource (`AuditPart.name`),
+ * all as the account lists them when the call is decided. A reading aid: a failure to read them never holds the entry back.
  */
 export function withCallPath(
   audit: AuditWriter,
@@ -122,10 +123,12 @@ export function withCallPath(
     }));
     const types = deps.registry.get(account.service)?.plugin.resourceTypes;
     const steps = types && parts.length > 0 ? callPath(types, parts, resources) : [];
-    const listed = resources.find((r) => r.ref === entry.resource_ref);
+    const nameOf = (ref: string | null) =>
+      resources.find((r) => r.ref === ref)?.displayName || null;
     return {
       where: steps.length > 0 ? steps : null,
-      resource_name: listed?.displayName || null,
+      resource_name: nameOf(entry.resource_ref),
+      parts: parts.length > 0 ? parts.map((p) => ({ ...p, name: nameOf(p.resource) })) : null,
     };
   }
 
@@ -144,6 +147,7 @@ export function withCallPath(
               ...entry,
               ...(named.where ? { where: named.where } : {}),
               ...(named.resource_name ? { resource_name: named.resource_name } : {}),
+              ...(named.parts ? { parts: named.parts } : {}),
             }
           : entry,
       );

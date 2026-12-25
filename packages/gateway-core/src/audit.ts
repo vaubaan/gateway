@@ -120,6 +120,11 @@ export interface AuditPart {
   readonly action: string;
   /** The label it was placed in, by name; `null`: none the mission holds. */
   readonly label: string | null;
+  /**
+   * The resource's name when the call was decided, as the account listed it (the host's
+   * writer); `null` or absent when it was not listed, and on entries written before.
+   */
+  readonly name?: string | null;
 }
 
 /** One level of the path a call named (spec §8 "A call"). */

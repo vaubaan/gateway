@@ -164,7 +164,17 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   // The fingerprint and what the call touches are one click away.
   await showCallDetails(hedy);
   await expect(hedy.getByTestId('approval-fingerprint')).toHaveText(String(refusal.fingerprint));
-  // SDK 6: the call's parts, each an action on a resource.
+  // SDK 6: the call's parts, each an action by its label on a resource by its name
+  // (plugins/github/src/actions.yaml), never an action id.
+  const touches = hedy.getByTestId('approval-touches');
+  await expect(touches).toContainText(
+    'Modify a GitHub Actions workflow (.github/workflows/*.yml) · ',
+  );
+  await expect(touches).toContainText('Write on a branch (a commit, a file, a merge into it) · ');
+  await expect(touches).toContainText('feature/billing');
+  await expect(touches).not.toContainText(GATED);
+  // Their technical form, action · ref, one click away.
+  await hedy.getByRole('button', { name: 'Show the technical form' }).click();
   await expect(hedy.getByTestId('approval-slices')).toContainText(
     `${GATED} · ${OWNER}/${REPO}:feature/billing`,
   );

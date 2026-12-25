@@ -103,6 +103,7 @@ describe('withCallPath — the writer that keeps the path', () => {
     await withCallPath(memory, { registry, accounts, onError: () => undefined }).write(call);
     expect(memory.entries[0]).toMatchObject({
       resource_name: 'api/production',
+      parts: [{ ...part(PROD, 'environment'), name: 'api/production' }],
       where: [
         { level: 'project', ref: PROJECT, name: 'api' },
         { level: 'environment', ref: PROD, name: 'api/production' },

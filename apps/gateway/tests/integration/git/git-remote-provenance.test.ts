@@ -244,6 +244,8 @@ describe('a branch of the mission is a source the push reads', () => {
       type: 'branch',
       action: 'github.read-code',
       label: 'base',
+      // Its name when the push was decided, as the account lists it (AuditPart.name).
+      name: 'main',
     });
   });
 
@@ -257,6 +259,8 @@ describe('a branch of the mission is a source the push reads', () => {
       type: 'branch',
       action: 'github.read-code',
       label: 'base',
+      // Its name when the push was decided, as the account lists it (AuditPart.name).
+      name: 'main',
     });
   });
 

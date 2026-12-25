@@ -159,6 +159,7 @@ export {
   type RequestSummary,
   type RequestView,
   type RiskBudgetLine,
+  type TouchedPart,
   type TouchedRiskLine,
   type ViewResult,
 } from './request-shapes';

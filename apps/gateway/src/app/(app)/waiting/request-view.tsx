@@ -52,6 +52,7 @@ import {
   type Row,
 } from '@/lib/vocabulary';
 import { actionReferencePath } from '@/lib/services/links';
+import { shortRef } from '@/lib/resource-ref';
 import type {
   ApprovalOption,
   ApprovalView,
@@ -299,6 +300,49 @@ function ApprovalOutcome({ view, now }: { view: ApprovalView; now: Date }) {
   );
 }
 
+/** The technical form of what a call touches: parts as `action · ref`, or 5.x slices. */
+function TechnicalTouches({ slices }: { slices: readonly string[] }) {
+  return (
+    <span data-testid="approval-slices">
+      {slices.map((slice) => (
+        <span key={slice} className={styles.slice}>
+          <Mono>{slice}</Mono>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * What a call touches, as a person reads it: each part's action by its label and its resource
+ * by its name when the call was decided (no name known: the ref, its opaque ids shortened);
+ * the technical form one click away. A 5.x entry has its slices only.
+ */
+function Touches({ call }: { call: ApprovalView['call'] }) {
+  if (call.slices === null) return <>not recorded</>;
+  if (call.touches === null) return <TechnicalTouches slices={call.slices} />;
+  return (
+    <>
+      <span data-testid="approval-touches">
+        {call.touches.map((part) => (
+          <span key={`${part.action} ${part.resource}`} className={styles.slice}>
+            {part.action_label} ·{' '}
+            {part.resource_name ?? <Mono title={part.resource}>{shortRef(part.resource)}</Mono>}
+          </span>
+        ))}
+      </span>
+      <Disclosure
+        id="waiting:touches-technical"
+        show="Show the technical form"
+        hide="Hide the technical form"
+        testId="approval-touches-technical"
+      >
+        <TechnicalTouches slices={call.slices} />
+      </Disclosure>
+    </>
+  );
+}
+
 function ApprovalBody({
   view,
   now,
@@ -409,20 +453,7 @@ function ApprovalBody({
                   </span>
                 ),
               },
-              {
-                term: 'Touches',
-                value: (
-                  <span data-testid="approval-slices">
-                    {call.slices === null
-                      ? 'not recorded'
-                      : call.slices.map((slice) => (
-                          <span key={slice} className={styles.slice}>
-                            <Mono>{slice}</Mono>
-                          </span>
-                        ))}
-                  </span>
-                ),
-              },
+              { term: 'Touches', value: <Touches call={call} /> },
               { term: 'Asked', value: <LocalDate ts={request.created_at} /> },
               ...(request.state === 'open'
                 ? [{ term: 'Expires', value: <LocalDate ts={request.expires_at} /> }]

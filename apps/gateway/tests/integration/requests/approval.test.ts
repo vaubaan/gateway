@@ -304,6 +304,8 @@ describe('approval gate: refusal, decision, replay', () => {
         fingerprint: fingerprintArguments(ARGS),
         arguments: ARGS,
         arguments_erased: false,
+        // A 5.x entry: its slices, in their technical form only.
+        touches: null,
         slices: ['github.repo[acme/app].branch[main].W'],
         risks: [
           {

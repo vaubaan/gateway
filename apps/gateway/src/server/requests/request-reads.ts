@@ -540,6 +540,14 @@ export class RequestReads {
         // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
         arguments: shownArguments(this.deps.registry, tool, openArguments),
         arguments_erased: !open,
+        touches: audited?.parts
+          ? audited.parts.map((part) => ({
+              action: part.action,
+              action_label: this.labelOf(part.action),
+              resource: part.resource,
+              resource_name: part.name ?? null,
+            }))
+          : null,
         slices: audited ? touchedOf(audited) : null,
         risks,
         service_pages: servicePagesOf(this.deps.registry, tool, openArguments),

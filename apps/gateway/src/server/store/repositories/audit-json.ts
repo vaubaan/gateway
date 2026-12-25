@@ -57,7 +57,8 @@ function isAuditPart(value: unknown): value is AuditPart {
     typeof v.resource === 'string' &&
     typeof v.type === 'string' &&
     typeof v.action === 'string' &&
-    (v.label === null || typeof v.label === 'string')
+    (v.label === null || typeof v.label === 'string') &&
+    (v.name === undefined || v.name === null || typeof v.name === 'string')
   );
 }
 
@@ -67,7 +68,7 @@ export function parseParts(text: string | null): AuditPart[] | null {
   if (value === null) return null;
   if (!Array.isArray(value) || !value.every(isAuditPart)) {
     throw new InvariantError(
-      'audit.parts_json: expected a list of { resource, type, action, label }',
+      'audit.parts_json: expected a list of { resource, type, action, label, name? }',
     );
   }
   return value;

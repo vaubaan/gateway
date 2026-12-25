@@ -142,6 +142,7 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
       fingerprint: 'a'.repeat(64),
       arguments: { owner: 'acme', repo: 'web', pull_number: 418, note: ARGUMENT },
       arguments_erased: false,
+      touches: null,
       slices: ['github.repo[acme/web].branch[main].W'],
       risks: [
         {
@@ -409,6 +410,46 @@ describe('eventWords', () => {
 });
 
 describe('the page of an approval', () => {
+  it("lists what the call touches by the action's label and the resource's name, the technical form folded", () => {
+    const env = '9d6150be-44bd-4da4-bfe8-72522840f9d3:1dc0622b-59c7-4ece-b3cd-877d6412f23f';
+    const staging = '9d6150be-44bd-4da4-bfe8-72522840f9d3:5e0a4b1c-0d2e-4f3a-9b8c-7d6e5f4a3b2c';
+    const view = approval();
+    const html = page({
+      ...view,
+      call: {
+        ...view.call,
+        touches: [
+          {
+            action: 'railway.deploy',
+            action_label: 'Redeploy a service or accept staged changes (deploy)',
+            resource: env,
+            resource_name: 'api/production',
+          },
+          {
+            action: 'railway.upsert-variable',
+            action_label: 'Create, modify or delete an environment variable',
+            resource: staging,
+            resource_name: null,
+          },
+        ],
+        slices: [`railway.deploy · ${env}`, `railway.upsert-variable · ${staging}`],
+      },
+    });
+    const touches = /data-testid="approval-touches">(.*?)<\/span><div/.exec(html)?.[1] ?? '';
+    expect(text(touches)).toContain(
+      'Redeploy a service or accept staged changes (deploy) · api/production',
+    );
+    // No name known: the ref, its opaque ids shortened, whole on hover.
+    expect(text(touches)).toContain(
+      'Create, modify or delete an environment variable · 9d6150be…:5e0a4b1c…',
+    );
+    expect(touches).not.toContain('railway.deploy');
+    // The technical form is one click away, folded.
+    const technical = html.slice(html.indexOf('Show the technical form'));
+    expect(technical).toMatch(/<div[^>]*hidden/);
+    expect(text(technical)).toContain(`railway.deploy · ${env}`);
+  });
+
   it('is read in this order: who, the mission, the call and its arguments, the permission and its row, what an answer does, the answers', () => {
     const html = page(approval());
     inOrder(text(html), [
