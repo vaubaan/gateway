@@ -461,7 +461,7 @@ function developerLabels(
   const github = root.registry.get('github');
   if (!github) throw new Error('the github plugin is not registered');
   const catalog = catalogOfPlugin(github.plugin);
-  // SDK 6 keeps main apart by its label: no branch-write on main (no 5.x merge-protected).
+  // SDK 6 keeps main apart by its label: no protected write on main (no 5.x merge-protected).
   const branches = rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS);
   const write = branches['github.branch-write'];
   // Each label offers its type's actions (risk model §4.7): the branches' rights on the branch

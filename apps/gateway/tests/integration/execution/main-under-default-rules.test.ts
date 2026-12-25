@@ -4,8 +4,8 @@
  * declares — main, release/* and protected branches in `protected`; feature-*, feat/* and
  * fix/* in `work` — with no rights. A mission picking those labels and the built-in root,
  * given only what the calls need off main, merges nothing into main and pushes nothing to it:
- * the merge is refused `action-not-granted` on `github.branch-write`, the push on
- * `github.git-push` and `github.branch-write`, both in main's label, and nothing reaches
+ * the merge is refused `action-not-granted` on `github.protected-branch-write`, the push on
+ * `github.git-push` and `github.protected-branch-write`, both in main's label, and nothing reaches
  * GitHub. Given that right on `protected`, the same merge runs: the refusal is the rights', not
  * the reach's. A call reaching several labels raises one request for every action it lacks, in
  * the label its part landed in (spec §3.3 bis): a merge with no rights asks `github.read-code`
@@ -228,7 +228,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     expect(sorting.rights).toEqual([]);
   });
 
-  it('merges nothing into main under the default rules alone: action-not-granted names github.branch-write on main and asks for it, nothing sent upstream', async () => {
+  it('merges nothing into main under the default rules alone: action-not-granted names github.protected-branch-write on main and asks for it, nothing sent upstream', async () => {
     // Reading the head, a feature branch, is the one right given: what is left is main's.
     const restore = addRights({ work: ['github.read-code'] });
     try {
@@ -241,11 +241,11 @@ describe('a GitHub account connected under the default rules alone', () => {
         base: 'main',
       });
       expect(body.error?.data?.code).toBe('action-not-granted');
-      expect(body.error?.data?.missing_risks).toEqual(['github.branch-write']);
+      expect(body.error?.data?.missing_risks).toEqual(['github.protected-branch-write']);
       // The part refused is the write on main, judged in main's default label.
       const hint = String(body.error?.data?.hint);
-      expect(hint).toContain('(github.branch-write in the label "protected")');
-      expect(hint).toContain('github.branch-write on acme/app:main ;');
+      expect(hint).toContain('(github.protected-branch-write in the label "protected")');
+      expect(hint).toContain('github.protected-branch-write on acme/app:main ;');
       // The call reaches two labels and is refused in one of them: one request asks for the
       // missing action in that label (spec §3.3 bis), and the refusal carries its URL.
       expect(body.error?.data).toMatchObject({
@@ -257,8 +257,8 @@ describe('a GitHub account connected under the default rules alone', () => {
       const request = await rig.root.store.requests.getById(String(body.error?.data?.request_id));
       expect(request).toMatchObject({
         sort: 'grant-action',
-        riskId: 'github.branch-write',
-        lines: [{ holdingId: labelId('protected'), riskId: 'github.branch-write' }],
+        riskId: 'github.protected-branch-write',
+        lines: [{ holdingId: labelId('protected'), riskId: 'github.protected-branch-write' }],
       });
       expect(upstream.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
       expect(upstream.slice(before).some((c) => c.url.endsWith('/pulls/1/merge'))).toBe(false);
@@ -267,8 +267,11 @@ describe('a GitHub account connected under the default rules alone', () => {
     }
   });
 
-  it('the same merge runs once protected holds github.branch-write: the refusal above is the rights, not the reach', async () => {
-    const restore = addRights({ work: ['github.read-code'], protected: ['github.branch-write'] });
+  it('the same merge runs once protected holds github.protected-branch-write: the refusal above is the rights, not the reach', async () => {
+    const restore = addRights({
+      work: ['github.read-code'],
+      protected: ['github.protected-branch-write'],
+    });
     try {
       const mission = await missionOnDefaults();
       const body = await rig.call(mission, 'github__merge_pull_request', {
@@ -298,7 +301,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     expect(refused.error?.data?.code).toBe('action-not-granted');
     const hint = String(refused.error?.data?.hint);
     expect(hint).toContain(`'github.read-code' in "work"`);
-    expect(hint).toContain(`'github.branch-write' in "protected"`);
+    expect(hint).toContain(`'github.protected-branch-write' in "protected"`);
     expect(hint).toContain('One request to grant each of those actions to its label was raised');
     const id = String(refused.error?.data?.request_id);
     const request = await rig.root.store.requests.getById(id);
@@ -306,7 +309,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     expect(new Set(request?.lines.map((l) => `${l.riskId}@${l.holdingId}`))).toEqual(
       new Set([
         `github.read-code@${labelId('work')}`,
-        `github.branch-write@${labelId('protected')}`,
+        `github.protected-branch-write@${labelId('protected')}`,
       ]),
     );
     // The same refusal again reuses it: one request per call, never one per label.
@@ -319,7 +322,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     if (seen.outcome !== 'ok' || seen.view.sort !== 'grant-action') throw new Error('no view');
     expect(
       new Set(seen.view.lines.map((l) => `${l.action.risk_id}@${l.facts?.label.name ?? ''}`)),
-    ).toEqual(new Set(['github.read-code@work', 'github.branch-write@protected']));
+    ).toEqual(new Set(['github.read-code@work', 'github.protected-branch-write@protected']));
 
     // One answer grants both lines, each with its own right; nothing runs till the call is sent again.
     const restore = addRights({});
@@ -337,7 +340,9 @@ describe('a GitHub account connected under the default rules alone', () => {
     expect(upstream.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
     const rights = rig.root.store.accountSorting
       .sortingOf(accountId)
-      .rights.filter((r) => r.riskId === 'github.read-code' || r.riskId === 'github.branch-write');
+      .rights.filter(
+        (r) => r.riskId === 'github.read-code' || r.riskId === 'github.protected-branch-write',
+      );
     expect(rights).toHaveLength(2);
     const [granted] = await rig.root.store.audit.list({ act: 'action-request-granted' });
     expect(granted).toMatchObject({
@@ -402,7 +407,7 @@ describe('a GitHub account connected under the default rules alone', () => {
       const early = await rig.call(mission, 'github__create_or_update_file', write);
       expect(early.error?.data?.code).toBe('action-not-granted');
       expect(String(early.error?.data?.hint)).toContain(
-        '(github.branch-write in the label "protected")',
+        '(github.protected-branch-write in the label "protected")',
       );
       // Nothing asked: a yes would grant main's label a write for a working branch.
       expect(early.error?.data?.request_url ?? null).toBeNull();
@@ -422,7 +427,7 @@ describe('a GitHub account connected under the default rules alone', () => {
     }
   });
 
-  it('pushes nothing to main under the default rules alone: refused on github.git-push and github.branch-write in protected, nothing stored upstream', async () => {
+  it('pushes nothing to main under the default rules alone: refused on github.git-push and github.protected-branch-write in protected, nothing stored upstream', async () => {
     // A clone is an act on the repository (the built-in root). Pushing feature branches is
     // given (`work`): a mission no label of which holds a git push is refused the push service
     // as a whole, before any ref is judged; here main's ref is judged in its own label.
@@ -445,13 +450,13 @@ describe('a GitHub account connected under the default rules alone', () => {
       expect(pushed.code).not.toBe(0);
       // A push to main is a git push and a write on main: both missing in main's default label.
       expect(pushed.stderr).toContain(
-        "[remote rejected] main -> main (permissions github.git-push, github.branch-write are not in this mission's label",
+        "[remote rejected] main -> main (permissions github.git-push, github.protected-branch-write are not in this mission's label",
       );
       expect(pushed.stderr).toContain(
-        'github.git-push, github.branch-write in the label "protected"',
+        'github.git-push, github.protected-branch-write in the label "protected"',
       );
       expect(pushed.stderr).toContain(
-        'github.git-push on acme/app:main ; github.branch-write on acme/app:main.',
+        'github.git-push on acme/app:main ; github.protected-branch-write on acme/app:main.',
       );
       expect(await host.refOf(REPOSITORY, 'refs/heads/main')).toBe(main);
       expect(

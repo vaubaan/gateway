@@ -375,48 +375,58 @@ export function portedRights(
 }
 
 /**
- * github in SDK 6 keeps main apart by its label (`actions.yaml`: `branch-write` takes the place of
- * `feature-branch-write` and `merge-protected`): a 5.x fixture's rights for a label covering
- * every branch, as two labels, main first. Main's `github.branch-write` is the old
- * `merge-protected` right, the other branches' the old `feature-branch-write` right, each
- * written as the SDK 6 id (none when the old id was not held).
+ * github in SDK 6 keeps main apart by its label: a 5.x fixture's rights for a label covering
+ * every branch, as two labels, main first. Main's write, `github.protected-branch-write` (main is
+ * the default branch, GitHub 9.0.0), is the old `merge-protected` right; the other branches'
+ * `github.branch-write` the old `feature-branch-write` right (none when the old id was not held).
+ * The other branches' label takes every name (`name *`), so it may hold a protected branch — one
+ * a push creates counts as protected until discovery lists it — and holds
+ * `github.protected-branch-write` with its branch write's right, as migration 0085 gives it.
  *
  * Rights already in SDK 6 ids (`github.branch-write` held, no 5.x id): the other branches get
- * them all, main every one but `github.branch-write`, unless `mainWrite` gives main its own
- * (the old `merge-protected`); never main's write by default, as 5.x without `merge-protected`.
+ * them all, main every one but the writes, unless `mainWrite` gives main its own (the old
+ * `merge-protected`); never main's write by default, as 5.x without `merge-protected`.
  */
 export function keepMainApart(
   rights: Readonly<Record<string, RightSpec>>,
   branches = 'every-branch',
   mainWrite?: RightSpec,
 ): Record<string, LabelSpec> {
+  const WRITE = 'github.branch-write';
+  const PROTECTED_WRITE = 'github.protected-branch-write';
+  const everyBranch = (out: Record<string, RightSpec>): Record<string, RightSpec> => {
+    const write = out[WRITE];
+    return write === undefined || out[PROTECTED_WRITE] !== undefined
+      ? out
+      : { ...out, [PROTECTED_WRITE]: write };
+  };
   const fiveX = 'github.feature-branch-write' in rights || 'github.merge-protected' in rights;
-  if (!fiveX && 'github.branch-write' in rights) {
-    const { ['github.branch-write']: _write, ...others } = rights;
+  if (!fiveX && WRITE in rights) {
+    const { [WRITE]: _write, [PROTECTED_WRITE]: _protected, ...others } = rights;
     return {
       [MAIN_LABEL]: {
         when: ['name main'],
-        rights: mainWrite === undefined ? others : { ...others, 'github.branch-write': mainWrite },
+        rights: mainWrite === undefined ? others : { ...others, [PROTECTED_WRITE]: mainWrite },
       },
-      [branches]: { when: ['name *'], rights: { ...rights } },
+      [branches]: { when: ['name *'], rights: everyBranch({ ...rights }) },
     };
   }
-  const writing = (keep: string, drop: string): Record<string, RightSpec> => {
+  const writing = (keep: string, drop: string, as: string): Record<string, RightSpec> => {
     const out: Record<string, RightSpec> = {};
     for (const [id, spec] of Object.entries(rights)) {
       if (id === drop) continue;
-      out[id === keep ? 'github.branch-write' : id] = spec;
+      out[id === keep ? as : id] = spec;
     }
     return out;
   };
   return {
     [MAIN_LABEL]: {
       when: ['name main'],
-      rights: writing('github.merge-protected', 'github.feature-branch-write'),
+      rights: writing('github.merge-protected', 'github.feature-branch-write', PROTECTED_WRITE),
     },
     [branches]: {
       when: ['name *'],
-      rights: writing('github.feature-branch-write', 'github.merge-protected'),
+      rights: everyBranch(writing('github.feature-branch-write', 'github.merge-protected', WRITE)),
     },
   };
 }

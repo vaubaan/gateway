@@ -165,8 +165,8 @@ describe('push', () => {
     // Built on main, which it reads (risk model §2.1).
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
-      'github.branch-write',
       'github.git-push',
+      'github.protected-branch-write',
       'github.read-code',
     ]);
     // A fast-forward on the same branch.
@@ -192,7 +192,12 @@ describe('push', () => {
     sortAccount(rig.root.store, account.id, {
       labels: {
         release: { when: ['name release/*'], rights: ofBranch(rights) },
-        dev: { when: ['name *'], rights: ofBranch(rights) },
+        // A branch the push creates counts as protected until discovery lists it: here the
+        // protected write runs freely, so that the refusal below is the label alone.
+        dev: {
+          when: ['name *'],
+          rights: ofBranch({ ...rights, 'github.protected-branch-write': 'auto' }),
+        },
       },
       account: ofRepository(withBranchCreate(rights)),
     });
@@ -228,7 +233,7 @@ describe('push', () => {
     const result = await rig.git(repo, ['push', 'origin', 'main'], developer.token);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain(
-      "[remote rejected] main -> main (permission github.branch-write is not in this mission's label — ",
+      "[remote rejected] main -> main (permission github.protected-branch-write is not in this mission's label — ",
     );
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/main')).toBe(main);
     expect(
@@ -430,8 +435,8 @@ describe('push', () => {
     expect(push).toMatchObject({ decision: 'allowed' });
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
-      'github.branch-write',
       'github.git-push',
+      'github.protected-branch-write',
     ]);
     // Nothing to compare with: the tip's whole tree was read instead.
     expect(rig.host.requests.some((r) => r.path.endsWith('?recursive=1'))).toBe(true);

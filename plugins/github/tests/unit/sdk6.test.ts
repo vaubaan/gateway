@@ -1,7 +1,7 @@
 /**
  * The `github` plugin in SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts):
- * the repository as the root, its branches under it, a write one action whatever the
- * branch's name; the use cases replayed on the demo data. A wrong split is a security hole
+ * the repository as the root, its branches under it, a write on a protected branch an action
+ * of its own, read from GitHub's facts; the use cases replayed on the demo data. A wrong split is a security hole
  * (risk model §7): the cases below are the ones a review asks for.
  */
 import { describe, expect, it } from 'vitest';
@@ -48,12 +48,12 @@ describe('github in SDK 6', () => {
     }
   });
 
-  it('writes on main and on a feature branch with the same action: the labels tell them apart', () => {
+  it('writes on main, which GitHub protects, with protected-branch-write, and on a feature branch with branch-write', () => {
     const write = (branch: string) =>
       parts(TOOL.createOrUpdateFile, { ...repo, branch, path: 'a.ts', content: 'x', message: 'm' })
         .parts;
     expect(write('main')).toEqual([
-      { type: 'branch', resource: 'ada/shop:main', action: ACTION.branchWrite },
+      { type: 'branch', resource: 'ada/shop:main', action: ACTION.protectedBranchWrite },
     ]);
     expect(write('feat/checkout')).toEqual([
       { type: 'branch', resource: 'ada/shop:feat/checkout', action: ACTION.branchWrite },
@@ -141,7 +141,7 @@ describe('github in SDK 6', () => {
       parts(TOOL.mergePullRequest, { ...repo, pull_number: 1, head: 'feat/checkout', base: 'main' })
         .parts,
     ).toEqual([
-      { type: 'branch', resource: 'ada/shop:main', action: ACTION.branchWrite },
+      { type: 'branch', resource: 'ada/shop:main', action: ACTION.protectedBranchWrite },
       { type: 'branch', resource: 'ada/shop:feat/checkout', action: ACTION.readCode },
     ]);
     expect(

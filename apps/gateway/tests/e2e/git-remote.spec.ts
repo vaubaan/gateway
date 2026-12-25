@@ -132,7 +132,7 @@ test('an agent with a mission key and nothing else clones, pushes, is refused, a
   expect(toMain.code).not.toBe(0);
   expect(toMain.out).toMatch(
     new RegExp(
-      `\\[remote rejected\\] main -> main \\(permission github\\.branch-write is not in this mission's label — ${PUBLIC_URL}/r/[0-9a-f-]{36}\\)`,
+      `\\[remote rejected\\] main -> main \\(permission github\\.protected-branch-write is not in this mission's label — ${PUBLIC_URL}/r/[0-9a-f-]{36}\\)`,
     ),
   );
 

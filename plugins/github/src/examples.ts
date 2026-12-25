@@ -4,20 +4,25 @@
  * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
- * Branches are feature/* and protected names, so a write on each is exercised.
+ * Branches are a working one and protected ones, so a write on each (`branch-write`,
+ * `protected-branch-write`) is exercised.
  */
 import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { DEFAULT_BRANCH_MARK, SERVICE_ID, TOOL } from './identity.ts';
-import { BRANCH_TYPE } from './resource-types.ts';
+import { BRANCH_TYPE, PROTECTION_FIELD } from './resource-types.ts';
 
-/** A branch of `acme/app` as discovery lists it. */
+/** The working branch of the samples. */
+const feature = 'feature/test';
+
+/** A branch of `acme/app` as discovery lists it, protected at GitHub unless it is the working one. */
 function exampleBranch(name: string, isDefault: boolean): Resource {
   return {
     service: SERVICE_ID,
     ref: qualifiedRef('acme/app', name),
     displayName: name,
     type: BRANCH_TYPE,
+    fields: { [PROTECTION_FIELD]: name === feature ? 'unprotected' : 'protected' },
     metadata: {
       repository: 'acme/app',
       [DEFAULT_BRANCH_MARK]: isDefault,
@@ -36,7 +41,6 @@ export const EXAMPLE_BRANCHES: readonly Resource[] = [
 ];
 
 const repo = { owner: 'acme', repo: 'app' };
-const feature = 'feature/test';
 
 /** One ref update of a push, as the host's review hands it to the git remote. */
 function gitUpdate(
@@ -118,6 +122,8 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
         ],
       },
     },
+    // On main, which GitHub protects: `protected-branch-write`.
+    { args: { ...repo, branch: 'main', message: 'm', files: [{ path: 'a.ts', content: '1' }] } },
     {
       args: {
         ...repo,
@@ -242,9 +248,12 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.mergePullRequest]: [
     { args: { ...repo, pull_number: 1, head: feature } },
     { args: { ...repo, pull_number: 1, head: feature, base: 'release-2026' } },
+    // Into the working branch: a write on a branch GitHub does not protect.
+    { args: { ...repo, pull_number: 2, head: 'release-2026', base: feature } },
   ],
   [TOOL.deleteFile]: [
     { args: { ...repo, branch: feature, path: 'a.ts', message: 'm', sha: 'd' } },
+    { args: { ...repo, branch: 'main', path: 'old.ts', message: 'm', sha: 'd' } },
     {
       args: { ...repo, branch: feature, path: '.github/workflows/ci.yml', message: 'm', sha: 'd' },
     },

@@ -25,13 +25,14 @@ import { partsOfGithub } from '../../src/index.ts';
 const repoRef = 'sbw-vaubaan/gateway';
 
 /** A branch of the account's repository, as discovery lists it (`acme/web:main`). */
-function branch(name: string, marks: { default?: boolean } = {}): Resource {
+function branch(name: string, marks: { default?: boolean; protected?: boolean } = {}): Resource {
   return {
     service: 'github',
     ref: `${repoRef}:${name}`,
     displayName: name,
     type: 'branch',
     parent: repoRef,
+    fields: { protection: marks.protected === true ? 'protected' : 'unprotected' },
     metadata: {
       repository: repoRef,
       default: marks.default === true,
@@ -42,7 +43,7 @@ function branch(name: string, marks: { default?: boolean } = {}): Resource {
 /** The branches the mission holds: the default one, a protected one, a working one. */
 const resources: readonly Resource[] = [
   branch('main', { default: true }),
-  branch('release-1'),
+  branch('release-1', { protected: true }),
   branch('feature/x'),
 ];
 
@@ -207,7 +208,7 @@ describe('partsOfGithub — branch / file writes', () => {
       'github__create_or_update_file',
       {
         ...baseArgs,
-        branch: 'feature/ci-tweak',
+        branch: 'feature/x',
         path: '.github/workflows/ci.yml',
         content: 'name: ci\n…',
         message: 'tweak CI',
@@ -215,12 +216,12 @@ describe('partsOfGithub — branch / file writes', () => {
       resources,
     );
     expect(expectParts(r)).toEqual([
-      `github.branch-write on ${repoRef}:feature/ci-tweak`,
-      `github.workflow-write-via-file on ${repoRef}:feature/ci-tweak`,
+      `github.branch-write on ${repoRef}:feature/x`,
+      `github.workflow-write-via-file on ${repoRef}:feature/x`,
     ]);
   });
 
-  test('create_or_update_file on main → branch-write on main (the labels tell main apart)', () => {
+  test('create_or_update_file on main, the default branch → protected-branch-write on main', () => {
     const r = split(
       'github__create_or_update_file',
       {
@@ -232,7 +233,28 @@ describe('partsOfGithub — branch / file writes', () => {
       },
       resources,
     );
-    expect(expectParts(r)).toEqual([`github.branch-write on ${repoRef}:main`]);
+    expect(expectParts(r)).toEqual([`github.protected-branch-write on ${repoRef}:main`]);
+  });
+
+  test('a write on a branch GitHub protects → protected-branch-write, whatever its name', () => {
+    const shown = [...resources, branch('feature/locked', { protected: true })];
+    const r = split(
+      'github__create_or_update_file',
+      { ...baseArgs, branch: 'feature/locked', path: 'a.ts', content: '1', message: 'm' },
+      shown,
+    );
+    expect(expectParts(r)).toEqual([`github.protected-branch-write on ${repoRef}:feature/locked`]);
+  });
+
+  test('a write on a branch the account does not list → protected-branch-write', () => {
+    const r = split(
+      'github__create_or_update_file',
+      { ...baseArgs, branch: 'feature/unlisted', path: 'a.ts', content: '1', message: 'm' },
+      resources,
+    );
+    expect(expectParts(r)).toEqual([
+      `github.protected-branch-write on ${repoRef}:feature/unlisted`,
+    ]);
   });
 
   test('push_files (3 files on feature/*) → branch-write + bulk-file-write', () => {
@@ -270,7 +292,7 @@ describe('partsOfGithub — branch / file writes', () => {
     expect(expectParts(r)).toEqual([`github.branch-write on ${repoRef}:feature/x`]);
   });
 
-  test('delete_file on main → branch-write on main', () => {
+  test('delete_file on main → protected-branch-write on main', () => {
     const r = split(
       'github__delete_file',
       {
@@ -282,7 +304,7 @@ describe('partsOfGithub — branch / file writes', () => {
       },
       resources,
     );
-    expect(expectParts(r)).toEqual([`github.branch-write on ${repoRef}:main`]);
+    expect(expectParts(r)).toEqual([`github.protected-branch-write on ${repoRef}:main`]);
   });
 });
 
@@ -421,15 +443,27 @@ describe('partsOfGithub — PRs, comments, releases', () => {
     ]);
   });
 
-  test('merge_pull_request → branch-write on its base, reading its head (P714)', () => {
+  test('merge_pull_request into main → protected-branch-write on its base, reading its head (P714, P934)', () => {
     const r = split(
       'github__merge_pull_request',
       { ...baseArgs, pull_number: 42, head: 'feature/x', base: 'main' },
       resources,
     );
     expect(expectParts(r)).toEqual([
-      `github.branch-write on ${repoRef}:main`,
+      `github.protected-branch-write on ${repoRef}:main`,
       `github.read-code on ${repoRef}:feature/x`,
+    ]);
+  });
+
+  test('merge_pull_request into a working branch → branch-write on its base', () => {
+    const r = split(
+      'github__merge_pull_request',
+      { ...baseArgs, pull_number: 43, head: 'release-1', base: 'feature/x' },
+      resources,
+    );
+    expect(expectParts(r)).toEqual([
+      `github.branch-write on ${repoRef}:feature/x`,
+      `github.read-code on ${repoRef}:release-1`,
     ]);
   });
 
@@ -440,7 +474,7 @@ describe('partsOfGithub — PRs, comments, releases', () => {
       resources,
     );
     expect(expectParts(r)).toEqual([
-      `github.branch-write on ${repoRef}:main`,
+      `github.protected-branch-write on ${repoRef}:main`,
       `github.read-code on ${repoRef}:feature/x`,
     ]);
   });

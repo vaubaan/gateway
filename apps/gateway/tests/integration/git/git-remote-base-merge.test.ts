@@ -107,8 +107,8 @@ describe('a new branch on top of a large merge already at GitHub', () => {
     // Built on main, which it reads (risk model §2.1).
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
-      'github.branch-write',
       'github.git-push',
+      'github.protected-branch-write',
       'github.read-code',
     ]);
   });

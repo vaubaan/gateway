@@ -53,6 +53,6 @@ export const githubResourceTypes: readonly ResourceType[] = [
       },
     ],
     narrative:
-      'What a branch holds and what runs on it: its files and commits, a merge into it, its protection, and the workflow runs started from it. A write is one action whatever the branch is called: the labels keep main apart from a feature branch. A force push, a deletion and a change to a workflow file are each an action of their own.',
+      'What a branch holds and what runs on it: its files and commits, a merge into it, its protection, and the workflow runs started from it. A write on a protected branch, the default one or one not listed yet is an action of its own, read from what GitHub says of the branch and never from its name. A force push, a deletion and a change to a workflow file are each an action of their own.',
   },
 ];

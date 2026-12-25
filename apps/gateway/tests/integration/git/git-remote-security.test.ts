@@ -94,7 +94,7 @@ describe('multi-ref pushes: every ref is decided', () => {
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('[remote rejected] feature/m1 -> feature/m1');
     expect(result.stderr).toContain('[remote rejected] main -> main');
-    expect(result.stderr).toContain('github.branch-write');
+    expect(result.stderr).toContain('github.protected-branch-write');
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/main')).toBe(main);
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/feature/m1')).toBeNull();
     expect(await temporaryRefs()).toEqual([]);

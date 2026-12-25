@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { ServicePlugin } from '@vaubaan/plugin-sdk';
 import { replayUseCases } from '@vaubaan/plugin-sdk/testing';
 import {
+  ALWAYS_ASKED,
   REASON_AXIS,
   reasonOf,
   rowOf,
@@ -157,14 +158,19 @@ describe('the plugin catalog of the site', () => {
       const live = plugin.actions.filter((a) => !a.deprecated);
       for (const template of TRUST_LEVELS) {
         const rights = templateRights(
-          live.map((a) => ({ id: a.id, facts: a.facts, defaultLimit: a.defaultLimit })),
+          live.map((a) => ({
+            id: a.id,
+            facts: a.facts,
+            defaultLimit: a.defaultLimit,
+            alwaysAsks: a.alwaysAsks,
+          })),
           template,
         );
         for (const action of live) {
           const line = action.templates[template];
           const right = rights.find((r) => r.action === action.id);
           expect(line.gate, `${action.id} ${template}`).toBe(
-            TRUST_LEVEL_GATES[template][action.row],
+            action.alwaysAsks ? ALWAYS_ASKED : TRUST_LEVEL_GATES[template][action.row],
           );
           expect(line.limit, `${action.id} ${template}`).toBe(right?.limit ?? null);
         }
@@ -224,10 +230,14 @@ describe('the plugin catalog of the site', () => {
     expect(push.length).toBeGreaterThan(0);
     for (const example of push) {
       expect(example.declined).toBeNull();
-      expect(example.parts.map((p) => [p.type, p.action])).toContainEqual([
-        'branch',
-        'github.branch-write',
-      ]);
+      // A write on its branch: the protected write on a protected one (main), else branch-write.
+      expect(
+        example.parts.some(
+          (p) =>
+            p.type === 'branch' &&
+            ['github.branch-write', 'github.protected-branch-write'].includes(p.action),
+        ),
+      ).toBe(true);
     }
     // Every example of every plugin is split by its own plugin, or declined with its reason.
     for (const source of loaded) {
@@ -282,12 +292,12 @@ describe('the plugin catalog of the site', () => {
     );
   });
 
-  it('opens each page with the counts: 35 GitHub actions, the retired left out', () => {
+  it('opens each page with the counts: 36 GitHub actions, the retired left out', () => {
     const source = github();
     const live = (source.actions ?? []).filter((a) => a.deprecated !== true);
-    expect(live).toHaveLength(35);
+    expect(live).toHaveLength(36);
     expect(byId('github').counts).toMatchObject({
-      actions: 35,
+      actions: 36,
       types: 2,
       tools: source.tools.length,
     });

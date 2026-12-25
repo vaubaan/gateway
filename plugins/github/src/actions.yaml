@@ -5,6 +5,8 @@
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 7: `branch-write` takes the place of `feature-branch-write` and `merge-protected` (the
 # labels keep main apart from a feature branch); `branch-create` is new, on the repository.
+# 9.0.0 (P934): `protected-branch-write` is new, a write on a protected branch, which
+# `branch-write` no longer grants; it asks under every template (`always_asks`).
 service: github
 
 actions:
@@ -80,13 +82,26 @@ actions:
     type: branch
     label: 'Write on a branch (a commit, a file, a merge into it)'
     reason: >-
-      Changes what the branch holds: a commit, a file written or deleted, a pull request
-      merged into it. Reverted by another commit; on a branch that deploys, the deploy runs
-      first. Which branches an agent may write is the labels' choice, never this action's.
+      Changes what a branch GitHub does not protect holds: a commit, a file written or
+      deleted, a pull request merged into it, a push or a deletion with git. Reverted by
+      another commit. A protected branch is written with `protected-branch-write` instead.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: team }
     default_limit: { limit: 50, period_seconds: 86400 }
     rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: github.protected-branch-write
+    type: branch
+    label: 'Write on a protected branch (a commit, a file, a merge into it)'
+    reason: >-
+      Writes where work ships: a branch GitHub protects, the default branch, or a branch the
+      account has not listed yet (one a push creates, the first one of an empty repository).
+      What it deploys runs at once, and undoing it is costly; read from GitHub's facts, never
+      from the branch's name.
+    facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+    always_asks: true
 
   - id: github.workflow-write-via-file
     type: branch

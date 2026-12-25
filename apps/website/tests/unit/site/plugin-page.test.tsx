@@ -105,7 +105,7 @@ describe('the rendered page, in ten sections', () => {
       '10 Links',
     ]);
     expect(words(page)).toContain('How GitHub is modelled');
-    expect(words(page)).toContain('What an agent does at GitHub: 35 actions');
+    expect(words(page)).toContain('What an agent does at GitHub: 36 actions');
   });
 
   it('numbers the sections without a gap when there is no retired action', () => {
@@ -121,7 +121,7 @@ describe('the rendered page, in ten sections', () => {
     expect(hero).toContain('class="pp-svc"');
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
-    expect(words(hero)).toMatch(/35 actions · \d+ tools and the git remote · /);
+    expect(words(hero)).toMatch(/36 actions · \d+ tools and the git remote · /);
   });
 
   it('drops what the Atlas design retired: no worked mission, no fact chips, no spreads', () => {
@@ -176,7 +176,7 @@ describe('the Markdown twin', () => {
     const headings = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
     expect(headings).toEqual([
       'How GitHub is modelled',
-      'What an agent does at GitHub: 35 actions',
+      'What an agent does at GitHub: 36 actions',
       'The map',
       'A few calls, split by the plugin',
       'Use cases and default limits',

@@ -82,6 +82,8 @@ async function missionWith(onMain: Readonly<Record<string, RightSpec>>): Promise
         rights: ofBranch({
           'github.git-push': 'auto',
           'github.branch-write': 'auto',
+          // A branch the push creates counts as protected until discovery lists it.
+          'github.protected-branch-write': 'auto',
           'github.force-push': 'auto',
         }),
       },
@@ -234,8 +236,8 @@ describe('a branch of the mission is a source the push reads', () => {
     expect(answer.refs.get('refs/heads/feature/from-main')).toEqual({ ok: true });
     expect([...((await lastPush(reader))?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
-      'github.branch-write',
       'github.git-push',
+      'github.protected-branch-write',
       'github.read-code',
     ]);
     // The audit keeps the branch judged as the source: main, read in its label.

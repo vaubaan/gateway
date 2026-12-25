@@ -1,8 +1,10 @@
 /**
- * A git push that creates a branch under the GitHub plugin's default rules (P934, option d): the
- * branch GitHub does not hold is judged as an unprotected branch of its name, so `feat/*` lands
- * in `work` and `release/*` in `protected`, and the push schedules the discovery that reads
- * GitHub's fact. A branch GitHub holds that the account does not list yet is no creation: it
+ * A git push that creates a branch under the GitHub plugin's default rules (P934, GitHub 9.0.0):
+ * the branch GitHub does not hold counts as protected until discovery lists it, whatever its
+ * name, so it lands in `protected` and its write is `github.protected-branch-write`, which
+ * `github.branch-write` does not grant; the push schedules the discovery that reads GitHub's
+ * fact, and the next push on a working branch is judged in `work`. A branch GitHub holds that
+ * the account does not list yet is no creation: it
  * stays closed, its refusal asks nothing and says it is not discovered yet, and the discovery it
  * launches lets the next push be decided on GitHub's facts. "Created" is read on the refs GitHub
  * advertises when the push arrives, never on the client's `old`. The refusal line names the
@@ -26,6 +28,7 @@ import type { RiskId } from '@vaubaan/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { SESSION_COOKIE } from '../../../src/server/auth';
+import type { AuditCallRecord } from '../../../src/server/store';
 import { NOT_DISCOVERED_SENTENCE } from '../../../src/server/execution/reach-ask';
 import type { SortingInput } from '../../../src/server/store/repositories/account-sorting';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
@@ -181,6 +184,12 @@ describe('a git push that creates a branch, under the default rules', () => {
     protected: ['github.read-code'],
   } as const satisfies Readonly<Record<string, readonly RiskId[]>>;
 
+  /** The same, and a push and a protected write in protected: what creates a branch by git. */
+  const CREATING_RIGHTS = {
+    ...FEATURE_RIGHTS,
+    protected: ['github.read-code', 'github.git-push', 'github.protected-branch-write'],
+  } as const satisfies Readonly<Record<string, readonly RiskId[]>>;
+
   async function missionOnDefaults() {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Build features',
@@ -224,8 +233,10 @@ describe('a git push that creates a branch, under the default rules', () => {
   }
 
   /** The last call entry of the mission's record. */
-  async function lastCall(missionId: string) {
-    const calls = (await rig.root.store.audit.list({ missionId })).filter((e) => e.kind === 'call');
+  async function lastCall(missionId: string): Promise<AuditCallRecord | undefined> {
+    const calls = (await rig.root.store.audit.list({ missionId })).filter(
+      (e): e is AuditCallRecord => e.kind === 'call',
+    );
     return calls.at(-1);
   }
 
@@ -246,18 +257,41 @@ describe('a git push that creates a branch, under the default rules', () => {
       const pushed = await git(repo, ['push', 'origin', 'guarded'], mission.token);
       expect(pushed.code).not.toBe(0);
       expect(pushed.stderr).toContain(
-        "[remote rejected] guarded -> guarded (permissions github.git-push, github.branch-write are not in this mission's label",
+        "[remote rejected] guarded -> guarded (permissions github.git-push, github.protected-branch-write are not in this mission's label",
       );
       expect(pushed.stderr).toContain(
-        'github.git-push, github.branch-write in the label "protected"',
+        'github.git-push, github.protected-branch-write in the label "protected"',
       );
     } finally {
       restore();
     }
   });
 
-  it('(t1) pushes a new feat/new-x, judged in work with git-push and branch-write there, and schedules the discovery that lists it', async () => {
+  it('(t1) a push creating feat/new-w counts it protected: refused in protected for want of a protected write, never judged in work', async () => {
     const restore = addRights(FEATURE_RIGHTS);
+    try {
+      const mission = await missionOnDefaults();
+      const repo = await workOn(mission.token, 'feat/new-w', null);
+      const sent = host.requests.length;
+      const pushed = await git(repo, ['push', 'origin', 'feat/new-w'], mission.token);
+      expect(pushed.code).not.toBe(0);
+      expect(pushed.stderr).toContain(
+        'github.git-push, github.protected-branch-write in the label "protected"',
+      );
+      expect(pushed.stderr).not.toContain('in the label "work"');
+      expect(await lastCall(mission.id)).toMatchObject({
+        decision: 'refused',
+        refusal_code: 'action-not-granted',
+      });
+      expect(await host.refOf(REPOSITORY, 'refs/heads/feat/new-w')).toBeNull();
+      expect(await receivePacks(sent)).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it('(t1) pushes a new feat/new-x judged in protected, schedules the discovery that lists it, and the next push is judged in work', async () => {
+    const restore = addRights(CREATING_RIGHTS);
     try {
       const mission = await missionOnDefaults();
       const repo = await workOn(mission.token, 'feat/new-x', null);
@@ -267,11 +301,27 @@ describe('a git push that creates a branch, under the default rules', () => {
       expect(await host.refOf(REPOSITORY, 'refs/heads/feat/new-x')).not.toBeNull();
       const entry = await lastCall(mission.id);
       expect(entry).toMatchObject({ decision: 'allowed' });
-      expect(entry?.holding_ids).toContain(labelId('work'));
-      expect(entry?.holding_ids).not.toContain(labelId('protected'));
+      expect(entry?.holding_ids).toContain(labelId('protected'));
+      // Counted protected: the write on it is the protected write, never branch-write.
+      const write = (e: AuditCallRecord | undefined) =>
+        (e?.parts ?? [])
+          .filter((p) => p.resource === `${REPOSITORY}:feat/new-x`)
+          .map((p) => p.action);
+      expect(write(entry)).toContain('github.protected-branch-write');
+      expect(write(entry)).not.toContain('github.branch-write');
       // The push itself scheduled the discovery: GitHub's fact replaces the assumed one.
       await rig.root.accounts.discoveryAfterCall.idle();
       expect((await listed('feat/new-x'))?.fields).toEqual({ protection: 'unprotected' });
+      writeFileSync(join(repo, 'more.txt'), 'more\n');
+      expect((await git(repo, ['add', '-A'], null)).code).toBe(0);
+      expect((await git(repo, ['commit', '-q', '-m', 'more'], null)).code).toBe(0);
+      const again = await git(repo, ['push', 'origin', 'feat/new-x'], mission.token);
+      expect(again.code, again.stderr).toBe(0);
+      const next = await lastCall(mission.id);
+      expect(next?.holding_ids).toContain(labelId('work'));
+      expect(next?.holding_ids).not.toContain(labelId('protected'));
+      expect(write(next)).toContain('github.branch-write');
+      expect(write(next)).not.toContain('github.protected-branch-write');
     } finally {
       restore();
     }
@@ -286,10 +336,10 @@ describe('a git push that creates a branch, under the default rules', () => {
       const pushed = await git(repo, ['push', 'origin', 'release/9'], mission.token);
       expect(pushed.code).not.toBe(0);
       expect(pushed.stderr).toContain(
-        "[remote rejected] release/9 -> release/9 (permissions github.git-push, github.branch-write are not in this mission's label",
+        "[remote rejected] release/9 -> release/9 (permissions github.git-push, github.protected-branch-write are not in this mission's label",
       );
       expect(pushed.stderr).toContain(
-        'github.git-push, github.branch-write in the label "protected"',
+        'github.git-push, github.protected-branch-write in the label "protected"',
       );
       expect(pushed.stderr).not.toContain('in the label "work"');
       expect(await lastCall(mission.id)).toMatchObject({
@@ -351,7 +401,7 @@ describe('a git push that creates a branch, under the default rules', () => {
       const retried = await git(repo, ['push', 'origin', 'feat/p'], mission.token);
       expect(retried.code).not.toBe(0);
       expect(retried.stderr).toContain(
-        'github.git-push, github.branch-write in the label "protected"',
+        'github.git-push, github.protected-branch-write in the label "protected"',
       );
     } finally {
       restore();
@@ -381,17 +431,24 @@ describe('a git push that creates a branch, under the default rules', () => {
     }
   });
 
-  it('a push creating docs/x, which no default rule names, lands in no label: refused with a request to reach it, as before', async () => {
+  it('a push creating docs/x, which no name rule names, lands in protected by its assumed protection: refused there for want of a push and a protected write', async () => {
     const restore = addRights(FEATURE_RIGHTS);
     try {
       const mission = await missionOnDefaults();
       const repo = await workOn(mission.token, 'docs/x', null);
       const pushed = await git(repo, ['push', 'origin', 'docs/x'], mission.token);
       expect(pushed.code).not.toBe(0);
-      expect(pushed.stderr).toContain(`[remote rejected] docs/x -> docs/x (${NOT_REACHED_LINE} — `);
+      expect(pushed.stderr).toContain(
+        'github.git-push, github.protected-branch-write in the label "protected"',
+      );
       expect(pushed.stderr).not.toContain(NOT_DISCOVERED_SENTENCE);
+      // Two permissions missing in protected: one request asks for both (spec §3.3 bis).
       const requests = await rig.root.store.requests.listForMission(mission.id);
-      expect(requests.map((r) => r.sort)).toEqual(['reach-resource']);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ sort: 'grant-action', tool: 'github__git_push' });
+      expect(new Set(requests[0]?.lines.map((l) => l.riskId))).toEqual(
+        new Set(['github.git-push', 'github.protected-branch-write']),
+      );
       expect(await host.refOf(REPOSITORY, 'refs/heads/docs/x')).toBeNull();
     } finally {
       restore();

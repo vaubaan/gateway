@@ -136,8 +136,13 @@ describe('a creating call whose name lands outside the mission', () => {
     const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'feat/new' });
     expect(body.error).toBeUndefined();
     expect(created(upstream)).toHaveLength(1);
-    // Reached at once with dev's rights: no discovery needed first.
-    expect((await rig!.call(key, WRITE, writeOn('feat/new'))).error).toBeUndefined();
+    // Reached at once in dev, no discovery needed first: the refusal is dev's rights. Until
+    // discovery reads it, the branch counts as protected (risk model §7.4), so a write on it
+    // is the protected write, which dev does not hold.
+    const write = await rig!.call(key, WRITE, writeOn('feat/new'));
+    expect(write.error?.data?.code).toBe('action-not-granted');
+    expect(write.error?.data?.missing_risks).toEqual(['github.protected-branch-write']);
+    expect(write.error?.data?.label).toBe('dev');
   });
 
   it('a name created into Unsorted is written at once; its next call, once discovered, asks to reach it (P852)', async () => {

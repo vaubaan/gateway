@@ -14,8 +14,9 @@
  * - A call that covers the whole repository has a part on the root: issues, pull requests,
  *   releases, tags, runs read, secrets and variables, commits by id, the branch list, a fetch,
  *   creating a branch. Opening a pull request also has a part on its head and its base.
- * - A write on a branch is one action whatever the branch is called: the account's labels
- *   keep main apart from a feature branch, never the action (risk model §4.4).
+ * - A write on a branch (a commit, a file, a merge into it, a push or a deletion with git) is
+ *   `protected-branch-write` on a protected branch and `branch-write` on any other
+ *   (`isProtectedBranch`, risk model §7.4): read from GitHub's facts, never from the name.
  * - A branch name is the part's resource as GitHub spells it: no name is "any" any more.
  */
 
@@ -37,7 +38,7 @@ import {
 } from './call.ts';
 import { GITHUB_REPOSITORY_FIELD } from './credential.ts';
 import { isGitTool, readGitCall, type GitCall, type GitTargetUpdate } from './git-call.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { DEFAULT_BRANCH_MARK, SERVICE_ID, TOOL } from './identity.ts';
 import { edits, publishes } from './release-call.ts';
 import { BRANCH_TYPE, PROTECTION_FIELD, REPOSITORY_TYPE } from './resource-types.ts';
 import { branchRefOf, githubScopeOf, repositoryOfBranches, type GithubScope } from './scope.ts';
@@ -71,6 +72,7 @@ export const ACTION = {
   // On a branch.
   readCode: a('read-code'),
   branchWrite: a('branch-write'),
+  protectedBranchWrite: a('protected-branch-write'),
   bulkFileWrite: a('bulk-file-write'),
   workflowWriteViaFile: a('workflow-write-via-file'),
   workflowStart: a('workflow-start'),
@@ -109,6 +111,30 @@ function onBranch(
   });
 }
 
+/**
+ * Whether a write on `branch` is one on a protected branch (risk model §7.4, P934): read from
+ * the facts discovery gave the branch, never from its name. A branch the account lists is
+ * protected when its `protection` field does not read `unprotected` (GitHub's answer to
+ * `GET …/branches?protected=true`, branch protections and rulesets alike; a branch
+ * `create_branch` made, `protected` until discovery reads it) or when discovery marked it the
+ * default branch. A branch the account does not list is protected: one a push creates (an empty
+ * repository's first one included) until the discovery the push schedules reads its facts, as
+ * a classic protection by pattern cannot be read for a branch that does not exist yet.
+ */
+function isProtectedBranch(listed: Resource | undefined): boolean {
+  if (listed === undefined) return true;
+  return (
+    listed.fields?.[PROTECTION_FIELD] !== 'unprotected' ||
+    listed.metadata?.[DEFAULT_BRANCH_MARK] === true
+  );
+}
+
+/** The action of a write on a branch: `protected-branch-write` on a protected one, else `branch-write`. */
+function writeActionOn(scope: Pick<GithubScope, 'branches'>, resource: string): string {
+  const listed = scope.branches.find((r) => r.ref === resource);
+  return isProtectedBranch(listed) ? ACTION.protectedBranchWrite : ACTION.branchWrite;
+}
+
 function dedup(parts: readonly Part[]): Part[] {
   const seen = new Set<string>();
   return parts.filter((part) => {
@@ -142,12 +168,13 @@ export function partsOfGithub(
   }
   const call = readGithubCall(tool, args, scope);
   if ('denied' in call) return declinedOf(call);
-  return partsOfCall(call, repository);
+  return partsOfCall(call, repository, scope);
 }
 
 /**
  * The parts of a git fetch or push. `scope.branches`: the branches the account lists, which
- * tell a branch the push creates from one it does not list yet (`createdBranchFields`).
+ * tell a protected branch from another (`isProtectedBranch`) and a branch the push creates
+ * from one it does not list yet (`createdBranchFields`).
  */
 export function gitPartsOf(call: GitCall, scope: Pick<GithubScope, 'branches'>): Part[] {
   const p: Parts = { root: call.target.ref, out: [] };
@@ -155,15 +182,16 @@ export function gitPartsOf(call: GitCall, scope: Pick<GithubScope, 'branches'>):
     onRoot(p, ACTION.readRepository);
     return p.out;
   }
-  const listed = new Set(scope.branches.map((r) => r.ref));
-  for (const update of call.updates) gitUpdateParts(p, call.target, update, listed);
+  for (const update of call.updates) gitUpdateParts(p, call.target, update, scope);
   return dedup(p.out);
 }
 
 /**
- * The rule fields of a branch the push creates and the account does not list (P934, option
- * d): its name, and `unprotected`, so that the name rules place it (main and release/* in
- * Protected, feat/* in Work) until the discovery the push schedules reads GitHub's fact.
+ * The rule fields of a branch the push creates and the account does not list (P934): its name,
+ * and `protected`, the value under which every rule on protection treats it as the strictest
+ * case (risk model §6.4), as `created.ts` records a branch `create_branch` made: a classic
+ * protection by pattern cannot be read for a branch that does not exist yet, so the branch
+ * counts as protected until the discovery the push schedules reads GitHub's fact.
  *
  * "Creates" is GitHub's word, never the client's: the host builds the precheck's updates on
  * the refs GitHub advertises (`provisional`, command-list.ts) and the decision's on the review,
@@ -175,18 +203,17 @@ export function gitPartsOf(call: GitCall, scope: Pick<GithubScope, 'branches'>):
  */
 function createdBranchFields(
   ref: GitTargetUpdate,
-  resource: string,
-  listed: ReadonlySet<string>,
+  listed: Resource | undefined,
 ): Readonly<Record<string, string>> | undefined {
-  if (ref.update.kind !== 'create' || listed.has(resource)) return undefined;
-  return { [NAME_FIELD]: ref.name, [PROTECTION_FIELD]: 'unprotected' };
+  if (ref.update.kind !== 'create' || listed !== undefined) return undefined;
+  return { [NAME_FIELD]: ref.name, [PROTECTION_FIELD]: 'protected' };
 }
 
 function gitUpdateParts(
   p: Parts,
   target: RepoTarget,
   ref: GitTargetUpdate,
-  listed: ReadonlySet<string>,
+  scope: Pick<GithubScope, 'branches'>,
 ): void {
   const { update } = ref;
   // The branches its commits come from are read, a tag's as a branch's (risk model §2.1,
@@ -200,10 +227,14 @@ function gitUpdateParts(
     if (update.kind === 'force') onRoot(p, ACTION.forcePushTag);
     return;
   }
-  const fields = createdBranchFields(ref, branchRefOf(target, ref.name), listed);
+  const resource = branchRefOf(target, ref.name);
+  const fields = createdBranchFields(
+    ref,
+    scope.branches.find((r) => r.ref === resource),
+  );
   onBranch(p, target, ref.name, ACTION.gitPush, fields);
   // Deleting `main` is a write on `main`.
-  onBranch(p, target, ref.name, ACTION.branchWrite, fields);
+  onBranch(p, target, ref.name, writeActionOn(scope, resource), fields);
   if (update.kind === 'delete') {
     onBranch(p, target, ref.name, ACTION.branchDelete);
     return;
@@ -217,9 +248,14 @@ function gitUpdateParts(
 
 /**
  * The parts of a call whose identifiers `readGithubCall` has checked; `repository` is the
- * account's, the root a search is judged on.
+ * account's, the root a search is judged on; `scope.branches` tells a protected branch from
+ * another (`isProtectedBranch`).
  */
-export function partsOfCall(call: GithubCall, repository: RepoTarget | null): PartsOutcome {
+export function partsOfCall(
+  call: GithubCall,
+  repository: RepoTarget | null,
+  scope: Pick<GithubScope, 'branches'>,
+): PartsOutcome {
   if (!('target' in call)) {
     // GitHub's global search reaches beyond the repository: a root action of its own.
     if (repository === null) return { declined: `${call.tool}: no repository to answer for` };
@@ -334,11 +370,12 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
       };
     case TOOL.createOrUpdateFile:
     case TOOL.deleteFile:
-      fileWriteParts(p, target, call.branch, [call.path]);
+      fileWriteParts(p, scope, target, call.branch, [call.path]);
       break;
     case TOOL.pushFiles:
       fileWriteParts(
         p,
+        scope,
         target,
         call.branch,
         call.files.map((f) => f.path),
@@ -348,7 +385,7 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
     case TOOL.mergePullRequest:
       // A merge writes on its base branch and copies its head there: the head is read
       // (risk model §2.1).
-      branch(call.base, ACTION.branchWrite);
+      branch(call.base, writeActionOn(scope, branchRefOf(target, call.base)));
       branch(call.head, ACTION.readCode);
       break;
 
@@ -397,14 +434,18 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
   return { parts: dedup(p.out) };
 }
 
-/** A write on the branch per file, plus the workflow action once a path is a workflow YAML. */
+/**
+ * A write on the branch (`protected-branch-write` on a protected one), plus the workflow action
+ * once a path is a workflow YAML.
+ */
 function fileWriteParts(
   p: Parts,
+  scope: Pick<GithubScope, 'branches'>,
   target: RepoTarget,
   branch: string,
   paths: readonly string[],
 ): void {
-  onBranch(p, target, branch, ACTION.branchWrite);
+  onBranch(p, target, branch, writeActionOn(scope, branchRefOf(target, branch)));
   if (paths.some((path) => isWorkflowPath(path))) {
     onBranch(p, target, branch, ACTION.workflowWriteViaFile);
   }
@@ -462,10 +503,19 @@ export const githubToolActions: Readonly<Record<string, readonly string[]>> = {
   [TOOL.getBranchProtection]: [ACTION.readCode],
   [TOOL.updateBranchProtection]: [ACTION.branchProtectionWrite],
   [TOOL.createBranch]: [ACTION.branchCreate, ACTION.readCode],
-  [TOOL.createOrUpdateFile]: [ACTION.branchWrite, ACTION.workflowWriteViaFile],
-  [TOOL.deleteFile]: [ACTION.branchWrite, ACTION.workflowWriteViaFile],
-  [TOOL.pushFiles]: [ACTION.branchWrite, ACTION.workflowWriteViaFile, ACTION.bulkFileWrite],
-  [TOOL.mergePullRequest]: [ACTION.branchWrite, ACTION.readCode],
+  [TOOL.createOrUpdateFile]: [
+    ACTION.branchWrite,
+    ACTION.protectedBranchWrite,
+    ACTION.workflowWriteViaFile,
+  ],
+  [TOOL.deleteFile]: [ACTION.branchWrite, ACTION.protectedBranchWrite, ACTION.workflowWriteViaFile],
+  [TOOL.pushFiles]: [
+    ACTION.branchWrite,
+    ACTION.protectedBranchWrite,
+    ACTION.workflowWriteViaFile,
+    ACTION.bulkFileWrite,
+  ],
+  [TOOL.mergePullRequest]: [ACTION.branchWrite, ACTION.protectedBranchWrite, ACTION.readCode],
   [TOOL.createPullRequest]: [ACTION.prWrite, ACTION.createPr],
   [TOOL.updatePullRequest]: [ACTION.prWrite, ACTION.createPr],
   [TOOL.addIssueComment]: [ACTION.commentWrite],
@@ -481,6 +531,7 @@ export const githubToolActions: Readonly<Record<string, readonly string[]>> = {
   [TOOL.gitPush]: [
     ACTION.gitPush,
     ACTION.branchWrite,
+    ACTION.protectedBranchWrite,
     ACTION.branchDelete,
     ACTION.branchCreate,
     ACTION.forcePush,

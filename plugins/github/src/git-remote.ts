@@ -49,11 +49,16 @@ export const githubGitRemote: GitRemoteCapability = {
   abilities: [
     { risk_id: 'github.read-repository', words: 'clone and fetch' },
     { risk_id: 'github.git-push', words: 'push branches' },
-    // Every branch push writes on its branch (`gitPartsOf`, parts.ts): which branches, a working
-    // one or a protected one, is the labels' choice and the branch's `protection` field.
+    // Every branch push writes on its branch (`gitPartsOf`, parts.ts): `protected-branch-write`
+    // on a protected one (GitHub's protection, the default branch, a branch the push creates
+    // until discovery reads it), `branch-write` on any other.
     {
       risk_id: 'github.branch-write',
-      words: 'write on the branches the mission holds (working or protected, by their labels)',
+      words: 'push to working branches (unprotected at GitHub, not the default branch)',
+    },
+    {
+      risk_id: 'github.protected-branch-write',
+      words: 'push to protected branches, the default branch and a branch the push creates',
     },
     { risk_id: 'github.force-push', words: 'force-push (rewrite a branch)' },
     { risk_id: 'github.branch-delete', words: 'delete branches' },

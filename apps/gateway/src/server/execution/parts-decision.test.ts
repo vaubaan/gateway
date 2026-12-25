@@ -27,7 +27,12 @@ const ACCOUNT: MissionAccount = {
   public_fields: { repository: 'ada/shop' },
 } as unknown as MissionAccount;
 
-function record(id: string, ref: string, level: string): AccountResourceRecord {
+function record(
+  id: string,
+  ref: string,
+  level: string,
+  fields: Record<string, string> | null = null,
+): AccountResourceRecord {
   return {
     id,
     accountId: ACCOUNT.id,
@@ -36,7 +41,7 @@ function record(id: string, ref: string, level: string): AccountResourceRecord {
     serviceLabel: null,
     level,
     parentRef: level === 'branch' ? 'ada/shop' : null,
-    fields: null,
+    fields,
     displayName: ref.split(':').pop() ?? ref,
     discoveredAt: '2026-12-19T00:00:00.000Z',
     metadata: null,
@@ -50,8 +55,9 @@ function record(id: string, ref: string, level: string): AccountResourceRecord {
 
 const LISTED = [
   record('r-repo', 'ada/shop', 'repository'),
-  record('r-main', 'ada/shop:main', 'branch'),
-  record('r-feat', 'ada/shop:feat/checkout', 'branch'),
+  record('r-main', 'ada/shop:main', 'branch', { protection: 'protected' }),
+  // Unprotected at GitHub: a write on it is branch-write, not the protected write.
+  record('r-feat', 'ada/shop:feat/checkout', 'branch', { protection: 'unprotected' }),
 ];
 
 const accounts = {

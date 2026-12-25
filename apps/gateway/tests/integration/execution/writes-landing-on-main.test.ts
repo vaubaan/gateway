@@ -76,7 +76,12 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     const branch = rightsOfType(rights, githubPlugin, 'branch');
     sortAccount(rig.root.store, github.id, {
       labels: {
-        prod: { when: ['name main'], rights: branch },
+        // main's write is the protected write, which every template asks; here it runs freely,
+        // so that a refusal below is the reach alone.
+        prod: {
+          when: ['name main'],
+          rights: { ...branch, 'github.protected-branch-write': branch['github.branch-write']! },
+        },
         dev: { when: ['name feat/*'], rights: branch },
       },
       account: rightsOfType(rights, githubPlugin, 'root'),

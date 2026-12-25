@@ -415,14 +415,14 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     // The account lists its repository, the root, and its branches: the labels hold branches.
     level: 'branch',
     labels: {
-      // The default branch: reads and pull requests into it run freely, a merge asks first,
-      // and nothing else is given on it (no push).
+      // The default branch: reads and pull requests into it run freely, a merge asks first
+      // (a write on a protected branch, github 9.0.0), and nothing else is given on it (no push).
       main: {
         when: ['identifier *:main'],
         rights: {
           'github.read-code': demoRight(500),
           'github.create-pr': demoRight(10),
-          'github.merge-protected': demoRight(10, 'approval'),
+          'github.protected-branch-write': demoRight(10, 'approval'),
         },
       },
       // Release branches are only read: the hotfix mission merges one into main, and reads

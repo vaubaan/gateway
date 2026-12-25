@@ -29,10 +29,14 @@ export const appRepo: Resource = {
   // SDK 6: discovery gives a branch its type and parent (execute.ts, branchResourceOf).
   type: 'branch',
   parent: 'acme/app',
+  fields: { protection: 'protected' },
   metadata: { repository: 'acme/app', default: true },
 };
 
-/** Branches of `acme/app` as discovery lists them, the default one named `main`. */
+/**
+ * Branches of `acme/app` as discovery lists them, the default one named `main`, which GitHub
+ * protects; the others unprotected.
+ */
 export function branchesOf(names: readonly string[]): Resource[] {
   return names.map((name) => ({
     service: 'github',
@@ -40,6 +44,7 @@ export function branchesOf(names: readonly string[]): Resource[] {
     displayName: name,
     type: 'branch',
     parent: 'acme/app',
+    fields: { protection: name === 'main' ? 'protected' : 'unprotected' },
     metadata: { repository: 'acme/app', default: name === 'main' },
   }));
 }

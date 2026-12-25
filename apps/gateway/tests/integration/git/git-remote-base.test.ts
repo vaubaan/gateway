@@ -123,8 +123,8 @@ describe('a new branch is reviewed from the branch it was built on', () => {
     // Built on v5, which it reads (risk model §2.1).
     expect([...((await lastPush())?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
-      'github.branch-write',
       'github.git-push',
+      'github.protected-branch-write',
       'github.read-code',
     ]);
   });
