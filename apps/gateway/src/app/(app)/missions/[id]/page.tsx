@@ -177,6 +177,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
               tool: request.tool,
               title: toolTitleOf(root.registry, request.tool),
               resource: request.resource_ref,
+              resource_name: request.resource_name,
             }
           : null,
         created_at: request.created_at,

@@ -269,6 +269,8 @@ describe('approval gate: refusal, decision, replay', () => {
         mission_log_id: result.mission_log_id,
         account_id: f.accountId,
         resource_ref: 'acme/app',
+        // Its name when it was decided (migration 0084): the head of the page reads it.
+        resource_name: 'app',
         tool: TOOL,
         arguments_hash: result.fingerprint,
         slices_executed: [slice],
@@ -295,6 +297,7 @@ describe('approval gate: refusal, decision, replay', () => {
         tool: TOOL,
         url: `https://gateway.example.com/r/${result.request_id}`,
         mission: { id: mission.id },
+        call: { tool: TOOL, resource: 'acme/app', resource_name: 'app' },
       });
       expect(view.call).toEqual({
         tool: TOOL,

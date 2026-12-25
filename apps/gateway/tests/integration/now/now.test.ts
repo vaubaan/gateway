@@ -109,6 +109,8 @@ describe('the home and the inbox: read models', () => {
         tool: 'github__merge_pull_request',
         title: 'Merge a pull request',
         resource: 'acme/app',
+        // The seeded entry is written without the writer that names it (migration 0084).
+        resource_name: null,
       });
       const view = await rig.root.requests.service.view(ada, item?.request.id ?? '');
       expect(view.outcome === 'ok' && view.view.request.call).toEqual(item?.request.call);

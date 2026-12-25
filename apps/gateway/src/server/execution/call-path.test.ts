@@ -93,14 +93,16 @@ describe('withCallPath — the writer that keeps the path', () => {
   const call = {
     kind: 'call',
     account_id: 'acc_1',
+    resource_ref: PROD,
     slices_executed: [],
     parts: [part(PROD, 'environment')],
   } as unknown as CallAuditEntry;
 
-  it('writes a decided call with its path, each resource with the name it has now', async () => {
+  it('writes a decided call with its path and its resource, each with the name it has now', async () => {
     const memory = new MemoryAuditWriter();
     await withCallPath(memory, { registry, accounts, onError: () => undefined }).write(call);
     expect(memory.entries[0]).toMatchObject({
+      resource_name: 'api/production',
       where: [
         { level: 'project', ref: PROJECT, name: 'api' },
         { level: 'environment', ref: PROD, name: 'api/production' },
@@ -108,7 +110,17 @@ describe('withCallPath — the writer that keeps the path', () => {
     });
   });
 
-  it('writes the entry as it is when there is no part, and when reading the path fails', async () => {
+  it('names a resource the account lists even on a call with no part, and no other', async () => {
+    const memory = new MemoryAuditWriter();
+    const writer = withCallPath(memory, { registry, accounts, onError: () => undefined });
+    await writer.write({ ...call, parts: null });
+    await writer.write({ ...call, parts: null, resource_ref: 'p-unlisted' });
+    expect(memory.entries[0]).toMatchObject({ resource_name: 'api/production' });
+    expect(memory.entries[0]).not.toHaveProperty('where');
+    expect(memory.entries[1]).toEqual({ ...call, parts: null, resource_ref: 'p-unlisted' });
+  });
+
+  it('writes the entry as it is with neither part nor resource, and when reading fails', async () => {
     const memory = new MemoryAuditWriter();
     const errors: unknown[] = [];
     const writer = withCallPath(memory, {
@@ -116,9 +128,10 @@ describe('withCallPath — the writer that keeps the path', () => {
       accounts: { ...accounts, getById: () => Promise.reject(new Error('locked')) },
       onError: (error) => errors.push(error),
     });
+    const bare = { ...call, parts: null, resource_ref: null };
     await writer.write(call);
-    await writer.write({ ...call, parts: null });
-    expect(memory.entries).toEqual([call, { ...call, parts: null }]);
+    await writer.write(bare);
+    expect(memory.entries).toEqual([call, bare]);
     expect(errors).toHaveLength(1);
   });
 });

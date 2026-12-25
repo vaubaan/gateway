@@ -19,6 +19,7 @@ import {
 } from '@/lib/vocabulary';
 import type { RequestAsker, RequestCall, RequestSummary, WaitingItem } from '@/server/requests';
 import { inboxRequestPath } from '@/server/requests/url';
+import { shortRef } from '@/lib/resource-ref';
 
 /** Who asks, as a page names them. */
 export interface Who {
@@ -65,16 +66,39 @@ export function permissionsOf(request: RequestSummary): string {
  */
 const RESOURCE = 'inline-block max-w-full [overflow-wrap:anywhere]';
 
+/**
+ * The resource a call resolved to: its name when the call was decided, its ref beside it in
+ * small type; no name known, the ref with its opaque ids shortened (`shortRef`), whole on hover.
+ */
+function CalledResource({ call }: { call: Pick<RequestCall, 'resource' | 'resource_name'> }) {
+  const { resource, resource_name: name } = call;
+  if (!resource) return null;
+  const short = shortRef(resource);
+  return (
+    <>
+      {' '}
+      ·{' '}
+      {name ? (
+        <span className={RESOURCE}>
+          {breakable(name)}{' '}
+          <Mono quiet title={resource}>
+            {short}
+          </Mono>
+        </span>
+      ) : (
+        <span className={RESOURCE} title={short === resource ? undefined : resource}>
+          {breakable(short)}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function CallHeadline({ call }: { call: RequestCall }) {
   return (
     <span data-testid="call-headline">
       {call.title ?? <Mono>{call.tool}</Mono>}
-      {call.resource && (
-        <>
-          {' '}
-          · <span className={RESOURCE}>{breakable(call.resource)}</span>
-        </>
-      )}
+      <CalledResource call={call} />
     </span>
   );
 }
@@ -125,18 +149,12 @@ function AskedHeadline({ request }: { request: WaitingItem['request'] }) {
       </span>
     );
   }
-  const resource = request.call?.resource;
   const label = request.label?.name;
   return (
     <span data-testid="action-headline">
       Action requested: {actionsAskedOf(request)}
       {label && <> in “{label}”</>}
-      {resource && (
-        <>
-          {' '}
-          · <span className={RESOURCE}>{breakable(resource)}</span>
-        </>
-      )}
+      {request.call && <CalledResource call={request.call} />}
     </span>
   );
 }

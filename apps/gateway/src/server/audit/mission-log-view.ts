@@ -213,6 +213,8 @@ export interface MissionLogOpenRequest {
    * finds on the entry in the activity; never the arguments or their fingerprint.
    */
   readonly resource_ref: string | null;
+  /** Its name when the call was decided (`audit.resource_name`); `null`: none known. */
+  readonly resource_name: string | null;
 }
 
 /** The calls of the current period under one label (`null`: no label). Not a budget. */
@@ -327,26 +329,28 @@ export class MissionLogViewService {
       open_requests: await Promise.all(
         requests
           .filter((r) => isDecidable(r, now))
-          .map(async (r) => ({
-            id: r.id,
-            sort: r.sort,
-            risk_id: r.riskId,
-            created_at: r.createdAt,
-            expires_at: r.expiresAt,
-            path: answers(r) ? inboxRequestPath(r.id) : null,
-            tool: r.sort === 'reset-counter' ? null : r.tool,
-            resource_ref:
+          .map(async (r) => {
+            const call =
               r.sort === 'approve-call' && r.tool && r.fingerprint
-                ? ((
-                    await store.audit.latestCall({
-                      missionId,
-                      tool: r.tool,
-                      argumentsHash: r.fingerprint,
-                      refusalCode: 'approval-required',
-                    })
-                  )?.resource_ref ?? null)
-                : null,
-          })),
+                ? await store.audit.latestCall({
+                    missionId,
+                    tool: r.tool,
+                    argumentsHash: r.fingerprint,
+                    refusalCode: 'approval-required',
+                  })
+                : null;
+            return {
+              id: r.id,
+              sort: r.sort,
+              risk_id: r.riskId,
+              created_at: r.createdAt,
+              expires_at: r.expiresAt,
+              path: answers(r) ? inboxRequestPath(r.id) : null,
+              tool: r.sort === 'reset-counter' ? null : r.tool,
+              resource_ref: call?.resource_ref ?? null,
+              resource_name: call?.resource_name ?? null,
+            };
+          }),
       ),
       agent_labels: await store.audit.agentLabels(missionId),
       label_activity: activity.map(labelActivityView),

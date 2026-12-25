@@ -247,6 +247,7 @@ describe('mission log view', () => {
       'expires_at',
       'id',
       'path',
+      'resource_name',
       'resource_ref',
       'risk_id',
       'sort',

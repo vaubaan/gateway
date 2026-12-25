@@ -11,7 +11,13 @@
  * yet ends its own chain, unnamed. Each step keeps the name the resource has when the call is
  * decided.
  */
-import type { AuditEntry, AuditPart, AuditWriter, CallPathStep } from '@vaubaan/gateway-core';
+import type {
+  AuditEntry,
+  AuditPart,
+  AuditWriter,
+  CallAuditEntry,
+  CallPathStep,
+} from '@vaubaan/gateway-core';
 import { rootTypeOf, type PluginRegistry, type ResourceType } from '@vaubaan/plugin-sdk';
 
 import type { AccountsRepo } from '../store';
@@ -83,9 +89,16 @@ export function callPath(
   return steps;
 }
 
+/** What the writer adds to a decided call: its path and the name of its resource. */
+interface Named {
+  readonly where: CallPathStep[] | null;
+  readonly resource_name: string | null;
+}
+
 /**
- * The stages' audit writer, writing each decided call with the path it named. The path is a
- * reading aid: a failure to build it never holds the entry back.
+ * The stages' audit writer, writing each decided call with the path it named and the name of
+ * the resource it resolved to (migration 0084), both as the account lists them when the call
+ * is decided. A reading aid: a failure to read them never holds the entry back.
  */
 export function withCallPath(
   audit: AuditWriter,
@@ -95,31 +108,45 @@ export function withCallPath(
     readonly onError: (error: unknown) => void;
   },
 ): AuditWriter {
-  async function pathOf(entry: AuditEntry): Promise<CallPathStep[] | null> {
-    if (entry.kind !== 'call' || entry.account_id === null) return null;
-    if (!entry.parts || entry.parts.length === 0) return null;
+  async function namesOf(entry: CallAuditEntry): Promise<Named | null> {
+    if (entry.account_id === null) return null;
+    const parts = entry.parts ?? [];
+    if (parts.length === 0 && entry.resource_ref === null) return null;
     const account = await deps.accounts.getById(entry.account_id);
-    const types = account ? deps.registry.get(account.service)?.plugin.resourceTypes : undefined;
-    if (!account || !types) return null;
-    const resources = (await deps.accounts.listResources(account.id)).map((r) => ({
+    if (!account) return null;
+    const resources: PathResource[] = (await deps.accounts.listResources(account.id)).map((r) => ({
       ref: r.ref,
       type: r.level,
       parentRef: r.parentRef,
       displayName: r.displayName,
     }));
-    const steps = callPath(types, entry.parts, resources);
-    return steps.length > 0 ? steps : null;
+    const types = deps.registry.get(account.service)?.plugin.resourceTypes;
+    const steps = types && parts.length > 0 ? callPath(types, parts, resources) : [];
+    const listed = resources.find((r) => r.ref === entry.resource_ref);
+    return {
+      where: steps.length > 0 ? steps : null,
+      resource_name: listed?.displayName || null,
+    };
   }
 
   return {
     async write(entry: AuditEntry): Promise<void> {
-      let where: CallPathStep[] | null = null;
+      if (entry.kind !== 'call') return audit.write(entry);
+      let named: Named | null = null;
       try {
-        where = await pathOf(entry);
+        named = await namesOf(entry);
       } catch (error) {
         deps.onError(error);
       }
-      await audit.write(where && entry.kind === 'call' ? { ...entry, where } : entry);
+      await audit.write(
+        named
+          ? {
+              ...entry,
+              ...(named.where ? { where: named.where } : {}),
+              ...(named.resource_name ? { resource_name: named.resource_name } : {}),
+            }
+          : entry,
+      );
     },
   };
 }

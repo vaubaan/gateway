@@ -15,10 +15,24 @@ import { DEFAULT_MIGRATIONS_DIR } from '../../../src/server/store/migrate.ts';
 /** The first migration that empties the 5.x label tables of the SDK 6 plugins. */
 export const RIGHTS_TO_SDK6 = 83;
 
-export function migrationsDirBefore(version: number): string {
+/**
+ * The migrations after 0083 that only add a column the store prepares a statement on when it
+ * opens: a store opened before 0083 needs them all the same. 0084: `audit.resource_name`.
+ */
+export const ADDITIVE_AFTER_RIGHTS: readonly number[] = [84];
+
+export function migrationsDirBefore(
+  version: number,
+  /**
+   * Later migrations kept all the same: those that only add a column the store's code reads
+   * when it opens (`ADDITIVE_AFTER_RIGHTS`), so the store opens on the older schema.
+   */
+  andAfter: readonly number[] = [],
+): string {
   const dir = mkdtempSync(join(tmpdir(), `migrations-before-${version}-`));
   for (const file of readdirSync(DEFAULT_MIGRATIONS_DIR)) {
-    if (/^\d{4}_.*\.sql$/.test(file) && Number(file.slice(0, 4)) < version) {
+    const at = Number(file.slice(0, 4));
+    if (/^\d{4}_.*\.sql$/.test(file) && (at < version || andAfter.includes(at))) {
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(dir, file));
     }
   }

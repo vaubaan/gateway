@@ -150,12 +150,24 @@ export interface RequestCall {
   /** `ServicePlugin.toolTitles`: "Merge a pull request"; `null` when the plugin gives none. */
   readonly title: string | null;
   /**
-   * The resource the refused call resolved to, as the audit recorded it
-   * (`resource_ref`: `acme-org/app`); `null` when the call names none, when the
-   * entry is gone, and on the reads that do not look it up (a list of answered
-   * requests, the answer to a decision).
+   * The ref of the resource the refused call resolved to, as the audit recorded it
+   * (`resource_ref`: `acme-org/app`, Railway's `9d6150be-…:1dc0622b-…`); `null` when the
+   * call names none, when the entry is gone, and on the reads that do not look it up (a list
+   * of answered requests, the answer to a decision).
    */
   readonly resource: string | null;
+  /**
+   * Its name when the call was decided (`audit.resource_name`, migration 0084:
+   * `api/production`); `null` when the account did not list it, or the entry predates it.
+   * A page heads the call with it, the ref beside it in small type.
+   */
+  readonly resource_name: string | null;
+}
+
+/** The resource a request's call resolved to: its ref and its name then (`null`: none known). */
+export interface CalledResource {
+  readonly ref: string;
+  readonly name: string | null;
 }
 
 export interface RiskBudgetLine {

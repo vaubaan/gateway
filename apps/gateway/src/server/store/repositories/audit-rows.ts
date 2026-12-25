@@ -20,6 +20,7 @@ export interface AuditRow {
   mission_log_id: string | null;
   account_id: string | null;
   resource_ref: string | null;
+  resource_name: string | null;
   where_json: string | null;
   tool: string | null;
   arguments_hash: string | null;
@@ -89,6 +90,7 @@ export const AUDIT_COLUMNS = [
   'delegated_client_id',
   'accepted_set_id',
   'parts_json',
+  'resource_name',
 ] as const satisfies readonly (keyof AuditRow)[];
 type AuditColumn = (typeof AUDIT_COLUMNS)[number];
 export const COLUMNS = AUDIT_COLUMNS.join(', ');
@@ -113,6 +115,7 @@ export function callParams(id: string, e: CallAuditEntry, acceptedSetId: string)
     mission_log_id: e.mission_log_id,
     account_id: e.account_id,
     resource_ref: e.resource_ref,
+    resource_name: e.resource_name ?? null,
     where_json: e.where ? toJson(e.where) : null,
     tool: e.tool,
     arguments_hash: e.arguments_hash,

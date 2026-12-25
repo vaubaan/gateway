@@ -71,6 +71,20 @@ describe('audit: the path of a call', () => {
     expect(column?.where_json).toBeNull();
   });
 
+  it('reads back the name the resource had when the call was decided, null when none was known (migration 0084)', async () => {
+    const named = await store.audit.append(call({ resource_name: 'web' }));
+    const unnamed = await store.audit.append(call());
+    const [readNamed, readUnnamed] = await Promise.all([
+      store.audit.getById(named.id),
+      store.audit.getById(unnamed.id),
+    ]);
+    if (readNamed?.kind !== 'call' || readUnnamed?.kind !== 'call') {
+      throw new Error('expected call records');
+    }
+    expect(readNamed.resource_name).toBe('web');
+    expect(readUnnamed.resource_name).toBeNull();
+  });
+
   it('refuses to read a path that is not one', async () => {
     const written = await store.audit.append(call({ where: WHERE }));
     store.db.exec('DROP TRIGGER audit_no_update');

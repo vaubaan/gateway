@@ -88,6 +88,8 @@ export interface AuditCallView {
   readonly token: AuditTokenRef | null;
   readonly account: AuditAccountRef | null;
   readonly resource_ref: string | null;
+  /** The name of `resource_ref` when the call was decided (migration 0084); `null`: none known. */
+  readonly resource_name: string | null;
   /** The path the call named, level by level (migration 0049); `null` before it or unread. */
   readonly where: readonly CallPathStep[] | null;
   readonly tool: string;
@@ -547,6 +549,7 @@ async function toView(
       token: tokenRef(record),
       account: record.account_id ? await names.account(record.account_id) : null,
       resource_ref: record.resource_ref,
+      resource_name: record.resource_name ?? null,
       where: record.where ?? null,
       tool: record.tool,
       arguments_hash: standing === 'responsible' ? record.arguments_hash : null,

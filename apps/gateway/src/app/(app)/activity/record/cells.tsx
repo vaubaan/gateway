@@ -6,6 +6,7 @@ import { Fragment } from 'react';
 
 import { AgentLabel, Avatar, Mono } from '@/components/ui';
 import { ACT_WORDS, ACTIVITY_WORDS, formatNumber } from '@/lib/vocabulary';
+import { shortRef } from '@/lib/resource-ref';
 import type { CatalogRisk } from '@/lib/missions/model';
 import type { AuditEntryView } from '@/server/audit';
 
@@ -121,11 +122,21 @@ export function On({ entry }: { entry: AuditEntryView }) {
     ...(steps.length > 0
       ? steps.map((step) => (
           <span key={step.level} title={`${step.word} ${step.ref}`} data-level={step.level}>
-            {step.name ?? <Mono>{step.ref}</Mono>}
+            {step.name ?? <Mono>{shortRef(step.ref)}</Mono>}
           </span>
         ))
       : entry.resource_ref
-        ? [<Mono key="ref">{entry.resource_ref}</Mono>]
+        ? [
+            entry.resource_name ? (
+              <span key="ref" title={entry.resource_ref}>
+                {entry.resource_name}
+              </span>
+            ) : (
+              <Mono key="ref" title={entry.resource_ref}>
+                {shortRef(entry.resource_ref)}
+              </Mono>
+            ),
+          ]
         : []),
   ];
   return (

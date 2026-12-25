@@ -201,8 +201,9 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   await expect(waiting).toContainText(MISSION);
   // The head of the row is what the agent wants to do and on what — the plugin's words for
   // the tool, the resource the call resolved to — and the permission it needs comes after.
+  // The resource by its name when the call was decided, its ref beside it in small type.
   await expect(waiting.getByTestId('call-headline')).toHaveText(
-    'Write a file on a branch · acme/app:feature/billing',
+    'Write a file on a branch · feature/billing acme/app:feature/billing',
   );
   await expect(waiting).toContainText('needs “Modify a GitHub Actions workflow');
   await expect(waiting).toContainText(`An agent with the key of ${E2E_APPROVER_USER.email}, on`);

@@ -73,12 +73,20 @@ export function parseParts(text: string | null): AuditPart[] | null {
   return value;
 }
 
-/** Where a call entry acted: the path it named (`where_json`) and its parts (`parts_json`). */
+/**
+ * Where a call entry acted: the name of its resource then (`resource_name`, migration 0084),
+ * the path it named (`where_json`) and its parts (`parts_json`).
+ */
 export function parsePlaces(row: {
+  readonly resource_name: string | null;
   readonly where_json: string | null;
   readonly parts_json: string | null;
-}): { where: CallPathStep[] | null; parts: AuditPart[] | null } {
-  return { where: parseWhere(row.where_json), parts: parseParts(row.parts_json) };
+}): { resource_name: string | null; where: CallPathStep[] | null; parts: AuditPart[] | null } {
+  return {
+    resource_name: row.resource_name,
+    where: parseWhere(row.where_json),
+    parts: parseParts(row.parts_json),
+  };
 }
 
 /** A distinct accepted set: its sorted members and its content address. */

@@ -10,7 +10,11 @@ import { ManualClock } from '../../../src/server/store/clock.ts';
 import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
 import { openStore, SetCatalogIndex, type Store } from '../../../src/server/store/index.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
-import { migrationsDirBefore, RIGHTS_TO_SDK6 } from '../../support/store/migrations-before.ts';
+import {
+  ADDITIVE_AFTER_RIGHTS,
+  migrationsDirBefore,
+  RIGHTS_TO_SDK6,
+} from '../../support/store/migrations-before.ts';
 import { StubEncryptor } from '../../support/store/testing.ts';
 
 const AT = '2026-12-01T08:00:00.000Z';
@@ -302,7 +306,7 @@ describe('migration 0048: labels replace environments', () => {
   });
 
   // Read as 0048 left them, in the 5.x tables 0083 empties for the SDK 6 plugins.
-  const migrationsDir = migrationsDirBefore(RIGHTS_TO_SDK6);
+  const migrationsDir = migrationsDirBefore(RIGHTS_TO_SDK6, ADDITIVE_AFTER_RIGHTS);
   function upgraded(): Store {
     store = openStore({
       path: MEMORY_PATH,

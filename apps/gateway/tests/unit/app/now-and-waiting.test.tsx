@@ -94,6 +94,7 @@ function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
       tool: 'github__merge_pull_request',
       title: 'Merge a pull request',
       resource: 'acme-org/app',
+      resource_name: null,
     },
     ...overrides,
   };
@@ -899,7 +900,12 @@ describe('the titles of what waits', () => {
     const untitled = waitingItem(
       approval({
         request: summary({
-          call: { tool: 'github__merge_pull_request', title: null, resource: null },
+          call: {
+            tool: 'github__merge_pull_request',
+            title: null,
+            resource: null,
+            resource_name: null,
+          },
         }),
       }),
     );
@@ -907,6 +913,44 @@ describe('the titles of what waits', () => {
     expect(text(html)).toBe('github__merge_pull_request');
     // In mono: an id a person may need to quote.
     expect(html).toMatch(/<code[^>]*>github__merge_pull_request<\/code>|class="[^"]*mono/i);
+  });
+
+  it('names the resource by its name when the call was decided, its ref beside it in small type', () => {
+    const ref = '9d6150be-44bd-4da4-bfe8-72522840f9d3:1dc0622b-59c7-4ece-b3cd-877d6412f23f';
+    const named = waitingItem(
+      approval({
+        request: summary({
+          call: {
+            tool: 'railway__railway-agent',
+            title: "Ask Railway's agent to act",
+            resource: ref,
+            resource_name: 'api/production',
+          },
+        }),
+      }),
+    );
+    const html = renderToStaticMarkup(<>{titleOf(named)}</>);
+    expect(text(html)).toBe("Ask Railway's agent to act · api/production 9d6150be…:1dc0622b…");
+    expect(html).toContain(`title="${ref}"`);
+  });
+
+  it('shortens an opaque ref with no name known, whole on hover', () => {
+    const ref = '9d6150be-44bd-4da4-bfe8-72522840f9d3:1dc0622b-59c7-4ece-b3cd-877d6412f23f';
+    const unnamed = waitingItem(
+      approval({
+        request: summary({
+          call: {
+            tool: 'railway__get-status',
+            title: 'Read the deployment status',
+            resource: ref,
+            resource_name: null,
+          },
+        }),
+      }),
+    );
+    const html = renderToStaticMarkup(<>{titleOf(unnamed)}</>);
+    expect(text(html)).toBe('Read the deployment status · 9d6150be…:1dc0622b…');
+    expect(html).toContain(`title="${ref}"`);
   });
 
   it('a request recorded without its call falls back on the permission', () => {
@@ -932,6 +976,7 @@ describe('the titles of a request for one more action', () => {
           tool: 'stripe__list_webhook_endpoints',
           title: 'List webhook endpoints',
           resource: 'acct_1Q2y/live',
+          resource_name: null,
         },
         mission: { id: 'mission-live', name: 'masterclass-live' },
         ...overrides,

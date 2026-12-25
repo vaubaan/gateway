@@ -67,6 +67,7 @@ import {
   type ReachFound,
   type ReachResourceView,
   type ViewResult,
+  type CalledResource,
 } from './request-shapes';
 import {
   claimPeriodOf,
@@ -640,8 +641,10 @@ export class RequestReads {
    * it on the audit entry of the refused call, keyed by the tool and the
    * fingerprint the request holds. `null` for a claim.
    */
-  private async resourceOf(request: RequestRecord): Promise<string | null> {
-    return (await this.refusedCallOf(request))?.resource_ref ?? null;
+  private async resourceOf(request: RequestRecord): Promise<CalledResource | null> {
+    const call = await this.refusedCallOf(request);
+    if (!call?.resource_ref) return null;
+    return { ref: call.resource_ref, name: call.resource_name ?? null };
   }
 
   /**
@@ -665,7 +668,7 @@ export class RequestReads {
     mission: { readonly id: string; readonly name: string },
     now: Date,
     /** `resourceOf(request)`, on the reads that head a page with the call. */
-    resource: string | null = null,
+    resource: CalledResource | null = null,
     /** "Sort this resource": the resource's name, on the reads that look it up. */
     resourceName: string | null = null,
   ): RequestSummary {
@@ -696,7 +699,8 @@ export class RequestReads {
           ? {
               tool: request.tool,
               title: toolTitleOf(this.deps.registry, request.tool),
-              resource,
+              resource: resource?.ref ?? null,
+              resource_name: resource?.name ?? null,
             }
           : null,
     };

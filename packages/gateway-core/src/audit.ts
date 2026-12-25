@@ -40,6 +40,11 @@ export interface CallAuditEntry {
   readonly account_id: string | null;
   readonly resource_ref: string | null;
   /**
+   * The display name of `resource_ref` on the account when the call was decided (migration
+   * 0084): set by the host's writer; absent or null when the account did not list it.
+   */
+  readonly resource_name?: string | null;
+  /**
    * The path the call named on the account, resource by resource from below the root
    * (`project` web, then `environment` production), as far as all its parts agree; each
    * with the name it had then. Set by the host's writer once the call is decided; absent or
