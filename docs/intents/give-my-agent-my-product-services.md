@@ -256,8 +256,9 @@ acceptance:
 
 ## Prepare a whole Meta campaign, paused, ready for review
 
-Spec: [meta-ads](../spec/meta-ads.md). Working assumptions P975 (one launch act, behind a yes) and
-P976 (Pages and Instagram accounts picked by the mission, uploads and audiences their own actions).
+Spec: [meta-ads](../spec/meta-ads.md). Decided P975: one launch act, behind one yes. Working
+assumption P976: Pages and Instagram accounts picked by the mission, uploads and audiences their
+own actions.
 
 ### Advertise as the Pages and Instagram accounts the mission picks
 
