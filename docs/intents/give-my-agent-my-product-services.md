@@ -363,6 +363,19 @@ acceptance:
 - A mission moved by the labels migration keeps every call it passed: each environment lands in the label its project was in (the migrated rules name `P` or `P:*`, `p` or `p/*`), whether the discovery comes before the migration or after it; putting production apart is then the owner's re-sort.
 - A call naming a project but no environment is decided on every environment of the project when Railway takes none (its services), refused with the environment to name when Railway takes one (its deployments, status and logs), and `create-project`, which names no project of the account, is decided on the root.
 
+### Put one Vercel project's production in its own label
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-mission-on-production-i-know-nothing-about
+spec: ../spec/gateway-risk-model.md#16-open-points
+acceptance:
+
+- A rule on an environment may also test its project's name ("project is shop and name is production"), and the placement reads that parent name on the listed environment and on a call's part alike (risk model §16, a rule on a parent's name)
+- On an account with two projects, a label holding only shop's production lets a deploy to shop's production and refuses one to the other project's production, word for word as a resource outside the mission
+- Until then the page says that such a rule decides nothing and what it would catch stays in Unsorted; an environment label is exact only on an account with one project, and the account page says so when it holds several
+- The plugin's default rules are unchanged: every production in Protected, the other environments in Work
+
 ### Sort my Outlook calendars into labels
 
 status: implemented

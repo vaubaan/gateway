@@ -123,6 +123,18 @@ requires: account, plugin, mission
 relieves: a-permission-that-silently-needs-a-label
 anchors: apps/gateway/src/server/accounts/correspondents-sorted.ts, apps/gateway/src/server/accounts/correspondents.ts, apps/gateway/src/server/accounts/correspondent-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/correspondents-section.tsx, packages/plugin-sdk/src/correspondents.ts, apps/gateway/tests/integration/accounts/correspondents-sorted-route.test.ts
 
+## Be told when a mail account has no recipient label yet
+
+status: proposed
+requires: account, plugin, label
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- A sending account (Brevo, Resend) whose rules sort no recipient into any label says so on its page, in its Correspondents section: no address or domain can be sent to until a recipient label is created there
+- The same words appear where a mission is created when it picks such an account, beside its send actions, and in the refusal an agent receives for a send to a recipient no label holds, with the account page's address
+- Creating a recipient label from the Correspondents section, which works today, removes the notice at once; nothing is created for the owner
+- An account that already holds a recipient label shows no notice
+
 ## Reach every unlabelled item, now and later
 
 status: deprecated
