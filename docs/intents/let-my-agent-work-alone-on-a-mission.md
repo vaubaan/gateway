@@ -280,6 +280,19 @@ relieves: a-mail-sent-to-a-client-without-me
 delivers: stopped-at-the-right-place, the-client-mail-stopped-and-shown-before-it-leaves
 spec: ../spec/vaubaan-gateway-03-authority.md#35-approving-a-call
 
+### Read the resources of a request and of the Activity by their names
+
+status: proposed
+requires: request, audit, part, resource
+delivers: stopped-at-the-right-place
+spec: ../spec/vaubaan-gateway-08-audit.md#8-audit
+acceptance:
+
+- The head of a request ("Ask Railway's agent to act · api/production"), its row in Waiting for you and the mission's waiting rows name the resource by the name it had when the call was decided, never by its ref alone; the ref stays readable in small type beside it
+- "Touches" lists each part as the action's label and the resource's name ("Redeploy a service · api/production"); the parts' technical form (action id, ref) stays one click away
+- The Activity's "Where" of an SDK 6 call shows account › each resource from the top of the tree down to the one the call named, each by its name, as far as all its parts agree
+- A resource the account no longer lists keeps the name written when the call was decided; a call decided with no name known shows its ref, a long opaque identifier shortened (`9d6150be…`) with the whole ref on hover
+
 ### Read a call whose argument is a whole file before I approve it
 
 status: implemented
