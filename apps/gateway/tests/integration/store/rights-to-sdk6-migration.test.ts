@@ -32,7 +32,8 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
         .right('gh-main', 'github.merge-protected', 'approval', 5, DAY)
         .right('gh-main', 'github.uncategorized-write')
         .right('gh-main', 'github.read-code', 'auto', 100, DAY);
-      s.migrate();
+      // 0083's rights alone: 0085 adds the protected write to a label that may hold main.
+      s.migrateThrough(83);
       expect(s.rightsOf('gh-main')).toEqual([
         { risk: 'github.branch-write', gate: 'approval', quota: 5, period: DAY },
         { risk: 'github.read-code', gate: 'auto', quota: 100, period: DAY },
@@ -277,7 +278,7 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
         const s = branchLabel(rules)
           .right('gh-l', 'github.feature-branch-write', 'auto', 500, DAY)
           .right('gh-l', 'github.merge-protected', 'approval', 50, 7 * DAY);
-        s.migrate();
+        s.migrateThrough(83);
         expect(s.rightsOf('gh-l')).toEqual([
           { risk: 'github.branch-write', gate: 'approval', quota: 50, period: 7 * DAY },
         ]);

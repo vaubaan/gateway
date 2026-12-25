@@ -485,8 +485,14 @@ describe('the dry-run report of migration 0083', () => {
     ]);
     expect(JSON.stringify(lines)).not.toMatch(/Work|Dev|Both|Anything/);
     s.migrate();
+    // 0083's rights: the protected write is 0085's (protected-branch-write-migration.test.ts).
     for (const label of ['gh-work', 'gh-dev', 'gh-both', 'gh-any']) {
-      expect(s.rightsOf(label).map((r) => r.risk)).toEqual(['github.branch-write']);
+      expect(
+        s
+          .rightsOf(label)
+          .map((r) => r.risk)
+          .filter((risk) => risk !== 'github.protected-branch-write'),
+      ).toEqual(['github.branch-write']);
     }
   });
 

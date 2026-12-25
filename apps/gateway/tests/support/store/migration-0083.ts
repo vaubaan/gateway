@@ -48,6 +48,15 @@ export class StoreBefore0083 {
     runMigrations(this.db, this.shipped, this.clock);
   }
 
+  /** Runs every shipped migration up to `version` (a later migration of rights, say). */
+  migrateThrough(version: number): void {
+    runMigrations(
+      this.db,
+      this.shipped.filter((m) => m.version <= version),
+      this.clock,
+    );
+  }
+
   account(id: string, service: string): this {
     this.run(
       `INSERT INTO accounts (id, service, display_name, status, created_at, updated_at)
