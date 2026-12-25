@@ -197,6 +197,8 @@ export interface MigrationSection {
   readonly before: readonly ReportLine[];
   readonly after: readonly ReportLine[];
   readonly stopped: readonly string[];
+  /** What it takes away by design (`MigrationReport.losses`): never a reason to stop. */
+  readonly losses?: readonly string[];
   /** How long the migration took on the copy, when it ran (not when its guard stopped it). */
   readonly ms?: number;
 }
@@ -285,6 +287,7 @@ export function dryRun(
         before: was,
         after: is,
         stopped: report ? report.stopped(was, is) : [],
+        losses: report?.losses?.(was, is) ?? [],
         ms,
       });
     } catch (err) {
@@ -337,7 +340,20 @@ export function formatOutcome(outcome: DryRunOutcome): string {
   if (outcome.plugins !== undefined) out.push('', ...formatPluginsAtStart(outcome.plugins));
   if (outcome.health !== undefined) out.push('', ...formatHealth(outcome.health));
   out.push('');
-  if (outcome.stopped.length === 0) out.push('Verdict: may go on.');
-  else out.push('Verdict: STOPPED', ...outcome.stopped.map((r) => `  - ${r}`));
+  const losses = outcome.sections.flatMap((s) =>
+    (s.losses ?? []).map((loss) => `${s.label}: ${loss}`),
+  );
+  if (losses.length > 0) {
+    out.push(
+      'Decided losses, taken away by design and not a reason to stop:',
+      ...losses.map((l) => `  - ${l}`),
+      '',
+    );
+  }
+  if (outcome.stopped.length > 0) {
+    out.push('Verdict: STOPPED', ...outcome.stopped.map((r) => `  - ${r}`));
+  } else if (losses.length > 0) {
+    out.push('Verdict: may go on, with the decided losses above.');
+  } else out.push('Verdict: may go on.');
   return out.join('\n');
 }

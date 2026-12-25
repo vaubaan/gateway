@@ -34,6 +34,12 @@ export interface MigrationReport {
    */
   stopped(before: readonly ReportLine[], after: readonly ReportLine[]): readonly string[];
   /**
+   * What this migration takes away by design, decided before the release (0083: the rights that
+   * served in 5.x and drop): said apart from the reasons to stop, never one. Each a line's label
+   * and its count; empty or absent when it takes nothing away.
+   */
+  losses?(before: readonly ReportLine[], after: readonly ReportLine[]): readonly string[];
+  /**
    * Why this migration cannot even run on this gateway, read on the copy before it runs: its own
    * guard would stop it (and the start of the gateway with it). The dry run then stops there,
    * the migration not run, each reason naming what blocks — ids and counts, never a name.

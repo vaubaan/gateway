@@ -105,6 +105,9 @@ const SERVED_FATES: Readonly<Record<string, string>> = {
   'qualified-narrow': 'qualified on a narrower label',
 };
 
+/** A per-plugin total of `SERVED_FATES`, not its per-mission detail. */
+const SERVED_DROP = /^[a-z][a-z0-9-]* rights that served in 5\.x and drop, [^:]+$/;
+
 /** The fates of a stored right the report names, by the line it goes on. */
 const FATES: Readonly<Record<string, string>> = {
   kept: 'rights kept',
@@ -513,6 +516,12 @@ export const REPORT_0083: MigrationReport = {
     after
       .filter((line) => line.value !== 0)
       .map((line) => `${line.label}: ${line.value} after, 0 expected`),
+  // The rights that served in 5.x and drop, one total per plugin and fate: narrowings the
+  // migration decides (lot 7, Vercel's deploy and env-var writes on a narrower label), never a stop.
+  losses: (before) =>
+    before
+      .filter((line) => SERVED_DROP.test(line.label))
+      .map((line) => `${line.label}: ${line.value}`),
   prepare: (exec: Exec): void => {
     for (const sql of prepareStatements()) exec(sql);
   },

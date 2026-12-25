@@ -132,7 +132,7 @@ describe('the plugins at start of the migration dry run', () => {
       [
         `## Plugins at start (plugin SDK ${SDK_VERSION})`,
         `  acme, 2 accounts: SET ASIDE: installed 1.0.0, refused by this gateway's SDK (${REFUSED_COMPLAINT}), and the catalog version this release knows is that same 1.0.0`,
-        '  notion, 1 account: 1.0.0 from the catalog, downloaded at the start',
+        '  notion, 1 account: 1.0.0 from the catalog, downloaded at the start, assumed to load: its SDK range is read only at the start',
         '  ssh, 1 account: compiled 1.0.0 loads',
       ].join('\n'),
     );
@@ -151,7 +151,7 @@ describe('the plugins at start of the migration dry run', () => {
     });
     expect(code).toBe(EXIT_OK);
     expect(out).toContain(
-      `  acme, 2 accounts: installed 1.0.0, refused by this gateway's SDK (${REFUSED_COMPLAINT}): replaced by 1.1.0 from the catalog, downloaded at the start`,
+      `  acme, 2 accounts: installed 1.0.0, refused by this gateway's SDK (${REFUSED_COMPLAINT}): replaced by 1.1.0 from the catalog, downloaded at the start, assumed to load: its SDK range is read only at the start`,
     );
     expect(out).toContain('Verdict: may go on.');
   }, 60_000);

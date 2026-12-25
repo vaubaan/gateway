@@ -156,6 +156,27 @@ describe('the dry-run report of migration 0083', () => {
     expect(valueOf(lines, 'github rights outside their label level, dropped')).toBe(2);
   });
 
+  it('says the rights that served in 5.x and drop as decided losses, apart from the verdict, never a stop', () => {
+    const s = new StoreBefore0083()
+      .account('vc', 'vercel')
+      .root('vc-root', 'vc')
+      .label('vc-web', 'vc', 'web', 'project')
+      .right('vc-web', 'vercel[prod].deploy')
+      .right('vc-web', 'vercel.read-project')
+      .mission('m', 'vc')
+      .pick('m', 'vc', 'vc-web');
+    const outcome = run(s);
+    expect(outcome.stopped).toEqual([]);
+    expect(formatOutcome(outcome)).toContain(
+      [
+        'Decided losses, taken away by design and not a reason to stop:',
+        '  - 0083_rights_to_sdk6: vercel rights that served in 5.x and drop, qualified on a narrower label: 1',
+        '',
+        'Verdict: may go on, with the decided losses above.',
+      ].join('\n'),
+    );
+  });
+
   it('counts a Stripe right kept on its label, and one on a label sorting more as served and dropped', () => {
     const s = new StoreBefore0083()
       .account('st', 'stripe')

@@ -283,6 +283,7 @@ acceptance:
 - Its report names each migration it applied and, for those that move people, tokens or requests, the counts before and after, with the ids of accounts and missions at most, never a name, a resource identifier, an address or a secret; a reason to stop is one line per account and cause.
 - A right the migration drops that let calls pass before is counted per mission and account, so the owner decides on a loss with the numbers of the run.
 - A migration that would widen an access (a person reaching an account or a mission they did not reach) or lose a working key marks the report STOPPED and the command exits non-zero, so the release does not go on that gateway.
+- What a migration takes away by design (rights it drops as decided before the release) is listed apart, above the verdict, as decided losses: never a reason to stop, and the verdict says it goes on with them.
 
 ## See on a copy which plugins a release would load
 
@@ -292,7 +293,7 @@ relieves: an-update-that-breaks-on-a-monday
 acceptance:
 
 - The rehearsal of a release's migrations also reads, for each service that has accounts on the copy, the plugin version the new image's start would take. That is the compiled one, a pin, the version installed in the copy's data directory, or the catalog version the release knows. For each service it prints the version, how many accounts hold it, and one of: loads, replaced by the version the release knows, or set aside, with the SDK's first complaint. It never prints an account's name, an identifier or a secret.
-- It checks the installed archives with the new image's loader, offline. A version the start would have to download is checked against the release's pin only, and reads "downloaded at the start".
+- It checks the installed archives with the new image's loader, offline. A version the start would have to download is checked against the release's pin only, and reads "downloaded at the start, assumed to load": its SDK range is read only at the start.
 - A service the start would set aside marks the report STOPPED and the command exits non-zero, so the release does not go on that gateway before its plugin is published.
 - When a migration stops the rehearsal, the plugins are still read, on the schema the copy reached, and the section says so.
 

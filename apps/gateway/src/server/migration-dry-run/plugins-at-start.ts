@@ -253,6 +253,13 @@ function verdictOf(
   };
 }
 
+/**
+ * A version the start downloads is known here by its number only (`catalog-versions.json`): its
+ * SDK range is read at the start, which may still refuse it (`sdk-out-of-range`). The release's
+ * own pins are proven to load by `release:check-pins`; a preview image's are not.
+ */
+const ASSUMED = ', assumed to load: its SDK range is read only at the start';
+
 const accountsWord = (n: number) => `${n} ${n === 1 ? 'account' : 'accounts'}`;
 
 function lineOf({ service, accounts, verdict }: ServiceAtStart): string {
@@ -261,9 +268,9 @@ function lineOf({ service, accounts, verdict }: ServiceAtStart): string {
     case 'loads':
       return `${head}${verdict.from} ${verdict.version} loads`;
     case 'replaced':
-      return `${head}installed ${verdict.from}, ${verdict.why}: replaced by ${verdict.to} from the catalog, downloaded at the start`;
+      return `${head}installed ${verdict.from}, ${verdict.why}: replaced by ${verdict.to} from the catalog, downloaded at the start${ASSUMED}`;
     case 'downloaded':
-      return `${head}${verdict.version} from the catalog, downloaded at the start`;
+      return `${head}${verdict.version} from the catalog, downloaded at the start${ASSUMED}`;
     case 'set-aside':
       return `${head}SET ASIDE: ${verdict.why}`;
   }

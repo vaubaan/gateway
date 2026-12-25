@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 ---
 
 # Migration dry run — handbook
@@ -53,7 +53,12 @@ vaubaan-entrypoint node apps/gateway/migration-dry-run.mjs --db /copy/store.sqli
 ```
 
 Exit 0 with "Verdict: may go on." lets the release go on; exit 65 with "Verdict: STOPPED" and its
-reasons blocks it on that gateway until someone reads why. Paste the standard output back as it
+reasons blocks it on that gateway until someone reads why. What a migration takes away by design
+(0083: the rights that served in 5.x and drop, Vercel's deploy and env-var writes on a narrower
+label) is listed above the verdict under "Decided losses", and the verdict then reads "may go on,
+with the decided losses above": read them, they are never a reason to stop. A real failure (a
+failed migration, an access widened, a working key lost, a service set aside, a copy that fails its
+checks) is always under STOPPED. Paste the standard output back as it
 is: it holds no data of the gateway's users.
 
 ## Invariants
@@ -77,7 +82,9 @@ is: it holds no data of the gateway's users.
   `installedDirFor`); else a pin that loads; else an outgrown or refused installed version,
   replaced by the version the release pins unless it is that same version (alpha.52 pinned the
   Brevo 1.0.0 it refused); else the compiled plugin; else the pinned catalog version, which reads
-  "downloaded at the start", never fetched nor checked. Nothing is recorded, audited or
+  "downloaded at the start, assumed to load": never fetched nor checked, known by its number only,
+  so a preview image's pin the start would refuse (`sdk-out-of-range`) still reads so; a release's
+  pins are proven to load by `release:check-pins`. Nothing is recorded, audited or
   signature-checked. A service set aside, or a pin that stops the start, makes the run STOPPED.
   It reads only `accounts` and `plugin_versions`, which a migration that failed or was blocked
   leaves as they were: it is read at the schema reached all the same, its first note saying so
@@ -94,7 +101,8 @@ In the commit that adds a migration which moves people, tokens or requests: an e
 on the tables it meets: an earlier migration of the same release has already run) and `after`
 (just after it, before the next one), and `stopped` returning a fixed sentence with
 numbers for each condition that must block the release — an access widened (a person reaching an
-account or a mission they did not reach), a working key lost. Its test seeds a store at the last
+account or a mission they did not reach), a working key lost. What the migration takes away by
+design goes to `losses`, never to `stopped`: its lines are listed apart, above the verdict. Its test seeds a store at the last
 migration before it, with distinctive names, and checks the verdict and that no name reaches the
 report.
 
