@@ -22,6 +22,7 @@ import { githubExamples } from './examples.ts';
 import { githubMissionCard } from './mission-card.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { GITHUB_ICON, GITHUB_ICON_COLOR } from './icon.ts';
+import { githubAccountSettings } from './settings.ts';
 import { githubToolTitles } from './tool-titles.ts';
 import { githubTools } from './tools.ts';
 
@@ -38,7 +39,7 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  version: '8.0.0',
+  version: '8.1.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
@@ -53,6 +54,7 @@ export const githubPlugin = definePlugin({
   toolTitles: githubToolTitles,
   examples: githubExamples,
   credential: githubCredential,
+  accountSettings: githubAccountSettings,
   resourceTypes: githubResourceTypes,
   actions: githubActions,
   toolActions: githubToolActions,

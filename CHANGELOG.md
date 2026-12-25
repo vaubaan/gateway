@@ -9,6 +9,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- A GitHub account's setting "Files a push may change" (GitHub 8.1.0): a git push of more than 300 files per ref is reviewed when the owner raises it, up to 5000; the review lists the changed paths by comparing the two trees, past the 300 GitHub's comparison lists.
+
 ## [2.0.0-alpha.55] - 2026-12-24
 
 Release R3: the gateway runs the plugin SDK 6.0.0 and only it. 2.0.0-alpha.55 is the R3

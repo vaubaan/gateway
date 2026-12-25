@@ -50,7 +50,8 @@ import { pushedRef, type GitRefKind } from './git-call.ts';
 import { targetOf } from './git-credential.ts';
 import { branchHeads, missionBranchHeads } from './git-heads.ts';
 import { workflowPathsOfCommit } from './git-inspect.ts';
-import { ANCESTORS_PAGE_SIZE, COMPARE_MAX_FILES, GithubRest, type Comparison } from './git-rest.ts';
+import { ANCESTORS_PAGE_SIZE, GithubRest, type Comparison } from './git-rest.ts';
+import { raiseFilesHint } from './settings.ts';
 
 /** Commits of one push read one by one for workflow changes (one request each). */
 export const COMMITS_REVIEWED_MAX = 100;
@@ -261,10 +262,11 @@ async function wholeHistory(rest: GithubRest, head: string, label: string): Prom
       reason: `${label} cannot be reviewed: GitHub did not list the files of ${head.slice(0, 12)}`,
     };
   }
-  if (files.length >= COMPARE_MAX_FILES) {
+  const max = rest.maxFiles;
+  if (files.length > max) {
     return {
       ok: false,
-      reason: `${label} is too large to review as the first branch of the repository (${COMPARE_MAX_FILES} or more files); ${smaller}`,
+      reason: `${label} is too large to review as the first branch of the repository (${files.length} files, more than ${max}); ${smaller}${raiseFilesHint(max)}`,
     };
   }
   // Oldest first, as the compare API lists them.

@@ -604,8 +604,8 @@ describe('review', () => {
       expect(fetch.calls.some((c) => c.url.includes('/git/trees/'))).toBe(false);
     });
 
-    test('of 300 files or more is refused with what to do', async () => {
-      const many = Array.from({ length: 300 }, (_, i) => `f${i}`);
+    test('of more than 300 files is refused with what to do', async () => {
+      const many = Array.from({ length: 301 }, (_, i) => `f${i}`);
       const fetch = mockFetch(empty([NEW], many));
       const reviewed = await review(executeCtx(fetch), 'acme/app', [
         { ref: 'refs/heads/main', old: null, new: NEW },
@@ -613,8 +613,19 @@ describe('review', () => {
       expect(reviewed).toEqual({
         ok: false,
         reason:
-          'refs/heads/main is too large to review as the first branch of the repository (300 or more files); push an earlier commit first (git push origin <commit>:refs/heads/main), then the rest',
+          'refs/heads/main is too large to review as the first branch of the repository (301 files, more than 300); push an earlier commit first (git push origin <commit>:refs/heads/main), then the rest, or raise the GitHub account\'s setting "Files a push may change" (now 300, at most 5000) on its page',
       });
+    });
+
+    test('of more than 300 files is reviewed when the account allows as many', async () => {
+      const many = Array.from({ length: 301 }, (_, i) => `f${i}`);
+      const fetch = mockFetch(empty([NEW], many));
+      const reviewed = await review(
+        executeCtx(fetch, undefined, { settings: { push_review_max_files: '400' } }),
+        'acme/app',
+        [{ ref: 'refs/heads/main', old: null, new: NEW }],
+      );
+      expect(reviewed).toMatchObject({ ok: true, updates: [{ files: [...many].sort() }] });
     });
   });
 

@@ -7,7 +7,7 @@ tracks:
   - packages/plugin-sdk/src/git/
   - plugins/github/src/
   - apps/gateway/src/server/store/repositories/pending-refs.ts
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 ---
 
 # Git remote — handbook
@@ -66,6 +66,12 @@ plugin: [services/github](services/github.md).
 ## Traps
 
 - The Next proxy's matcher excludes `/git/`: it would buffer and cut packs.
+- GitHub's compare API lists at most 300 files and gives no further page of them. A ref
+  reaching 300 is refused unless the GitHub account's setting "Files a push may change"
+  (`push_review_max_files`, `github/src/settings.ts`, 300 to 5000, read at each push) allows
+  more; the review then lists the paths itself from the merge base's tree and the head's
+  (`GithubRest.changedPaths`, two `?recursive=1` reads), and a tree GitHub truncates refuses the
+  push. Commit bounds do not move with it.
 - Every URL the instance gives (catalog `git_remote`, kit, the GitHub card of the mission page,
   Reference) comes from `gitRemoteBase` / `gitRemoteUrl` in `git/paths.ts`
   (the catalog's through `ExecutionModuleDeps.gitRemoteUrl`, passed in by
@@ -91,7 +97,7 @@ plugin: [services/github](services/github.md).
   comparing with it answers 404, which used to refuse the first push as
   "no history in common". With no `refs/heads/*` at GitHub, a create is
   reviewed against nothing — every commit of its history, every path of its
-  tip's tree (`?recursive=1`) — under the same 100-commit / 300-file limits.
+  tip's tree (`?recursive=1`) — under the same 100-commit limit and the account's file limit.
   An empty initial commit (`--allow-empty`) has git's empty tree
   (`4b825dc6…`): it counts no file and GitHub is not asked to list it.
 - A push's creations are read on the refs GitHub advertises (`TemporaryRefs.advertised()`,

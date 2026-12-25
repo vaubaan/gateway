@@ -26,6 +26,7 @@ import { normalizeMode, type GitTreeEntry } from '@vaubaan/plugin-sdk/git';
 import { GITHUB_API_BASE, githubApiHeaders } from './api.ts';
 import type { RepoTarget } from './call.ts';
 import { githubTokenOf } from './credential.ts';
+import { pushReviewMaxFilesOf, raiseFilesHint } from './settings.ts';
 
 /** GitHub's compare API lists at most this many files ; a longer list is truncated. */
 export const COMPARE_MAX_FILES = 300;
@@ -227,19 +228,60 @@ export class GithubRest {
     const commits = numberOr(answer.total_commits, aheadBy ?? 0);
     const shas = shasOf(answer.commits);
     const status = typeof answer.status === 'string' ? answer.status : 'unknown';
-    if (
-      files.length >= COMPARE_MAX_FILES ||
-      commits > COMPARE_MAX_COMMITS ||
-      shas.length < Math.min(commits, COMPARE_MAX_COMMITS)
-    ) {
+    if (commits > COMPARE_MAX_COMMITS || shas.length < Math.min(commits, COMPARE_MAX_COMMITS)) {
       return {
         ok: false,
-        reason: `${label} is too large to review (${files.length >= COMPARE_MAX_FILES ? `${COMPARE_MAX_FILES} or more files` : `more than ${COMPARE_MAX_COMMITS} commits`}); push it in smaller parts`,
+        reason: `${label} is too large to review (more than ${COMPARE_MAX_COMMITS} commits); push it in smaller parts`,
         status,
         commits,
       };
     }
-    return { ok: true, status, commits: aheadBy ?? commits, shas, files: pathsOf(files) };
+    if (files.length < COMPARE_MAX_FILES) {
+      return { ok: true, status, commits: aheadBy ?? commits, shas, files: pathsOf(files) };
+    }
+    // GitHub's list stops at 300: past it, the paths are the two trees compared, when the
+    // account allows more (`push_review_max_files`).
+    const max = this.maxFiles;
+    const tooLarge = (said: string) => ({
+      ok: false as const,
+      reason: `${label} is too large to review (${said}); push it in smaller parts${raiseFilesHint(max)}`,
+      status,
+      commits,
+    });
+    if (max <= COMPARE_MAX_FILES) return tooLarge(`${COMPARE_MAX_FILES} or more files`);
+    const mergeBase = isRecord(answer.merge_base_commit) ? answer.merge_base_commit.sha : undefined;
+    const paths = typeof mergeBase === 'string' ? await this.changedPaths(mergeBase, head) : null;
+    if (paths === null) {
+      return {
+        ok: false,
+        reason: `${label} cannot be reviewed: GitHub did not list every file of its ${COMPARE_MAX_FILES} or more (a tree too large to list); push it in smaller parts`,
+        status,
+        commits,
+      };
+    }
+    if (paths.length > max) return tooLarge(`${paths.length} files, more than ${max}`);
+    return { ok: true, status, commits: aheadBy ?? commits, shas, files: paths };
+  }
+
+  /** The files a pushed ref may change on this account (`push_review_max_files`). */
+  get maxFiles(): number {
+    return pushReviewMaxFilesOf(this.ctx);
+  }
+
+  /**
+   * The paths whose entry differs between two commits' trees, read whole (`?recursive=1`):
+   * added, removed, changed, or of another mode, a renamed file under both names; sorted.
+   * `null` when either commit or tree cannot be read whole.
+   */
+  async changedPaths(from: string, to: string): Promise<readonly string[] | null> {
+    const [a, b] = await Promise.all([this.gitObject(from), this.gitObject(to)]);
+    if (a?.kind !== 'commit' || b?.kind !== 'commit') return null;
+    const [before, after] = await Promise.all([this.treeEntries(a.tree), this.treeEntries(b.tree)]);
+    if (before === null || after === null) return null;
+    const changed = new Set<string>();
+    for (const [path, entry] of after) if (before.get(path) !== entry) changed.add(path);
+    for (const path of before.keys()) if (!after.has(path)) changed.add(path);
+    return [...changed].sort();
   }
 
   /**
@@ -320,6 +362,15 @@ export class GithubRest {
    * `null` when GitHub holds no such tree or truncated its listing.
    */
   async treePaths(sha: string): Promise<readonly string[] | null> {
+    const entries = await this.treeEntries(sha);
+    return entries === null ? null : [...entries.keys()].sort();
+  }
+
+  /**
+   * Every non-directory entry of a tree and its subtrees, path to `<mode> <sha>`;
+   * `null` when GitHub holds no such tree or truncated its listing.
+   */
+  private async treeEntries(sha: string): Promise<ReadonlyMap<string, string> | null> {
     const answer = await this.readUnlessAbsent(
       `/git/trees/${encodeURIComponent(sha)}?recursive=1`,
       'github GET git/trees',
@@ -328,12 +379,12 @@ export class GithubRest {
     );
     if (answer === null || answer.sha !== sha || answer.truncated === true) return null;
     if (!isList(answer.tree)) return null;
-    const paths: string[] = [];
+    const entries = new Map<string, string>();
     for (const e of answer.tree) {
       if (!isRecord(e) || typeof e.path !== 'string' || typeof e.type !== 'string') return null;
-      if (e.type !== 'tree') paths.push(e.path);
+      if (e.type !== 'tree') entries.set(e.path, `${String(e.mode)} ${String(e.sha)}`);
     }
-    return paths.sort();
+    return entries;
   }
 
   /** The paths one commit changes against its first parent; `null` when GitHub truncated the list. */

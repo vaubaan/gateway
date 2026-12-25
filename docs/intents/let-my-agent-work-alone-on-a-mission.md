@@ -81,8 +81,9 @@ spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
 
 ### Let my agent push a change of more than 300 files when I raise the GitHub account's limit
 
-status: proposed
+status: implemented
 requires: mission-token, mission
+anchors: plugins/github/src/settings.ts, plugins/github/src/git-rest.ts, plugins/github/src/git-review.ts, plugins/github/tests/unit/git-rest.test.ts, plugins/github/tests/unit/git-moves.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
 acceptance:

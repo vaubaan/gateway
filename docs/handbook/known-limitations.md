@@ -38,7 +38,7 @@ in the change that removes it.
 - **Railway: no logs of a named deployment, no continued agent conversation**: `deploymentId` and `threadId` cannot be bound to the mission's project, so both are refused. → [railway](services/railway.md)
 - **Railway: `railway-agent` cannot be bound**: Railway's own agent acts with the whole credential; the gateway requires four actions at once (`railway.agent-action` on the account; `deploy`, `upsert-variable` and `bulk-variables-replace` on each environment) but cannot see what it does (threat model A18). → [railway](services/railway.md)
 - **An administrative act and its audit entry are two writes**: if the entry fails, the request fails but the act stands. A call's entry is written before its answer. → [audit](audit.md)
-- **Git: a push larger than GitHub's compare API lists (300 files, 250 commits per ref) or bringing more than 100 commits is refused**, to be split. `--atomic`, push options, signed pushes and Git LFS are not served. → [git-remote](git-remote.md)
+- **Git: a push changing more files than the GitHub account allows (300 by default, its setting "Files a push may change" raises it to 5000), bringing more than 250 commits per ref or more than 100 commits in all is refused**, to be split. `--atomic`, push options, signed pushes and Git LFS are not served. → [git-remote](git-remote.md)
 
 ## One process
 
