@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.56] - 2026-12-25
+
 ### Upgrade notes
 
 - **Meta Ads 3.0.0: generate a new System User token to prepare whole campaigns.** The token now
@@ -16,8 +18,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   beside `ads_read` and `ads_management`, and each Page the ads show under must be assigned to
   the system user with the task Advertise. An older token still reads and steers ads, but lists no
   Page, so no creative can be built.
-
 - **GitHub 9.0.0: protected-branch writes, migration 0085.** Migration 0085 gives `github.protected-branch-write`, with the same ask and limit as `github.branch-write`, to every label that holds `github.branch-write` and may hold a protected branch, such as the Protected label. It gives it to no other label, so nothing widens. A label whose rules keep protected branches out, such as Work, now writes working branches only. Owners see the new action on those labels and in requests. The dry run counts the labels given it, and lists the labels left without it as its one loss.
+- **A push to a protected branch or to a new branch now always asks.** GitHub 9.0.0 puts a write
+  on the default branch, on a branch GitHub protects and on a branch the account does not list
+  yet behind `github.protected-branch-write`, which every template asks for; a branch a push
+  creates is treated as protected until discovery lists it, a few seconds after.
+- **Until 2.0.0-alpha.56 is installed, a plugin page may say a newer version needs a newer
+  gateway.** GitHub 9.0.0, Supabase 8.2.0, Vercel 6.2.0, Railway 8.2.0, Cloudflare DNS 6.2.0 and
+  Upstash Redis 6.1.0 are built for plugin SDK 6.1.0; an older gateway keeps the versions it runs.
 
 ### Added
 
@@ -5688,7 +5696,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.55...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.56...HEAD
+[2.0.0-alpha.56]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.55...v2.0.0-alpha.56
 [2.0.0-alpha.55]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.54...v2.0.0-alpha.55
 [2.0.0-alpha.54]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.53...v2.0.0-alpha.54
 [2.0.0-alpha.53]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...v2.0.0-alpha.53
