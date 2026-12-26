@@ -1,6 +1,6 @@
 ---
 title: A Meta Page and an Instagram account are resources the mission picks
-status: proposed
+status: accepted
 date: 2026-12-25
 author: Renaud Pelissier (product owner), drafted with Claude
 ---

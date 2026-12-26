@@ -6,7 +6,7 @@ status: draft
 # Meta Ads service — spec
 
 > **Status:** draft, 2026-12-01; budget sharing 2026-12-19; whole campaigns 2026-12-25 (launch
-> decided, P975; Pages, imports and audiences on the working assumption P976, §10). _What_ the Meta Ads service exposes and _why_; _how_:
+> decided, P975; Pages, imports and audiences decided 2026-12-26, P976, §10). _What_ the Meta Ads service exposes and _why_; _how_:
 > the [Meta Ads handbook](../handbook/services/meta-ads.md). Vocabulary:
 > [vaubaan-gateway](./vaubaan-gateway.md) §0; risk model:
 > [gateway-risk-model](./gateway-risk-model.md).
@@ -197,12 +197,12 @@ Review of a Vaubaan app.
 - **The ceilings are list metadata** (`["50"]`): the account page does not say their unit; the
   connect guide and the refusal do.
 
-## 10. Decisions and working assumptions
+## 10. Decisions
 
 - **P975, decided by the owner on 2026-12-25** — a campaign is launched by one act,
   `launch_campaign`, under `activate`, that activates the campaign, its ad sets and its ads: one
   yes for the whole campaign. `activate` keeps activating one object.
-- **P976, working assumption opened on 2026-12-25** — Pages and Instagram accounts are resources a
+- **P976, decided by the owner on 2026-12-26** — Pages and Instagram accounts are resources a
   mission picks (§3.2); imports have their own action and daily limit, images in capped base64 and
-  videos by an address Meta fetches, never the gateway; audiences have their own read action. This
-  spec is written on it until the owner answers.
+  videos by an address Meta fetches, never the gateway; audiences have their own read action. ADR
+  [a-meta-page-is-a-resource-the-mission-picks](../decisions/a-meta-page-is-a-resource-the-mission-picks.md).
