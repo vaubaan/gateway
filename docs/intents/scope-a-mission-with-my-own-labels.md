@@ -159,6 +159,18 @@ acceptance:
 - A GitHub discovery that reaches its page cap (1,000 branches) fails, saying the repository has more branches than it reads, instead of returning the branches it read.
 - After such a discovery no branch of the account goes stale, and the start's cleaning removes none.
 
+## Be told why a service listed none of a resource type
+
+status: proposed
+requires: account, plugin, resource
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- When the service refuses one of the lists a discovery reads (Meta's Pages or an ad account's Instagram accounts), the account page shows the service's refusal next to that type in the items list, and what the owner does about it (which permission or assignment the plugin names), until a later refresh reads the list
+- The labels of that type do not read "Every one of … is in a label" while the last discovery could not read their type; they say the type was not read
+- A type the service listed with no item (no Page assigned) shows no refusal: the list is empty, said as today
+- The rest of the discovery (the ad accounts) is stored as today: a refused list never fails the whole refresh
+
 ## Have the gateway hold the rules
 
 status: implemented

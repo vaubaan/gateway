@@ -117,6 +117,19 @@ acceptance:
 - Every argument a plugin requires to route a call is declared in that tool's input schema
 - A tool the service no longer exposes fails with a message that names the plugin as behind the service
 
+## Read my mission's catalog through a tool of the mission
+
+status: proposed
+requires: mission
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- Backlog (P989, assumption): the mission's MCP server lists a tool that answers what `GET /mcp/catalog` answers today (resources, labels and rules, limits left, instructions), for the key of the call
+- An agent reads it without copying its key out of its configuration into a script: the server instructions point to the tool, not to the HTTP address
+- The tool counts against no label's limit and needs no yes
+- `GET /mcp/catalog` keeps answering the same content
+
 ## Restrict a mission token to one device
 
 status: deprecated

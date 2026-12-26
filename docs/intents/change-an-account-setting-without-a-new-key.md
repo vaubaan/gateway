@@ -40,3 +40,15 @@ status: implemented
 requires: plugin, account
 anchors: packages/plugin-sdk/src/account-settings.ts, apps/gateway/migrations/0045_account_settings.sql, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/server/accounts/credentials.ts, packages/plugin-sdk/tests/unit/account-settings.test.ts, apps/gateway/src/server/execution/classify-account.test.ts
 spec: ../spec/vaubaan-gateway-05-composition.md#5-composition
+
+## Read and set an ad account's ceilings where it is listed
+
+status: proposed
+requires: owner, account, resource, plugin
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- On a Meta Ads account page, each ad account row of the items list shows its two ceilings with their unit, or "not set": "Max daily budget per ad set: not set · Max bid: not set", "… 80 EUR"
+- The form behind that row's Edit names each ceiling with the plugin's label and says its unit and role ("in EUR, the most an ad set may spend a day; empty refuses every budget"), instead of the bare key and the generic list hint
+- A ceiling saved there is read by the next call, with no refresh; the refusal of a budget or bid over an empty or lower ceiling no longer asks for a refresh, and says the owner sets it on the ad account's row of the account page, under Edit
+- Any plugin may declare the label and the help of the metadata lists its owner fills; a list it does not declare is shown as today

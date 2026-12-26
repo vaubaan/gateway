@@ -268,6 +268,19 @@ relieves: a-token-that-can-do-anything
 anchors: plugins/meta-ads/src/credential.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/src/resource-types.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#3-account-and-resources
 
+### Tell my agent what the owner does when no Page or Instagram account is in the mission
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/meta-ads.md#3-account-and-resources
+acceptance:
+
+- An empty answer of `list_pages` or `list_instagram_accounts` carries a `note` the agent can relay: the owner gives the system user the Page with the task Advertise (or adds the Instagram account to the ad account) in Meta Business Settings, refreshes the account, and picks the label that holds it in the mission
+- The note says that an id the agent was told cannot be used until then: a creative names only a Page or an Instagram account of the mission
+- When the last discovery could not read that list, the note says so in the service's words (the refusal Meta gave), without naming any resource outside the mission
+- An answer with at least one Page or Instagram account carries no note
+
 ### Find the audiences and pixels a new ad set uses
 
 status: implemented
@@ -291,6 +304,19 @@ requires: mission, resource
 creates: event
 anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/campaigns.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
+
+### Import a video my agent holds as a local file
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/meta-ads.md#5-risk-catalog
+acceptance:
+
+- Backlog (P989, assumption): an agent that holds an MP4 on its machine imports it into an ad account of the mission without publishing it at an https address first
+- The import is decided as `upload-media` on that ad account, like `upload_video` today, and answers the video id `get_video` reads
+- A file over the size the plugin declares is refused before any byte reaches Meta, with that size in the refusal
+- Whether the gateway may hold the file on the way (spec §7, "the gateway fetches nothing on the agent's behalf") is decided in the spec before any code
 
 ### Build a creative under a Page of the mission
 
