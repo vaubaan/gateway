@@ -75,7 +75,15 @@ import { servicePath } from '@/lib/services/links';
 import type { ValidationStatus } from '@/server/telemetry';
 
 import { AddUserForm, LeaveAccount, RemoveUser } from './account-actions';
-import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
+import {
+  ITEM_PARAMS,
+  ItemsSection,
+  itemsByLabel,
+  LabelItems,
+  nounCount,
+  UnreadNote,
+  UpdatedLine,
+} from './account-items';
 import type { CorrespondentsView } from '@/server/accounts/correspondents';
 import type { SortingView } from '@/server/accounts/sorting-service';
 import { MissionsSection, type HeldWords } from './account-missions';
@@ -491,6 +499,22 @@ export function AccountView({
             (type) =>
               data.sorting?.account.levels.find((level) => level.name === type)?.other ?? type,
           )}
+          labelItems={Object.fromEntries(
+            [...itemsByLabel(detail.resources, data.sorting)].map(([label, items]) => [
+              label,
+              <LabelItems
+                key={label}
+                items={items}
+                detail={detail}
+                selfRefs={selfRefs}
+                unfolded={{ item: unfolded.item }}
+                base={base}
+                now={now}
+              />,
+            ]),
+          )}
+          labelsHead={<UpdatedLine detail={detail} stale={data.stale} base={base} now={now} />}
+          labelsNote={<UnreadNote detail={detail} />}
         >
           {connecting ? (
             <div className={labelStyles.foot} data-testid="connect-labels">
@@ -524,17 +548,20 @@ export function AccountView({
         accountId={revoked ? null : account.id}
       />
 
-      <ItemsSection
-        detail={detail}
-        sorting={data.sorting}
-        running={running}
-        selfRefs={selfRefs}
-        stale={data.stale}
-        unfolded={{ item: unfolded.item }}
-        base={base}
-        revoked={revoked}
-        now={now}
-      />
+      {/* The labels' cards list the resources; without them (revoked, not served), the list. */}
+      {!(data.sorting && !revoked) && (
+        <ItemsSection
+          detail={detail}
+          sorting={data.sorting}
+          running={running}
+          selfRefs={selfRefs}
+          stale={data.stale}
+          unfolded={{ item: unfolded.item }}
+          base={base}
+          revoked={revoked}
+          now={now}
+        />
+      )}
 
       <Section
         title={ACCOUNT_WORDS.accessAndCredential}

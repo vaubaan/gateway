@@ -171,13 +171,16 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     { outcome: 'allowed' },
   );
 
-  // ── The list of branches puts each in its label, with no rule number ──────
+  // ── Each label's card lists its branches, with no rule number ─────────────
   await page.goto(`/accounts/${accountId}`);
   await expect(page.getByTestId('no-label-count')).toContainText(
     '2 branches in Unsorted: no agent can touch them.',
   );
-  const cell = page.getByTestId(`label-cell-${mockBranchRef('feature/billing')}`);
-  await expect(cell).toHaveText('steady');
+  await expect(
+    page
+      .getByTestId('label-rights-steady')
+      .getByTestId(`card-item-${mockBranchRef('feature/billing')}`),
+  ).toBeVisible();
 
   // ── A new connection lands on the same editor, ending on a note, no button ─
   await page.goto('/accounts/new/github');

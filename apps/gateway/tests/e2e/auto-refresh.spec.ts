@@ -21,7 +21,8 @@ test('a stale account refreshes itself when its page opens', async ({ page, requ
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
 
   await page.goto(`/auth/login?return_to=/accounts/${accountId}`);
-  const resources = page.getByTestId('account-items');
+  // The branches show in their label's card, or in the labels table's "in no label" line.
+  const resources = page.getByTestId('sorting-editor');
   await expect(resources).toContainText(MOCK_GITHUB_REFRESH.known);
   // Rendered with what was stored: two hours old.
   await expect(page.getByTestId('account-updated')).toContainText('Updated 2 h ago');
@@ -31,7 +32,9 @@ test('a stale account refreshes itself when its page opens', async ({ page, requ
   await expect(page.getByTestId('account-updated')).toContainText('Updated just now');
   await expect(page.getByTestId('auto-refresh')).toHaveCount(0);
   // The manual refresh stays, small.
-  await expect(resources.getByRole('button', { name: 'Refresh' })).toBeVisible();
+  await expect(
+    page.getByTestId('account-labels').getByRole('button', { name: 'Refresh' }),
+  ).toBeVisible();
 
   // Fresh now: opening it again asks nothing.
   await page.reload();

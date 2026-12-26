@@ -36,6 +36,7 @@ export function LabelRights({
   level,
   word,
   holds,
+  items = null,
   rights,
   catalog,
   open,
@@ -50,6 +51,8 @@ export function LabelRights({
   word: string;
   /** What it holds and who picks it, beside its name: "sbw-masterclass · masterclass-live". */
   holds: string;
+  /** Its resources and their settings, shown under the head whether the card is open or not. */
+  items?: React.ReactNode;
   rights: readonly DraftRight[];
   catalog: SortingCatalogView;
   open: boolean;
@@ -97,6 +100,7 @@ export function LabelRights({
           </span>
         </span>
       </button>
+      {items}
       {open && groups.length === 0 && (
         <p className={styles.cardEmpty} data-testid="rights-nothing">
           {RIGHTS_WORDS.decidesNothing(word)}

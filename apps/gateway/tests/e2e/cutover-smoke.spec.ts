@@ -120,9 +120,10 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByText('used by you', { exact: false }).first()).toBeVisible();
   // The account's one repository: its branches are its items; what else the token reads
   // is not listed.
-  const resourceRows = page.getByTestId('account-items');
-  await expect(resourceRows.getByRole('row', { name: /feature\/billing/ })).toBeVisible();
-  await expect(resourceRows.getByRole('row', { name: new RegExp(LEFT_OUT) })).toHaveCount(0);
+  // They show in the labels: a card's resources, or the table's "in no label" line.
+  const labels = page.getByTestId('sorting-editor');
+  await expect(labels).toContainText('feature/billing');
+  await expect(labels).not.toContainText(LEFT_OUT);
   // No mission uses it yet, and nobody else uses it.
   await expect(page.getByTestId('account-missions')).toContainText('No mission uses this account');
   await expect(page.getByTestId('users-table').getByRole('row')).toHaveCount(2);

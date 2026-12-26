@@ -63,6 +63,9 @@ export function SortingEditor({
   sortingUrl,
   noun,
   unread = [],
+  labelItems = {},
+  labelsHead,
+  labelsNote,
   children,
 }: {
   view: SortingView;
@@ -74,6 +77,15 @@ export function SortingEditor({
    * count then never says every item is in a label (`DiscoveryRecord.unread`).
    */
   unread?: readonly string[];
+  /**
+   * Each label's resources, drawn in its card under its head, by the saved label's name (`*root`
+   * for the built-in one): the account page renders them (`LabelItems`).
+   */
+  labelItems?: Readonly<Record<string, React.ReactNode>>;
+  /** Drawn at the head of the labels table: "Updated … Refresh". */
+  labelsHead?: React.ReactNode;
+  /** Drawn under the labels table: a list the service refused at the last refresh. */
+  labelsNote?: React.ReactNode;
   /** Drawn after the rights, before the save bar: the connect flow's end. */
   children?: React.ReactNode;
 }) {
@@ -315,6 +327,7 @@ export function SortingEditor({
             {SORTING_WORDS.labelsTitle}
           </h2>
           <span className={styles.quiet}>{SORTING_WORDS.labelsLede(noun.one)}</span>
+          {labelsHead && <span className={styles.quiet}>{labelsHead}</span>}
         </div>
         <div className={styles.box}>
           <div className={`${styles.grid} ${styles.tableHead}`} aria-hidden="true">
@@ -570,6 +583,7 @@ export function SortingEditor({
             />
           )}
         </div>
+        {labelsNote}
       </section>
 
       <section
@@ -603,6 +617,9 @@ export function SortingEditor({
               level={levelOfRow(row)}
               word={word}
               holds={what}
+              items={
+                labelItems[row.builtin === 'root' ? '*root' : (liveOf(key)?.name ?? '')] ?? null
+              }
               rights={draft.rights}
               catalog={view.catalog}
               open={unfolded.has(key)}

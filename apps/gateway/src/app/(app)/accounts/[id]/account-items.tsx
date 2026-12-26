@@ -159,6 +159,187 @@ function ItemEditor({
   );
 }
 
+/** Resources a label card lists before "All N". */
+export const CARD_ITEMS_SHOWN = 5;
+/** Where a label card's resources sit on the page: the rights section. */
+export const RIGHTS_ANCHOR = 'rights';
+
+/**
+ * One label's resources in its card, folded or not (intent scope-a-mission-with-my-own-labels,
+ * "Read each label's resources and their settings in its card"): each line its id and name, its
+ * tags, its owner lists, and "Settings", always visible, which opens its form under it
+ * (`?item=<id>`). The first `CARD_ITEMS_SHOWN`, then "All N"; the one being edited is always shown.
+ */
+export function LabelItems({
+  items,
+  detail,
+  selfRefs,
+  unfolded,
+  base,
+  now,
+}: {
+  items: readonly AccountResourceRecord[];
+  detail: AccountDetail;
+  selfRefs: ReadonlySet<string>;
+  unfolded: { readonly item: string | null };
+  base: string;
+  now: Date;
+}) {
+  if (items.length === 0) return null;
+  const anchor = `#${RIGHTS_ANCHOR}`;
+  const listsOf = (item: AccountResourceRecord): readonly OwnerList[] =>
+    (item.level !== null ? detail.owner_lists[item.level] : undefined) ?? [];
+  const line = (item: AccountResourceRecord) => {
+    const lists = ownerListsLine(item, listsOf(item));
+    return (
+      <li key={item.id} className={styles.cardItem} data-testid={`card-item-${item.ref}`}>
+        <span className={shared.namedText}>
+          <span>
+            <Mono>{item.ref}</Mono>{' '}
+            {item.displayName !== item.ref && (
+              <span className={shared.quiet}>{item.displayName}</span>
+            )}{' '}
+            {item.hidden && (item.hiddenEdited || item.staleSince === null) && (
+              <Tag>
+                {item.hiddenEdited ? ACCOUNT_WORDS.hidden : ACCOUNT_WORDS.hiddenByDiscovery}
+              </Tag>
+            )}{' '}
+            {selfRefs.has(item.ref) && <Tag tone="warn">{ACCOUNT_WORDS.self}</Tag>}{' '}
+            {item.staleSince && (
+              <Tag tone="warn">
+                {ACCOUNT_WORDS.gone} since {shortDate(item.staleSince, now)}
+              </Tag>
+            )}
+          </span>
+          {lists !== null && (
+            <span className={shared.sub} data-testid={`owner-lists-${item.ref}`}>
+              {lists}
+            </span>
+          )}
+        </span>
+        {unfolded.item !== item.id && (
+          <ButtonLink
+            href={`${base}?${ITEM_PARAMS.item}=${encodeURIComponent(item.id)}${anchor}`}
+            size="sm"
+            variant="ghost"
+            aria-label={`${ACCOUNT_WORDS.itemSettings} of ${item.ref}`}
+          >
+            {ACCOUNT_WORDS.itemSettings}
+          </ButtonLink>
+        )}
+        {unfolded.item === item.id && (
+          <div className={styles.cardItemEditor}>
+            <ItemEditor
+              item={item}
+              lists={listsOf(item)}
+              action={`${base}/resources/${encodeURIComponent(item.id)}`}
+              cancelHref={`${base}${anchor}`}
+            />
+          </div>
+        )}
+      </li>
+    );
+  };
+  const editing = items.findIndex((item) => item.id === unfolded.item);
+  const shown = Math.max(CARD_ITEMS_SHOWN, editing + 1);
+  const more = items.slice(shown);
+  return (
+    <>
+      <ul className={styles.cardItems} data-testid="card-items">
+        {items.slice(0, shown).map(line)}
+      </ul>
+      {more.length > 0 && (
+        <div className={styles.cardMore}>
+          <Disclosure
+            id={`card-items:${items[0]?.id ?? ''}`}
+            show={`All ${formatNumber(items.length)}`}
+            hide={`Show the first ${formatNumber(shown)} only`}
+          >
+            <ul className={styles.cardItems}>{more.map(line)}</ul>
+          </Disclosure>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The account's live resources by the label their rules put them in (`*root` for the account
+ * itself), in the account's order, a gone one after the live ones; those in no label are left
+ * out (the labels table names them).
+ */
+export function itemsByLabel(
+  resources: readonly AccountResourceRecord[],
+  sorting: Pick<SortingView, 'resources'> | null,
+): Map<string, AccountResourceRecord[]> {
+  const placed = new Map((sorting?.resources ?? []).map((r) => [r.ref, r] as const));
+  const ordered = [
+    ...resources.filter((item) => item.staleSince === null),
+    ...resources.filter((item) => item.staleSince !== null),
+  ];
+  const byLabel = new Map<string, AccountResourceRecord[]>();
+  for (const item of ordered) {
+    const where = placed.get(item.ref);
+    const label = where?.root === true ? '*root' : (where?.label ?? null);
+    if (label === null) continue;
+    byLabel.set(label, [...(byLabel.get(label) ?? []), item]);
+  }
+  return byLabel;
+}
+
+/** "Updated 2 h ago. Refresh", for the head of the labels table (or the items list). */
+export function UpdatedLine({
+  detail,
+  stale,
+  base,
+  now,
+}: {
+  detail: AccountDetail;
+  stale: boolean;
+  base: string;
+  now: Date;
+}) {
+  return (
+    <>
+      <span data-testid="account-updated">
+        {detail.discovery
+          ? `${ACCOUNT_WORDS.updated(agoSentence(detail.discovery.at, now))}${
+              detail.discovery.afterCall
+                ? `, ${ACCOUNT_WORDS.afterCallOf} ${detail.discovery.afterCall.tool}`
+                : ''
+            }.`
+          : 'Nothing was looked for yet.'}
+      </span>
+      <AutoRefresh accountIds={stale ? [detail.account.id] : []} />
+      {/* Small, for right after a key's scope changed at the service. */}
+      <form method="post" action={`${base}/discover`} className={styles.inlineForm}>
+        <button type="submit" className={styles.linkButton}>
+          {ACCOUNT_ACTIONS.refresh}
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** The lists the service refused at the last refresh, under the labels table; `null` if none. */
+export function UnreadNote({ detail }: { detail: AccountDetail }) {
+  const unread = detail.discovery?.unread ?? [];
+  if (unread.length === 0) return null;
+  return (
+    <div className={styles.labelsNote}>
+      <Callout
+        tone="warning"
+        title={ACCOUNT_WORDS.notRead(detail.service_label)}
+        testId="account-items-unread"
+      >
+        {unread.map((u) => (
+          <p key={`${u.type}:${u.reason}`}>{u.reason}</p>
+        ))}
+      </Callout>
+    </div>
+  );
+}
+
 interface TypeGroup {
   readonly id: string;
   /** The type's word; `null`: the items whose type discovery has not given yet. */

@@ -33,6 +33,14 @@ const styles: Readonly<Record<string, string>> = {
   target:
     'vb-accounts-target grid [grid-template-columns:150px_minmax(0,_1fr)] gap-3 items-start max-[561px]:[grid-template-columns:minmax(0,_1fr)]',
   typeTitle: 'vb-accounts-typeTitle [margin:16px_0_8px] text-small font-semibold',
+  // A label card's resources, under its head (account page, intent "Read each label's resources
+  // and their settings in its card").
+  cardItems: 'vb-accounts-cardItems m-0 list-none border-t border-t-border [padding:4px_16px]',
+  cardItem:
+    'vb-accounts-cardItem flex flex-wrap items-start justify-between gap-x-3 gap-y-1 [padding:6px_0] text-small [&+&]:border-t [&+&]:border-t-border',
+  cardItemEditor: 'vb-accounts-cardItemEditor basis-full [padding:8px_0_4px]',
+  cardMore: 'vb-accounts-cardMore [padding:4px_16px_8px]',
+  labelsNote: 'vb-accounts-labelsNote [margin:8px_0_0] flex flex-col gap-2',
   summary: 'vb-accounts-summary [margin:12px_0_0] text-muted-foreground text-small',
   restores: 'vb-accounts-restores [margin:8px_0_0] pl-5 text-small [&_li_+_li]:mt-1',
   guided:

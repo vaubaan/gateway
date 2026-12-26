@@ -168,17 +168,12 @@ anchors: packages/plugin-sdk/src/discovered.ts, apps/gateway/src/server/accounts
 
 ## Read each label's resources and their settings in its card
 
-status: proposed
+status: implemented
 requires: account, label, resource, plugin
 relieves: a-permission-that-silently-needs-a-label
-acceptance:
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/tests/unit/app/account-items-owner-lists.test.tsx, apps/gateway/tests/e2e/labels-and-rules.spec.ts, apps/gateway/tests/e2e/auto-refresh.spec.ts
 
-- Under "What an agent may do on each label", each label card shows, folded or not, the resources its rules put in it: id, name, and the settings the owner set on each (a Meta ad account's ceilings, "hidden from new missions"); a label with more than a few shows the first ones and "All N"
-- Each resource's settings open from a link always visible on its line (no hover): its name, hidden from new missions, the plugin's lists, saved as today
-- The account page has no separate list of its resources any more ("Ad accounts and pages and instagram accounts 4"); the resources in no label, and a list the service refused at the last refresh, are said in one short line under the labels table
-- "Updated … · Refresh" moves to the head of the labels table
-- An account whose labels cannot be shown (revoked, its plugin not served) keeps its list of resources as today
-
+## Have the gateway hold the rules
 
 status: implemented
 requires: mission, account

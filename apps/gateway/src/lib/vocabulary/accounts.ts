@@ -65,6 +65,8 @@ export const ACCOUNT_WORDS = {
   notRead: (service: string): string => `${service} refused this list at the last refresh`,
   /** An owner list left empty (`ownerListsLine`). */
   notSet: 'not set',
+  /** The link, always visible, that opens a resource's settings in its label card. */
+  itemSettings: 'Settings',
   gone: 'no longer found',
   /** A resource of `InstanceConfig.selfResources` (SEC 2026-10-15 H1). */
   self: "this instance's own project: never reachable by a mission",

@@ -8,7 +8,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ItemsSection, ownerListsLine, typeGroups } from '@/app/(app)/accounts/[id]/account-items';
+import {
+  ItemsSection,
+  itemsByLabel,
+  LabelItems,
+  ownerListsLine,
+  typeGroups,
+  UnreadNote,
+} from '@/app/(app)/accounts/[id]/account-items';
+import { LabelRights } from '@/app/(app)/accounts/[id]/labels/label-rights';
 import type { AccountDetail, DiscoveryRecord } from '@/server/accounts';
 import type { SortingView } from '@/server/accounts/sorting-service';
 import type { AccountResourceRecord } from '@/server/store';
@@ -140,5 +148,114 @@ describe('a type Meta refused at the last refresh', () => {
   it('leaves out an empty type Meta listed with no item', () => {
     expect(typeGroups([SET], LEVELS)?.map((g) => g.id)).toEqual(['account']);
     expect(text(render([SET], undefined))).not.toContain('refused this list');
+  });
+});
+
+/** The account's view as a label card reads it, with `items` resources and `unread` lists. */
+function detailOf(
+  items: readonly AccountResourceRecord[],
+  unread?: DiscoveryRecord['unread'],
+): AccountDetail {
+  return {
+    account: { id: 'm', displayName: 'Meta Ads' },
+    resources: items,
+    discovery: {
+      at: '2026-12-26T14:12:50.199Z',
+      ok: true,
+      count: items.length,
+      error: null,
+      afterCall: null,
+      ...(unread ? { unread } : {}),
+    },
+    owner_lists: OWNER_LISTS,
+    service_label: 'Meta Ads',
+  } as unknown as AccountDetail;
+}
+
+function card(items: readonly AccountResourceRecord[], unfolded: string | null = null): string {
+  return renderToStaticMarkup(
+    <LabelItems
+      items={items}
+      detail={detailOf(items)}
+      selfRefs={new Set()}
+      unfolded={{ item: unfolded }}
+      base="/accounts/m"
+      now={new Date('2026-12-26T15:00:00.000Z')}
+    />,
+  );
+}
+
+describe("each label's resources and their settings in its card", () => {
+  it('sorts the resources by the label their rules put them in, the account itself in root', () => {
+    const business = resource('122093399949598776', 'business');
+    const page = resource('459604673896035', 'page');
+    const loose = resource('999', 'page');
+    const byLabel = itemsByLabel([business, SET, page, loose], {
+      resources: [
+        { ref: business.ref, name: 'vaubaan', label: '*root', rule: null, root: true },
+        { ref: SET.ref, name: 'Masterclass', label: 'main', rule: 1 },
+        { ref: page.ref, name: 'Sofia', label: 'main-page', rule: 2 },
+        { ref: loose.ref, name: 'loose', label: null, rule: null },
+      ],
+    } as unknown as SortingView);
+    expect([...byLabel].map(([label, items]) => [label, items.map((i) => i.ref)])).toEqual([
+      ['*root', [business.ref]],
+      ['main', [SET.ref]],
+      ['main-page', [page.ref]],
+    ]);
+  });
+
+  it('shows each resource with its ceilings and a Settings link, no hover needed', () => {
+    const html = card([SET]);
+    expect(text(html)).toContain('Max daily budget per ad set: 80 EUR · Max bid: not set');
+    expect(html).toContain(`href="/accounts/m?item=${SET.id}#rights"`);
+    expect(text(html)).toContain('Settings');
+    expect(html).not.toContain('item-editor');
+  });
+
+  it("opens the resource's form in the card, with the plugin's words", () => {
+    const html = card([SET], SET.id);
+    expect(html).toContain('item-editor');
+    expect(text(html)).toContain('One amount in EUR');
+    expect(html).not.toContain(`href="/accounts/m?item=${SET.id}#rights"`);
+  });
+
+  it('lists the first five, then All N, and keeps the one being edited in sight', () => {
+    const many = Array.from({ length: 8 }, (_, i) => resource(`10000000000000${i}`, 'account'));
+    const folded = card(many);
+    expect(folded.match(/data-testid="card-item-/g)).toHaveLength(8);
+    expect(text(folded)).toContain('All 8');
+    const editing = card(many, many[6]!.id);
+    const [shown = ''] = editing.split('All 8');
+    expect(shown).toContain('item-editor');
+  });
+
+  it('draws the resources in the card head, folded or not', () => {
+    const html = renderToStaticMarkup(
+      <LabelRights
+        labelKey="l1"
+        level="account"
+        word="main"
+        holds="Masterclass Sofia Morgavi · masterclass-ads"
+        items={card([SET])}
+        rights={[]}
+        catalog={{ risks: [], macro_actions: [], level_scope: {} }}
+        open={false}
+        onToggle={() => undefined}
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('Max daily budget per ad set: 80 EUR');
+  });
+
+  it('says a list Meta refused under the labels table, and nothing when none', () => {
+    expect(
+      text(
+        renderToStaticMarkup(
+          <UnreadNote detail={detailOf([SET], [{ type: 'page', reason: PAGES_REFUSED }])} />,
+        ),
+      ),
+    ).toContain(PAGES_REFUSED);
+    expect(renderToStaticMarkup(<UnreadNote detail={detailOf([SET])} />)).toBe('');
   });
 });

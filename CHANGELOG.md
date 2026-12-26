@@ -29,6 +29,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   fills (`ResourceType.ownerLists`, plugin SDK 6.2.0): Meta Ads 3.0.2's ad account row shows
   « Max daily budget per ad set: 80 EUR · Max bid: not set », and its Edit form says each
   ceiling's unit and role.
+- **Each label card lists its resources and their settings.** Under « What an agent may do on
+  each label », a card shows the resources its rules put in it, folded or not, each with its
+  settings (a Meta ad account's ceilings) and a « Settings » link always visible; the separate
+  list of resources at the bottom of the account page is gone (it stays on a revoked or unserved
+  account). « Updated … Refresh » moves to the head of the labels table.
 - **Meta Ads 3.0.2: an empty `list_pages` or `list_instagram_accounts` tells the agent what the
   owner does** (assign the Page with Advertise, or add the Instagram account to the ad account,
   refresh, pick the label), with Meta's refusal from the last refresh when there was one.
