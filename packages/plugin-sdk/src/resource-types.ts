@@ -136,6 +136,81 @@ export interface ResourceType {
    * never read by the decision.
    */
   readonly narrative?: string;
+  /**
+   * The metadata lists an owner fills on a resource of this type (lists of strings in
+   * `Resource.metadata`, which the account page lets a user edit), each with the words the page
+   * shows for it. A list left out here is shown under its bare key. Since SDK 6.2.0; a host
+   * before it ignores the field.
+   */
+  readonly ownerLists?: readonly OwnerList[];
+}
+
+/** A list's label at most. */
+export const OWNER_LIST_LABEL_MAX_LENGTH = 60;
+/** A list's help at most. */
+export const OWNER_LIST_HELP_MAX_LENGTH = 300;
+/** A list's unit at most. */
+export const OWNER_LIST_UNIT_MAX_LENGTH = 40;
+const OWNER_LIST_KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * One metadata list an owner fills, as the account page names it (intent
+ * change-an-account-setting-without-a-new-key, "Read and set an ad account's ceilings where it
+ * is listed"). `help` and `unit` may name a string of the resource's metadata as `{key}`
+ * (`{currency}`): the page writes its value there (`ownerListText`).
+ */
+export interface OwnerList {
+  /** The metadata key (`max_daily_budget`). */
+  readonly key: string;
+  /** What the page calls it (`Max daily budget per ad set`). */
+  readonly label: string;
+  /** Its role and format, one or two sentences, under the field. */
+  readonly help: string;
+  /** Written after its value on the resource's row (`{currency}`); absent: none. */
+  readonly unit?: string;
+}
+
+/**
+ * An owner list's `help` or `unit` with each `{key}` replaced by the resource's metadata string
+ * at that key; a key without a string value is written `?`. Pure.
+ */
+export function ownerListText(
+  text: string,
+  metadata: Readonly<Record<string, unknown>> | null | undefined,
+): string {
+  return text.replace(/\{([a-z][a-z0-9_]{0,39})\}/g, (_, key: string) => {
+    const value = metadata?.[key];
+    return typeof value === 'string' && value !== '' ? value : '?';
+  });
+}
+
+function ownerListIssues(lists: unknown, at: string): string[] {
+  if (!isList(lists)) return [`${at}: a list`];
+  const issues: string[] = [];
+  const keys = new Set<string>();
+  lists.forEach((list, j) => {
+    const here = `${at}[${j}]`;
+    if (!isRecord(list)) {
+      issues.push(`${here}: an object`);
+      return;
+    }
+    if (typeof list.key !== 'string' || !OWNER_LIST_KEY_RE.test(list.key)) {
+      issues.push(`${here}.key: lowercase, digits and _, a letter first, at most 40 characters`);
+    } else if (keys.has(list.key)) issues.push(`${here}.key: '${list.key}' declared twice`);
+    else keys.add(list.key);
+    const text = (value: unknown, max: number) =>
+      typeof value === 'string' && value.trim() !== '' && value.length <= max;
+    if (!text(list.label, OWNER_LIST_LABEL_MAX_LENGTH)) {
+      issues.push(`${here}.label: a few words, at most ${OWNER_LIST_LABEL_MAX_LENGTH} characters`);
+    }
+    if (!text(list.help, OWNER_LIST_HELP_MAX_LENGTH)) {
+      issues.push(`${here}.help: a sentence, at most ${OWNER_LIST_HELP_MAX_LENGTH} characters`);
+    }
+    if (list.unit !== undefined && !text(list.unit, OWNER_LIST_UNIT_MAX_LENGTH)) {
+      issues.push(`${here}.unit: a word, at most ${OWNER_LIST_UNIT_MAX_LENGTH} characters`);
+    }
+  });
+  return issues;
 }
 
 /** The root of a tree: the one type with no parent. `undefined` when there is none. Pure. */
@@ -424,6 +499,9 @@ export function resourceTypeIssues(types: unknown): string[] {
       ) {
         issues.push(`${at}.narrative: a sentence or more, at most 600 characters`);
       }
+    }
+    if (type.ownerLists !== undefined) {
+      issues.push(...ownerListIssues(type.ownerLists, `${at}.ownerLists`));
     }
   });
   return issues;

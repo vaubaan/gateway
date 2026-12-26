@@ -14,6 +14,7 @@ import {
   partIssues,
   ACCOUNT_ROOT_REF,
   creatingToolsOf,
+  ownerListText,
   sdk6Issues,
   resourceTypeIssues,
   resourcesWithRoot,
@@ -247,6 +248,39 @@ describe('the tree of resource types', () => {
       const bad = { ...branch, example } as unknown as ResourceType;
       expect(resourceTypeIssues([root, bad])).toEqual([refused]);
     }
+  });
+
+  it('accepts the lists an owner fills, with label, help and unit, and refuses a bad or twice-declared one', () => {
+    const [root, branch] = TYPES as [ResourceType, ResourceType];
+    const cap = {
+      key: 'max_pushes',
+      label: 'Max pushes a day',
+      help: 'In {unit}.',
+      unit: '{unit}',
+    };
+    expect(resourceTypeIssues([root, { ...branch, ownerLists: [cap] }])).toEqual([]);
+    const at = 'resourceTypes[1] (branch).ownerLists';
+    const issues = (ownerLists: unknown) =>
+      resourceTypeIssues([root, { ...branch, ownerLists } as unknown as ResourceType]);
+    expect(issues('x')).toEqual([`${at}: a list`]);
+    expect(issues([cap, cap])).toEqual([`${at}[1].key: 'max_pushes' declared twice`]);
+    expect(issues([{ ...cap, key: 'Max' }])).toEqual([
+      `${at}[0].key: lowercase, digits and _, a letter first, at most 40 characters`,
+    ]);
+    expect(issues([{ ...cap, label: '' }])).toEqual([
+      `${at}[0].label: a few words, at most 60 characters`,
+    ]);
+    expect(issues([{ ...cap, help: 'x'.repeat(301) }])).toEqual([
+      `${at}[0].help: a sentence, at most 300 characters`,
+    ]);
+    expect(issues([{ ...cap, unit: 3 }])).toEqual([`${at}[0].unit: a word, at most 40 characters`]);
+  });
+
+  it("writes a resource's metadata string into an owner list's words, '?' when there is none", () => {
+    expect(ownerListText('in {currency} a day', { currency: 'EUR' })).toBe('in EUR a day');
+    expect(ownerListText('in {currency}', { currency: ['EUR'] })).toBe('in ?');
+    expect(ownerListText('in {currency}', null)).toBe('in ?');
+    expect(ownerListText('no key', {})).toBe('no key');
   });
 });
 

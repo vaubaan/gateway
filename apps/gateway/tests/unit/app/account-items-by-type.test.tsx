@@ -58,6 +58,7 @@ function render(
     resources,
     resource_noun: { one: 'resource', other: 'resources' },
     discovery: null,
+    owner_lists: {},
     service_label: 'Brevo',
   } as unknown as AccountDetail;
   const sorting = {

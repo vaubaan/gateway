@@ -46,6 +46,9 @@ export const SORTING_WORDS = {
     return `${counts.join(', ')} in Unsorted: no agent can touch ${total === 1 ? 'it' : 'them'}.`;
   },
   everyPlaced: (other: string): string => `Every one of the ${other} is in a label.`,
+  /** In place of `everyPlaced` when the last discovery could not read some types' list. */
+  everyListedPlaced: (other: string, unread: readonly string[]): string =>
+    `Every one of the ${other} listed is in a label; the ${unread.join(' and ')} could not be read at the last refresh.`,
   noRuleYet: 'No rule yet: every resource is in Unsorted, and no call is allowed.',
   catches: (count: number): string => `catches ${formatNumber(count)}`,
   shadowed: 'catches nothing: earlier rules take all it matches',

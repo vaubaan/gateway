@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 ---
 
 # Meta Ads plugin — handbook
@@ -54,7 +54,10 @@ business  · root, the account itself
 ## The ceilings
 
 Each ad account resource carries two metadata lists, **empty at discovery**, that the owner fills
-on the account page:
+on the account page, under Edit on the ad account's row. The ad account type declares them as
+`ownerLists` (SDK 6.2.0): the page names them "Max daily budget per ad set" and "Max bid", says
+their unit (the account's currency) and role in the form, and shows them on the row ("… 80 EUR",
+"not set"). A gateway before SDK 6.2.0 shows the bare keys:
 
 | Key                | Format   | Meaning                                                              |
 | ------------------ | -------- | -------------------------------------------------------------------- |
@@ -65,11 +68,11 @@ One value, digits with at most two decimals. An empty, malformed or multi-value 
 ceiling: every budget (or bid) change on that account is refused. An amount above the ceiling is
 refused by the split, whatever the mission accepted, with one sentence for an amount above
 the ceiling, an empty ceiling and an unknown currency: `daily_budget: 80 is not within the
-max_daily_budget ceiling of the ad account you named; its owner sets each ceiling on the account
-page, …`. It repeats the amount given and states no fact of the account (ref, ceiling, currency,
+max_daily_budget ceiling of the ad account you named; its owner sets each ceiling on the gateway's
+Meta Ads account page, under Edit on the ad account's row, …; the next call reads it`. No refresh
+is needed: the store merges the owner's values over the discovered ones on every read. It repeats the amount given and states no fact of the account (ref, ceiling, currency,
 whether one is set): `parts` reads every ad account of the business, the mission's and the
-others (handbook plugin-sdk-6-porting). The account page does not say the unit; the connect
-guide, this table, the field's help and the refusal do.
+others (handbook plugin-sdk-6-porting).
 
 ## Invariants
 
@@ -124,6 +127,16 @@ guide, this table, the field's help and the refusal do.
   marked gone. Pages and Instagram accounts are resources under the business (ADR
   a-meta-page-is-a-resource-the-mission-picks); `list_pages` and `list_instagram_accounts` are
   root parts (`read-pages`) answered from the mission's resources.
+- **A refused list is named, never swallowed**: when Meta refuses `/me/accounts` or an ad
+  account's `instagram_accounts` (a 400 other than 190), discovery keeps the rest and returns the
+  type in `unread` with one sentence (`pagesUnread`, `instagramUnread`: Meta's code and message, digit runs of 6
+  or more blanked so no id leaks, and what the owner does). The gateway (SDK 6.2.0) shows it on the
+  account page beside that type. The same sentences go on the root's `metadata.unread`
+  (`{ page, 'instagram-account' }`), which a gateway before 6.2.0 stores too: an empty
+  `list_pages` / `list_instagram_accounts` reads it from `ctx.root` and appends it to its `note`.
+- **An empty `list_pages` or `list_instagram_accounts` carries a `note`** (`EMPTY_NOTES`): what
+  the owner does in Business Settings, refresh, pick the label; and that no id the agent was
+  told can be used before. A list with an item carries none.
 
 ## Use cases and default limits
 
@@ -168,10 +181,14 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
   fails at Meta until `status.video_status` is `ready` (`get_video`).
 - **Pages come from `/me/accounts`** with `tasks`: only Pages with `ADVERTISE` become resources.
   A token without the Page permissions answers 400 (code 200 or 10) there: discovery keeps the ad
-  accounts and lists no Page. A 190 there is still an expired token. That a system user's token lists
+  accounts, lists no Page and names the refusal (`unread`). A 403 there is an
+  `UpstreamAuthError` and fails the whole discovery. A 190 there is still an expired token. That a system user's token lists
   its assigned Pages there is read from Meta's docs, not yet seen on a real account (2026-12-25).
+  First real case, dalae 2026-12-26 (cloud project, read-only): 3.0.1 active, token replaced
+  11:03 UTC, refresh at 14:12 UTC `ok`, count 2, no Page and no Instagram account; 3.0.1 kept
+  no trace of whether Meta answered an empty list or refused it. 3.0.2 names a refusal.
 - **Instagram accounts come from each ad account's `instagram_accounts` edge** (`id,username`),
-  deduplicated; a refusal there (400) lists none for that ad account. Never from the Page's
+  deduplicated; a refusal there (400) lists none for that ad account and is named once (`unread`). Never from the Page's
   `instagram_business_account`: that is an Instagram user node, which needs `instagram_basic`, a
   permission the "Create & manage ads with Marketing API" use case does not offer (operator's screen,
   2026-12-26; reference IG User). An Instagram account shows once it is added to an ad account in
@@ -180,6 +197,14 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
 
 - **An invalid or expired token is a 400 with `code: 190`**, not a 401: `request` rethrows it as
   `UpstreamAuthError(401)` so the host marks the account expired.
+- **The app must be Live to build a creative**: in Development mode Meta refuses
+  `create_ad_creative` with error 1885183 ("Ads creative post was created by an app that is in
+  development mode", [error reference](https://developers.facebook.com/docs/marketing-api/error-reference/)),
+  even paused; an image upload passes. `request` appends `APP_IN_DEVELOPMENT_HINT` to that refusal.
+  The guide asks for the app mode toggle
+  ([App Modes](https://developers.facebook.com/docs/development/build-and-test/app-modes)); what
+  the dashboard asks first (a privacy policy address) is not verified in Meta's docs. Seen on dalae
+  2026-12-26.
 - If the person's app requires **App Secret Proof** (app settings), every call is refused: the
   plugin does not hold the app secret. Turn the setting off for that app.
 - A token generated with an expiry (60 days) stops then; the guide asks for "Never".

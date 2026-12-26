@@ -31,6 +31,12 @@
  * Users › Install apps and generate tokens, `access_tokens` scope
  * `ads_management,pages_read_engagement,pages_show_list`).
  *
+ * Read on 2026-12-26 on developers.facebook.com (no Context7 in this session) : error 1885183 is
+ * "Ads creative post was created by an app that is in development mode. It must be in public to
+ * create this ad." (Marketing API error reference); "App administrators can use the app mode toggle
+ * in the App Dashboard toolbar" (App Modes). What the dashboard asks before Live (a privacy policy
+ * address) is not verified in Meta's docs.
+ *
  * Read on 2026-12-26 on developers.facebook.com (no Context7 in this session) : the use case
  * "Create & manage ads with Marketing API" offers no `instagram_basic` (operator's screen of
  * Customize). The Instagram ads guides read the id a creative names on the ad account's
@@ -111,7 +117,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
       secret: true,
       placeholder: 'EAA…',
       pattern: '^EAA[A-Za-z0-9]+$',
-      help: 'After connecting, set each ad account\'s ceilings on the account page, in major units of its currency: max_daily_budget ["50"] is 50 per day.',
+      help: "After connecting, set each ad account's ceilings on the account page, under Edit on its row, in major units of its currency: a max daily budget of 50 is 50 per day.",
     },
   ],
   guide: {
@@ -135,6 +141,10 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
       {
         do: "Check that Require App Secret is off in the app's advanced settings; nothing to do if it is. When it is on, Meta refuses every call of this gateway.",
         path: ['App settings', 'Advanced', 'Require App Secret'],
+      },
+      {
+        do: 'Switch the app to Live with the app mode toggle of its dashboard: while it is in Development, Meta refuses every creative (error 1885183), even a paused one. Meta first asks for what its dashboard names, such as a privacy policy address.',
+        path: ['App Dashboard', 'App mode', 'Live'],
       },
       {
         do: 'Open the system users page and add a system user for this gateway.',
@@ -162,7 +172,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Generate new token', 'Select app', 'Token expiration', 'Permissions'],
       },
       {
-        do: 'Copy the token and paste it here, then set each ad account\'s ceilings on its page: max_daily_budget and max_bid, as ["50"] for 50 in the account\'s currency.',
+        do: "Copy the token and paste it here, then set each ad account's ceilings on the account page, under Edit on its row: its max daily budget per ad set and its max bid, as 50 for 50 in the account's currency.",
       },
     ],
     reach: {

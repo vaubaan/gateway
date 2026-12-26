@@ -29,6 +29,7 @@ import {
   type Guard,
   type McpToolResult,
   type Resource,
+  type UnreadType,
 } from '@vaubaan/plugin-sdk';
 
 import { readCall, type GraphRequest, type Listed, type RootAnswer } from './call.ts';
@@ -46,7 +47,9 @@ export async function executeMetaAds(
 ): Promise<McpToolResult> {
   const call = readCall(tool, args, ctx.resources);
   if ('denied' in call) return refusalResult(call.denied);
-  if (call.answer !== undefined) return jsonResult(rootAnswer(call.answer, ctx.resources));
+  if (call.answer !== undefined) {
+    return jsonResult(rootAnswer(call.answer, ctx.resources, ctx.root));
+  }
   const account = call.account ?? '';
   for (const owned of call.owned) {
     const object = await request(ctx, 'GET', `/${owned}?fields=account_id`, isRecord);
@@ -78,15 +81,36 @@ export async function executeMetaAds(
   return jsonResult(withholdToken(answer ?? { done: true }, token));
 }
 
-/** What a tool on the business answers: the mission's resources of a type, nothing read at Meta. */
-function rootAnswer(answer: RootAnswer, resources: readonly Resource[]) {
+/**
+ * What the agent relays when no Page, or no Instagram account, is in the mission: what the owner
+ * does, and that an id it was told cannot be used before (intent give-my-agent-my-product-services,
+ * "Tell my agent what the owner does when no Page or Instagram account is in the mission").
+ */
+export const EMPTY_NOTES = {
+  [PAGE_TYPE]:
+    "No Facebook Page is in this mission. The owner gives the gateway's system user the Page with the task Advertise (Meta Business Settings › Users › System users › Assign assets › Pages), refreshes the Meta Ads account on the gateway, and picks the label that holds the Page in the mission. Until then no creative can name a Page, whatever its id.",
+  [INSTAGRAM_TYPE]:
+    'No Instagram account is in this mission. The owner adds the Instagram account to the ad account that advertises as it (Meta Business Settings › Accounts › Instagram accounts › Add assets › Ad accounts), refreshes the Meta Ads account on the gateway, and picks the label that holds the Instagram account in the mission. Until then no creative can name an Instagram account, whatever its id.',
+} as const;
+
+/**
+ * What a tool on the business answers: the mission's resources of a type, nothing read at Meta.
+ * An empty list carries a `note` for the owner, with the refusal the last discovery met on that
+ * list when there was one (the root's `metadata.unread`, a sentence naming no resource).
+ */
+function rootAnswer(answer: RootAnswer, resources: readonly Resource[], root: Resource | null) {
   if (answer === 'ad-accounts') return { ad_accounts: missionAccounts(resources) };
   const type = answer === 'pages' ? PAGE_TYPE : INSTAGRAM_TYPE;
   const key = answer === 'pages' ? 'page_id' : 'instagram_user_id';
+  const listed = resources
+    .filter((r) => r.service === SERVICE_ID && r.type === type)
+    .map((r) => ({ [key]: r.ref, name: r.displayName }));
+  const answered = { [answer === 'pages' ? 'pages' : 'instagram_accounts']: listed };
+  if (listed.length > 0) return answered;
+  const unread = isRecord(root?.metadata?.unread) ? root.metadata.unread[type] : undefined;
   return {
-    [answer === 'pages' ? 'pages' : 'instagram_accounts']: resources
-      .filter((r) => r.service === SERVICE_ID && r.type === type)
-      .map((r) => ({ [key]: r.ref, name: r.displayName })),
+    ...answered,
+    note: `${EMPTY_NOTES[type]}${typeof unread === 'string' ? ` At the last refresh: ${unread}` : ''}`,
   };
 }
 
@@ -376,10 +400,42 @@ export async function discoverMetaAdsResources(
     id,
     accounts.map((account) => account.ref),
   );
-  const resources = [root, ...accounts, ...identities.resources];
+  // A refused list stays on the root too: an empty list_pages reads it to tell the agent why.
+  const unread = identities.unread;
+  const rooted: Resource =
+    unread.length > 0
+      ? {
+          ...root,
+          metadata: { unread: Object.fromEntries(unread.map((u) => [u.type, u.reason])) },
+        }
+      : root;
+  const resources = [rooted, ...accounts, ...identities.resources];
   const cut =
     (isRecord(answer.paging) && typeof answer.paging.next === 'string') || identities.truncated;
-  return cut ? { resources, truncated: true } : resources;
+  if (!cut && unread.length === 0) return resources;
+  return {
+    resources,
+    ...(cut ? { truncated: true } : {}),
+    ...(unread.length > 0 ? { unread } : {}),
+  };
+}
+
+/** Meta's error code and message out of a refusal, every long run of digits (an id) left out. */
+export function metaRefusalOf(error: UpstreamHttpError): string {
+  const code = /"code"\s*:\s*(\d{1,6})\b/.exec(error.message)?.[1];
+  const said = /"message"\s*:\s*"((?:[^"\\]|\\.){1,300})"/.exec(error.message)?.[1];
+  const message = (said ?? `HTTP ${error.status}`).replace(/\\(.)/g, '$1').replace(/\d{6,}/g, '…');
+  return `${code !== undefined ? `code ${code}, ` : ''}“${message.trim()}”`;
+}
+
+/** What the owner reads when Meta refused the list of Pages (`DiscoveredResources.unread`). */
+function pagesUnread(refusal: string): string {
+  return `Meta refused the list of Pages (${refusal}). The token likely lacks pages_show_list or pages_read_engagement: generate a new System User token with the five permissions of the connect guide, reconnect, then refresh.`;
+}
+
+/** What the owner reads when Meta refused an ad account's Instagram accounts. */
+function instagramUnread(refusal: string): string {
+  return `Meta refused the list of Instagram accounts of an ad account (${refusal}). Check that the token holds ads_read and that the Instagram account is added to the ad account (Business Settings › Instagram accounts › Add assets), then refresh.`;
 }
 
 const PAGE_FIELDS = 'id,name,tasks';
@@ -398,15 +454,20 @@ async function discoverIdentities(
   ctx: AccountContext,
   business: string,
   adAccounts: readonly string[],
-): Promise<{ resources: Resource[]; truncated: boolean }> {
+): Promise<{ resources: Resource[]; truncated: boolean; unread: UnreadType[] }> {
   const digits = (value: unknown): value is string =>
     typeof value === 'string' && /^[1-9][0-9]{0,24}$/.test(value);
   const named = (value: unknown, fallback: string) =>
     typeof value === 'string' && value !== '' ? value : fallback;
   const resources: Resource[] = [];
+  const unread: UnreadType[] = [];
   let truncated = false;
-  const pages = await readOrNone(ctx, `/me/accounts?fields=${PAGE_FIELDS}&limit=100`);
-  for (const page of isList(pages?.data) ? pages.data : []) {
+  const pages = await readOrRefusal(ctx, `/me/accounts?fields=${PAGE_FIELDS}&limit=100`);
+  const listedPages = pages instanceof UpstreamHttpError ? null : pages;
+  if (pages instanceof UpstreamHttpError) {
+    unread.push({ type: PAGE_TYPE, reason: pagesUnread(metaRefusalOf(pages)) });
+  }
+  for (const page of isList(listedPages?.data) ? listedPages.data : []) {
     if (!isRecord(page) || !digits(page.id)) continue;
     if (isList(page.tasks) && !page.tasks.includes('ADVERTISE')) continue;
     resources.push({
@@ -417,14 +478,24 @@ async function discoverIdentities(
       displayName: named(page.name, page.id),
     });
   }
-  truncated ||= isRecord(pages?.paging) && typeof pages.paging.next === 'string';
+  truncated ||= isRecord(listedPages?.paging) && typeof listedPages.paging.next === 'string';
   const seen = new Set<string>();
   for (const account of adAccounts) {
-    const answer = await readOrNone(
+    const answer = await readOrRefusal(
       ctx,
       `/act_${account}/instagram_accounts?fields=id,username&limit=100`,
     );
-    for (const instagram of isList(answer?.data) ? answer.data : []) {
+    if (answer instanceof UpstreamHttpError) {
+      // Said once, whichever ad account met it: the sentence names none.
+      if (!unread.some((u) => u.type === INSTAGRAM_TYPE)) {
+        unread.push({
+          type: INSTAGRAM_TYPE,
+          reason: instagramUnread(metaRefusalOf(answer)),
+        });
+      }
+      continue;
+    }
+    for (const instagram of isList(answer.data) ? answer.data : []) {
       if (!isRecord(instagram) || !digits(instagram.id) || seen.has(instagram.id)) continue;
       seen.add(instagram.id);
       resources.push({
@@ -435,20 +506,23 @@ async function discoverIdentities(
         displayName: named(instagram.username, instagram.id),
       });
     }
-    truncated ||= isRecord(answer?.paging) && typeof answer.paging.next === 'string';
+    truncated ||= isRecord(answer.paging) && typeof answer.paging.next === 'string';
   }
-  return { resources, truncated };
+  return { resources, truncated, unread };
 }
 
-/** A list Meta may refuse to this token (a permission it lacks): `null` then; a bad token throws. */
-async function readOrNone(
+/**
+ * A list Meta may refuse to this token (a permission it lacks): the refusal is returned, for the
+ * discovery to name it (`unread`); a bad token throws.
+ */
+async function readOrRefusal(
   ctx: AccountContext,
   path: string,
-): Promise<Record<string, unknown> | null> {
+): Promise<Record<string, unknown> | UpstreamHttpError> {
   try {
     return await request(ctx, 'GET', path, isRecord);
   } catch (error) {
-    if (error instanceof UpstreamHttpError && !(error instanceof UpstreamAuthError)) return null;
+    if (error instanceof UpstreamHttpError && !(error instanceof UpstreamAuthError)) return error;
     throw error;
   }
 }
@@ -480,6 +554,13 @@ function tokenOf(ctx: AccountContext): string {
 /** Meta's code of an invalid or expired token (OAuthException), answered with a 400. */
 const INVALID_TOKEN = /"code"\s*:\s*190\b/;
 
+/** Meta's error 1885183: a creative refused because the app behind the token is in development. */
+const APP_IN_DEVELOPMENT = /\b1885183\b/;
+
+/** What follows Meta's own refusal 1885183, for the agent to relay to the owner. */
+export const APP_IN_DEVELOPMENT_HINT =
+  'Meta refuses a creative made through an app in development mode, even a paused one: the owner switches the Meta app behind the token to Live (App Dashboard, app mode toggle), then the same call can be sent again. Nothing was created.';
+
 /**
  * One call to the Graph API with the account's token ; a failure is thrown,
  * typed. Meta answers an invalid token 400 with code 190 : it is thrown as a
@@ -508,6 +589,13 @@ export async function request<T>(
   } catch (error) {
     if (error instanceof UpstreamHttpError && INVALID_TOKEN.test(error.message)) {
       throw new UpstreamAuthError(error.message, 401);
+    }
+    if (
+      error instanceof UpstreamHttpError &&
+      !(error instanceof UpstreamAuthError) &&
+      APP_IN_DEVELOPMENT.test(error.message)
+    ) {
+      throw new UpstreamHttpError(`${error.message} — ${APP_IN_DEVELOPMENT_HINT}`, error.status);
     }
     throw error;
   }

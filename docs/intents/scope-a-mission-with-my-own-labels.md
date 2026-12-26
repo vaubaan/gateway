@@ -161,15 +161,10 @@ acceptance:
 
 ## Be told why a service listed none of a resource type
 
-status: proposed
+status: implemented
 requires: account, plugin, resource
 relieves: a-permission-that-silently-needs-a-label
-acceptance:
-
-- When the service refuses one of the lists a discovery reads (Meta's Pages or an ad account's Instagram accounts), the account page shows the service's refusal next to that type in the items list, and what the owner does about it (which permission or assignment the plugin names), until a later refresh reads the list
-- The labels of that type do not read "Every one of … is in a label" while the last discovery could not read their type; they say the type was not read
-- A type the service listed with no item (no Page assigned) shows no refusal: the list is empty, said as today
-- The rest of the discovery (the ad accounts) is stored as today: a refused list never fails the whole refresh
+anchors: packages/plugin-sdk/src/discovered.ts, apps/gateway/src/server/accounts/discovery.ts, apps/gateway/src/server/accounts/account-reads.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, plugins/meta-ads/src/execute.ts, packages/plugin-sdk/tests/unit/discovered.test.ts, apps/gateway/tests/integration/accounts/unread-discovery.test.ts, apps/gateway/tests/unit/app/account-items-owner-lists.test.tsx, plugins/meta-ads/tests/unit/campaigns.test.ts
 
 ## Have the gateway hold the rules
 

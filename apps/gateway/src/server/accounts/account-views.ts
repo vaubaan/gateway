@@ -16,6 +16,8 @@ import type {
   TokenPermission,
   TokenPermissionAccess,
   TokenReach,
+  OwnerList,
+  UnreadType,
 } from '@vaubaan/plugin-sdk';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import type { MissionGrounds } from '../authority';
@@ -154,6 +156,11 @@ export interface DiscoveryRecord {
    * mission. `null` for a discovery a person ran (connect, "Refresh").
    */
   readonly afterCall: DiscoveryAfterCallCause | null;
+  /**
+   * The resource types whose list the service refused at this discovery, each with the
+   * plugin's sentence for the owner (`DiscoveredResources.unread`); absent when none.
+   */
+  readonly unread?: readonly UnreadType[];
 }
 
 /** The successful call a discovery the gateway ran itself follows. */
@@ -271,6 +278,11 @@ export interface AccountView {
    */
   readonly settings: readonly AccountSettingView[];
   readonly discovery: DiscoveryRecord | null;
+  /**
+   * The metadata lists an owner fills, per resource type id, as the plugin names them
+   * (`ResourceType.ownerLists`); a type declaring none is absent.
+   */
+  readonly owner_lists: Readonly<Record<string, readonly OwnerList[]>>;
 }
 
 /** One setting of the account as its page shows it: the declaration and the current value. */

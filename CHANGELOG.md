@@ -18,8 +18,26 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   Instagram account found before only through a Page, and added to no ad account, is no longer
   listed.
 
+### Added
+
+- **The account page says why a service listed none of a type.** When the service refuses one of
+  the lists a discovery reads, the plugin names the type and the refusal (`DiscoveredResources.unread`,
+  plugin SDK 6.2.0); the page shows it beside that type, even empty, and the labels no longer
+  read « Every one … is in a label ». Meta Ads 3.0.2 names Meta's refusal of the Pages or of an ad
+  account's Instagram accounts, which 3.0.1 swallowed.
+- **An ad account's ceilings where it is listed.** A plugin may name the metadata lists an owner
+  fills (`ResourceType.ownerLists`, plugin SDK 6.2.0): Meta Ads 3.0.2's ad account row shows
+  « Max daily budget per ad set: 80 EUR · Max bid: not set », and its Edit form says each
+  ceiling's unit and role.
+- **Meta Ads 3.0.2: an empty `list_pages` or `list_instagram_accounts` tells the agent what the
+  owner does** (assign the Page with Advertise, or add the Instagram account to the ad account,
+  refresh, pick the label), with Meta's refusal from the last refresh when there was one.
+
 ### Fixed
 
+- **Meta Ads 3.0.2**: the refusal of a budget or bid over the ceiling no longer asks for a refresh
+  (the next call reads a saved ceiling) and says where the owner sets it: under Edit on the ad
+  account's row of the account page.
 - **Meta Ads 3.0.1** lists the Instagram accounts from each ad account's Instagram accounts, the
   list Meta's Instagram ads guide reads, instead of the Page's linked account, which needs
   `instagram_basic`. The connect guide asks for five permissions, and says how to add an Instagram

@@ -61,6 +61,10 @@ export const ACCOUNT_WORDS = {
   hiddenByDiscovery: 'hidden from new missions: the key may only read it',
   /** The part of an account with two resource types whose items have no type yet. */
   typeUnknown: 'type not known until the next refresh',
+  /** A list the service refused at the last discovery (`DiscoveryRecord.unread`). */
+  notRead: (service: string): string => `${service} refused this list at the last refresh`,
+  /** An owner list left empty (`ownerListsLine`). */
+  notSet: 'not set',
   gone: 'no longer found',
   /** A resource of `InstanceConfig.selfResources` (SEC 2026-10-15 H1). */
   self: "this instance's own project: never reachable by a mission",

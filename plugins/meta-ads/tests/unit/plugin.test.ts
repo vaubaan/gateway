@@ -151,7 +151,7 @@ describe('the money axis', () => {
   // One text for an amount above the ceiling, a ceiling not set and a currency not read: it
   // repeats the amount given and states no fact of the account (handbook plugin-sdk-6-porting).
   const outside = (name: string, amount: number, ceiling: string) =>
-    `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the account page, in major units of the account's currency, read once the account's resources are refreshed`;
+    `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, under Edit on the ad account's row, in major units of the account's currency; the next call reads it`;
 
   test('a budget within the ceiling is budget-write ; above it is refused naming no fact of the account', () => {
     expect(touched(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50 })).toEqual([
@@ -408,8 +408,18 @@ describe('executeMetaAds with mockFetch', () => {
         },
       },
     ]);
-    expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: '61550000000000', type: 'business', displayName: 'gateway' },
+    const listed = discoveredList(await metaAdsPlugin.discoverResources(ctx(fetch)));
+    // The refused lists are named (campaigns.test.ts reads their sentences); the rest is listed.
+    expect(listed.unread.map((u) => u.type)).toEqual(['page', 'instagram-account']);
+    const said: unknown = expect.stringContaining('Meta refused the list of');
+    expect(listed.resources).toEqual([
+      {
+        service: SERVICE_ID,
+        ref: '61550000000000',
+        type: 'business',
+        displayName: 'gateway',
+        metadata: { unread: { page: said, 'instagram-account': said } },
+      },
       {
         service: SERVICE_ID,
         ref: A,
@@ -445,6 +455,7 @@ describe('executeMetaAds with mockFetch', () => {
     expect(discoveredList(whole)).toEqual({
       resources: discoveredList(cut).resources,
       truncated: false,
+      unread: [],
     });
   });
 

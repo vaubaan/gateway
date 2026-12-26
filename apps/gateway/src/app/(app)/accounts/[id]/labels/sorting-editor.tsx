@@ -62,12 +62,18 @@ export function SortingEditor({
   view,
   sortingUrl,
   noun,
+  unread = [],
   children,
 }: {
   view: SortingView;
   /** `/api/accounts/<id>/sorting`. */
   sortingUrl: string;
   noun: Noun;
+  /**
+   * The types whose list the service refused at the last discovery, in their plural word: the
+   * count then never says every item is in a label (`DiscoveryRecord.unread`).
+   */
+  unread?: readonly string[];
   /** Drawn after the rights, before the save bar: the connect flow's end. */
   children?: React.ReactNode;
 }) {
@@ -535,7 +541,9 @@ export function SortingEditor({
                           )}${unplaced.length > NAMES_SHOWN ? ` ${SORTING_WORDS.andMore(unplaced.length - NAMES_SHOWN)}` : ''}`
                       : ''
                   }`
-                : SORTING_WORDS.everyPlaced(noun.other)}
+                : unread.length > 0
+                  ? SORTING_WORDS.everyListedPlaced(noun.other, unread)
+                  : SORTING_WORDS.everyPlaced(noun.other)}
             </span>
           </div>
           {reordering && (

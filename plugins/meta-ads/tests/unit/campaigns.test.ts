@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
+import { discoveredList, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 import { executeContextOf, mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import metaAdsPlugin, {
+  APP_IN_DEVELOPMENT_HINT,
+  EMPTY_NOTES,
   EXAMPLE_ACCOUNT,
   EXAMPLE_BUSINESS,
   EXAMPLE_INSTAGRAM,
@@ -172,6 +174,76 @@ describe('advertise as the Pages and Instagram accounts the mission picks', () =
     expect(JSON.stringify(pages)).not.toContain(other.ref);
     expect(fetch.calls).toHaveLength(0);
     expect(parts(TOOL.listPages, {})).toEqual([`meta-ads.read-pages on ${EXAMPLE_BUSINESS.ref}`]);
+  });
+
+  it('names a list Meta refused at discovery, keeps the rest, and says it on the root', async () => {
+    const refused = (code: number, message: string) => ({
+      status: 400,
+      body: { error: { message, type: 'OAuthException', code, fbtrace_id: 'Abc' } },
+    });
+    const fetch = mockFetch([
+      { url: `${GRAPH_API_BASE}/me?fields=id,name`, body: { id: '61550000000000', name: 'gw' } },
+      {
+        url: /\/assigned_ad_accounts\?/,
+        body: {
+          data: [
+            { account_id: '120000000000001', name: 'EU', currency: 'EUR' },
+            { account_id: '120000000000002', name: 'US', currency: 'USD' },
+          ],
+        },
+      },
+      { url: /\/me\/accounts\?/, ...refused(10, '(#10) Requires pages_show_list permission') },
+      {
+        url: /\/act_120000000000001\/instagram_accounts\?/,
+        ...refused(200, '(#200) Ad account 120000000000001 lacks access'),
+      },
+      {
+        url: /\/act_120000000000002\/instagram_accounts\?/,
+        ...refused(200, '(#200) Ad account 120000000000002 lacks access'),
+      },
+    ]);
+    const listed = discoveredList(await metaAdsPlugin.discoverResources(ctx(fetch)));
+    expect(listed.truncated).toBe(false);
+    expect(listed.resources.map((r) => r.type)).toEqual(['business', 'account', 'account']);
+    expect(listed.unread.map((u) => u.type)).toEqual(['page', 'instagram-account']);
+    const [pages, instagram] = listed.unread;
+    expect(pages!.reason).toContain(
+      'Meta refused the list of Pages (code 10, “(#10) Requires pages_show_list permission”)',
+    );
+    expect(pages!.reason).toMatch(/generate a new System User token/);
+    // Said once for both ad accounts, and naming neither.
+    expect(instagram!.reason).toContain('code 200, “(#200) Ad account … lacks access”');
+    expect(JSON.stringify(listed.unread)).not.toMatch(/12000000000000[12]/);
+    expect(listed.resources[0]!.metadata).toEqual({
+      unread: { page: pages!.reason, 'instagram-account': instagram!.reason },
+    });
+  });
+
+  it('tells the agent what the owner does when no Page or Instagram account is in the mission', async () => {
+    const fetch = mockFetch([]);
+    const bare = [EXAMPLE_BUSINESS, EXAMPLE_ACCOUNT];
+    const answer = async (tool: string, on: readonly Resource[]) =>
+      JSON.parse(
+        ((await metaAdsPlugin.execute(ctx(fetch, on), tool, {})).content[0] as { text: string })
+          .text,
+      ) as Record<string, unknown>;
+    expect(await answer(TOOL.listPages, bare)).toEqual({ pages: [], note: EMPTY_NOTES.page });
+    expect(EMPTY_NOTES.page).toMatch(/task Advertise.*refreshes.*picks the label/);
+    expect(await answer(TOOL.listInstagramAccounts, bare)).toEqual({
+      instagram_accounts: [],
+      note: EMPTY_NOTES['instagram-account'],
+    });
+    // The refusal the last discovery met, from the root.
+    const said = {
+      ...EXAMPLE_BUSINESS,
+      metadata: { unread: { page: 'Meta refused the list of Pages (code 10).' } },
+    };
+    expect((await answer(TOOL.listPages, [said, EXAMPLE_ACCOUNT])).note).toBe(
+      `${EMPTY_NOTES.page} At the last refresh: Meta refused the list of Pages (code 10).`,
+    );
+    // A list with an item carries no note.
+    expect(await answer(TOOL.listPages, resources)).not.toHaveProperty('note');
+    expect(fetch.calls).toHaveLength(0);
   });
 });
 
@@ -511,5 +583,32 @@ describe('launch a reviewed campaign in one act', () => {
     expect(parts(TOOL.activate, { ad_account: A, level: 'ad', id: '301' })).toEqual([
       `meta-ads.activate on ${A}`,
     ]);
+  });
+});
+
+describe('a creative refused for an app in development mode', () => {
+  it("passes Meta's refusal 1885183 on with what the owner does", async () => {
+    const fetch = mockFetch([
+      {
+        url: /\/act_1234567890\/campaigns\?/,
+        status: 400,
+        body: {
+          error: {
+            message: 'Invalid parameter',
+            type: 'OAuthException',
+            code: 100,
+            error_subcode: 1885183,
+            error_user_msg:
+              'Ads creative post was created by an app that is in development mode. It must be in public to create this ad.',
+          },
+        },
+      },
+    ]);
+    const call = metaAdsPlugin.execute(ctx(fetch), TOOL.listCampaigns, { ad_account: A });
+    await expect(call).rejects.toMatchObject({ name: 'UpstreamHttpError', status: 400 });
+    await expect(
+      metaAdsPlugin.execute(ctx(fetch), TOOL.listCampaigns, { ad_account: A }),
+    ).rejects.toThrow(APP_IN_DEVELOPMENT_HINT);
+    expect(APP_IN_DEVELOPMENT_HINT).toMatch(/switches the Meta app behind the token to Live/);
   });
 });

@@ -12,6 +12,7 @@ import {
   type CredentialSecret,
   type ServicePlugin,
   type Resource,
+  type UnreadType,
 } from '@vaubaan/plugin-sdk';
 import { DISCOVERY_ACTOR_ID } from '@vaubaan/gateway-core';
 import type { AccountRecord } from '../store/types';
@@ -48,6 +49,8 @@ import type { AccountService, AccountServiceDeps } from './service';
 export interface DiscoveryListing {
   readonly resources: readonly Resource[];
   readonly truncated: boolean;
+  /** The types whose list the service refused (`DiscoveredResources.unread`). */
+  readonly unread: readonly UnreadType[];
 }
 
 /** The outcome of the discovery attempted before the account is written. */
@@ -462,7 +465,10 @@ export class AccountDiscovery {
     await this.deps.store.accounts.syncDiscoveredResources(account.id, usable, {
       truncated: listing.truncated,
     });
-    return this.recordDiscovery(account.id, usable.length, null, afterCall);
+    // A refused list is said only for a type the plugin declares: the page shows it there.
+    const types = new Set((plugin.resourceTypes ?? []).map((t) => t.id));
+    const unread = listing.unread.filter((u) => types.has(u.type));
+    return this.recordDiscovery(account.id, usable.length, null, afterCall, unread);
   }
 
   async recordDiscovery(
@@ -470,6 +476,7 @@ export class AccountDiscovery {
     count: number,
     error: string | null,
     afterCall: DiscoveryAfterCallCause | null = null,
+    unread: readonly UnreadType[] = [],
   ): Promise<DiscoveryRecord> {
     const record: DiscoveryRecord = {
       at: this.host.nowIso(),
@@ -477,6 +484,7 @@ export class AccountDiscovery {
       count,
       error,
       afterCall,
+      ...(unread.length > 0 ? { unread } : {}),
     };
     const current = await this.deps.store.accounts.getById(accountId);
     if (current) {

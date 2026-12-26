@@ -487,6 +487,10 @@ export function AccountView({
           view={data.sorting}
           sortingUrl={`/api/accounts/${encodeURIComponent(account.id)}/sorting`}
           noun={detail.resource_noun}
+          unread={[...new Set((detail.discovery?.unread ?? []).map((u) => u.type))].map(
+            (type) =>
+              data.sorting?.account.levels.find((level) => level.name === type)?.other ?? type,
+          )}
         >
           {connecting ? (
             <div className={labelStyles.foot} data-testid="connect-labels">

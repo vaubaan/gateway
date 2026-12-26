@@ -35,6 +35,21 @@ export const metaAdsResourceTypes: readonly ResourceType[] = [
     parent: BUSINESS_TYPE,
     narrative:
       "One ad account: its campaigns, ad sets, ads, creatives, media and results. Pausing stops spend; a budget or a bid commits money up to the ceiling the account's users set; everything is created paused; activating or launching starts spending at once, publicly, and money spent is not refunded.",
+    // The two ceilings its owner sets (`CEILINGS`), as the account page names them.
+    ownerLists: [
+      {
+        key: 'max_daily_budget',
+        label: 'Max daily budget per ad set',
+        help: 'One amount in {currency}, digits with at most two decimals (80 is 80 {currency} a day): the most a campaign or an ad set of this ad account may be given a day. Empty refuses every budget.',
+        unit: '{currency}',
+      },
+      {
+        key: 'max_bid',
+        label: 'Max bid',
+        help: 'One amount in {currency}, digits with at most two decimals (2 is 2 {currency}): the highest bid an ad set of this ad account may be given. Empty refuses every bid.',
+        unit: '{currency}',
+      },
+    ],
   },
   {
     id: PAGE_TYPE,

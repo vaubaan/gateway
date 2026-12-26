@@ -12,6 +12,7 @@ import {
   type ServicePlugin,
   screenshotAttribution,
   type TokenGuide,
+  type UnreadType,
   serviceIconOf,
 } from '@vaubaan/plugin-sdk';
 
@@ -230,6 +231,11 @@ export class AccountReads {
         value: account.settings[setting.name] ?? '',
       })),
       discovery: discoveryOf(metadata.discovery),
+      owner_lists: Object.fromEntries(
+        (registered?.plugin.resourceTypes ?? []).flatMap((type) =>
+          type.ownerLists && type.ownerLists.length > 0 ? [[type.id, type.ownerLists]] : [],
+        ),
+      ),
     };
   }
 
@@ -276,7 +282,19 @@ function discoveryOf(value: unknown): DiscoveryRecord | null {
     count: typeof raw.count === 'number' ? raw.count : 0,
     error: typeof raw.error === 'string' ? raw.error : null,
     afterCall: afterCallOf(raw.afterCall),
+    ...unreadOf(raw.unread),
   };
+}
+
+/** The refused lists a discovery recorded (`DiscoveryRecord.unread`); nothing when none is readable. */
+function unreadOf(value: unknown): { readonly unread?: readonly UnreadType[] } {
+  if (!Array.isArray(value)) return {};
+  const unread = value.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { type, reason } = entry as Record<string, unknown>;
+    return typeof type === 'string' && typeof reason === 'string' ? [{ type, reason }] : [];
+  });
+  return unread.length > 0 ? { unread } : {};
 }
 
 function afterCallOf(value: unknown): DiscoveryAfterCallCause | null {

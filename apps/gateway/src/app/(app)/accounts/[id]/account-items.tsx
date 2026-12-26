@@ -18,6 +18,7 @@ import shared from '@/components/accounts/account.styles';
 import {
   Button,
   ButtonLink,
+  Callout,
   Checkbox,
   DataTable,
   Disclosure,
@@ -41,7 +42,7 @@ import {
   shortDate,
   SORTING_WORDS,
 } from '@/lib/vocabulary';
-import type { ServiceWord } from '@vaubaan/plugin-sdk';
+import { ownerListText, type OwnerList, type ServiceWord } from '@vaubaan/plugin-sdk';
 import { editableMetadataKeys, METADATA_PREFIX, type AccountDetail } from '@/server/accounts';
 import type { SortingView } from '@/server/accounts/sorting-service';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
@@ -65,13 +66,35 @@ function listOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+/**
+ * The owner lists of an item's row, in the plugin's words: "Max daily budget per ad set: 80
+ * EUR · Max bid: not set" (intent change-an-account-setting-without-a-new-key, "Read and set an
+ * ad account's ceilings where it is listed"). `null` when its type declares none.
+ */
+export function ownerListsLine(
+  item: Pick<AccountResourceRecord, 'metadata'>,
+  lists: readonly OwnerList[],
+): string | null {
+  if (lists.length === 0) return null;
+  return lists
+    .map((list) => {
+      const values = listOf(item.metadata?.[list.key]);
+      const unit = list.unit === undefined ? '' : ` ${ownerListText(list.unit, item.metadata)}`;
+      return `${list.label}: ${values.length === 0 ? ACCOUNT_WORDS.notSet : `${values.join(', ')}${unit}`}`;
+    })
+    .join(' · ');
+}
+
 /** The other settings of an item, under its row: its name, hidden, the plugin's lists. */
 function ItemEditor({
   item,
+  lists,
   action,
   cancelHref,
 }: {
   item: AccountResourceRecord;
+  /** The owner lists its type declares: their label and help replace the bare key. */
+  lists: readonly OwnerList[];
   action: string;
   cancelHref: string;
 }) {
@@ -88,24 +111,31 @@ function ItemEditor({
           maxLength={MAX_NAME_LENGTH}
         />
       </Field>
-      {listKeys.map((key) => (
-        <div key={key} className={styles.editorWide}>
-          <Field
-            label={key.replace(/_/g, ' ')}
-            htmlFor={`${formId}-${key}`}
-            hint="One entry per line, or separated by spaces or commas."
-          >
-            <Textarea
-              id={`${formId}-${key}`}
-              name={`${METADATA_PREFIX}${key}`}
-              rows={2}
-              spellCheck={false}
-              defaultValue={listOf(item.metadata?.[key]).join('\n')}
-              mono
-            />
-          </Field>
-        </div>
-      ))}
+      {listKeys.map((key) => {
+        const declared = lists.find((list) => list.key === key);
+        return (
+          <div key={key} className={styles.editorWide}>
+            <Field
+              label={declared?.label ?? key.replace(/_/g, ' ')}
+              htmlFor={`${formId}-${key}`}
+              hint={
+                declared
+                  ? ownerListText(declared.help, item.metadata)
+                  : 'One entry per line, or separated by spaces or commas.'
+              }
+            >
+              <Textarea
+                id={`${formId}-${key}`}
+                name={`${METADATA_PREFIX}${key}`}
+                rows={2}
+                spellCheck={false}
+                defaultValue={listOf(item.metadata?.[key]).join('\n')}
+                mono
+              />
+            </Field>
+          </div>
+        );
+      })}
       <div className={styles.editorWide}>
         <Checkbox name="hidden" defaultChecked={item.hidden}>
           Hide from new missions (the missions that already name it keep it)
@@ -139,7 +169,8 @@ interface TypeGroup {
 /**
  * The items type by type: the account itself first (an SDK 6 account's root resource, in its
  * root word), then the grant's order, those of no known type last; `null` on an account of
- * one type, read as one list. A type the account holds nothing of is left out.
+ * one type, read as one list. A type the account holds nothing of is left out, unless the last
+ * discovery could not read its list (`unread`): it then shows, empty, with the reason.
  */
 export function typeGroups(
   items: readonly AccountResourceRecord[],
@@ -148,6 +179,7 @@ export function typeGroups(
     refs: new Set(),
     word: 'account',
   },
+  unread: ReadonlySet<string> = new Set(),
 ): TypeGroup[] | null {
   if (levels.length < 2) return null;
   const known = new Set(levels.map((l) => l.name));
@@ -169,7 +201,7 @@ export function typeGroups(
     word: null,
     items: below.filter((item) => item.level === null || !known.has(item.level)),
   });
-  return groups.filter((g) => g.items.length > 0);
+  return groups.filter((g) => g.items.length > 0 || unread.has(g.id));
 }
 
 export function ItemsSection({
@@ -211,6 +243,24 @@ export function ItemsSection({
     ),
   );
   const anchor = `#${ITEMS_ANCHOR}`;
+  const listsOf = (item: AccountResourceRecord): readonly OwnerList[] =>
+    (item.level !== null ? detail.owner_lists[item.level] : undefined) ?? [];
+  // The lists the service refused at the last discovery, by type (`DiscoveryRecord.unread`).
+  const unreadReasons = new Map<string, string[]>();
+  for (const u of detail.discovery?.unread ?? []) {
+    unreadReasons.set(u.type, [...(unreadReasons.get(u.type) ?? []), u.reason]);
+  }
+  const unreadHint = (reasons: readonly string[]) => (
+    <Callout
+      tone="warning"
+      title={ACCOUNT_WORDS.notRead(detail.service_label)}
+      testId="account-items-unread"
+    >
+      {reasons.map((reason) => (
+        <p key={reason}>{reason}</p>
+      ))}
+    </Callout>
+  );
 
   const labelCell = (item: AccountResourceRecord) => {
     const where = placed.get(item.ref);
@@ -256,6 +306,11 @@ export function ItemsSection({
             )}
           </span>
           {item.displayName !== item.ref && <span className={shared.sub}>{item.displayName}</span>}
+          {ownerListsLine(item, listsOf(item)) !== null && (
+            <span className={shared.sub} data-testid={`owner-lists-${item.ref}`}>
+              {ownerListsLine(item, listsOf(item))}
+            </span>
+          )}
         </span>
       ),
     },
@@ -299,7 +354,14 @@ export function ItemsSection({
         if (revoked) return null;
         const action = `${base}/resources/${encodeURIComponent(item.id)}`;
         if (unfolded.item === item.id) {
-          return <ItemEditor item={item} action={action} cancelHref={`${base}${anchor}`} />;
+          return (
+            <ItemEditor
+              item={item}
+              lists={listsOf(item)}
+              action={action}
+              cancelHref={`${base}${anchor}`}
+            />
+          );
         }
         return null;
       }}
@@ -325,10 +387,17 @@ export function ItemsSection({
       </>
     );
   };
-  const groups = typeGroups(items, sorting?.account.levels ?? [], {
-    refs: new Set((sorting?.resources ?? []).filter((r) => r.root === true).map((r) => r.ref)),
-    word: sorting?.account.root_word ?? 'account',
-  });
+  const groups = typeGroups(
+    items,
+    sorting?.account.levels ?? [],
+    {
+      refs: new Set((sorting?.resources ?? []).filter((r) => r.root === true).map((r) => r.ref)),
+      word: sorting?.account.root_word ?? 'account',
+    },
+    new Set(unreadReasons.keys()),
+  );
+  // On an account read as one list, every refused list is said above it.
+  const allUnread = [...unreadReasons.values()].flat();
 
   return (
     <Section
@@ -361,6 +430,7 @@ export function ItemsSection({
       }
       testId="account-items"
     >
+      {(items.length === 0 || groups === null) && allUnread.length > 0 && unreadHint(allUnread)}
       {items.length === 0 ? (
         <Hint>
           Nothing found yet.
@@ -377,7 +447,8 @@ export function ItemsSection({
                 ? `${capitalize(ACCOUNT_WORDS.typeUnknown)} (${formatNumber(group.items.length)})`
                 : capitalize(nounCount(group.items.length, group.word))}
             </h3>
-            {list(group.items, `account:items:${group.id}`)}
+            {unreadReasons.has(group.id) && unreadHint(unreadReasons.get(group.id) ?? [])}
+            {group.items.length > 0 && list(group.items, `account:items:${group.id}`)}
           </div>
         ))
       )}

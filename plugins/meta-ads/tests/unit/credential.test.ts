@@ -21,7 +21,7 @@ describe('the Meta token', () => {
   test('the guide links the system users page and names the ceilings and their unit', () => {
     expect(metaAdsCredential.createUrl).toBe(META_SYSTEM_USERS_PAGE);
     expect(guideText(metaAdsCredential.guide)).toMatch(
-      /max_daily_budget and max_bid, as \["50"\] for 50 in the account's currency/,
+      /under Edit on its row: its max daily budget per ad set and its max bid, as 50 for 50 in the account's currency/,
     );
   });
 
