@@ -371,40 +371,42 @@ export async function discoverMetaAdsResources(
       },
     ];
   });
-  const identities = await discoverIdentities(ctx, id);
+  const identities = await discoverIdentities(
+    ctx,
+    id,
+    accounts.map((account) => account.ref),
+  );
   const resources = [root, ...accounts, ...identities.resources];
   const cut =
     (isRecord(answer.paging) && typeof answer.paging.next === 'string') || identities.truncated;
   return cut ? { resources, truncated: true } : resources;
 }
 
-const PAGE_FIELDS = 'id,name,tasks,instagram_business_account{id,username,name}';
+const PAGE_FIELDS = 'id,name,tasks';
 
 /**
- * The Pages the system user may advertise for (task ADVERTISE), and the Instagram account each
- * links to. A token without the Page permissions (made before 3.0.0) lists none: its ad
- * accounts still are, and the connect guide says to generate a new token.
+ * The Pages the system user may advertise for (task ADVERTISE), and the Instagram accounts its ad
+ * accounts may advertise as. A token without the Page permissions (made before 3.0.0) lists no
+ * Page: its ad accounts still are, and the connect guide says to generate a new token.
+ *
+ * The Instagram accounts come from each ad account's `instagram_accounts` edge, the one Meta's
+ * Instagram ads guide reads for the id a creative names, never from the Page's
+ * `instagram_business_account`: that one is an Instagram user node, which needs
+ * `instagram_basic`, and the Marketing API use case does not offer that permission.
  */
 async function discoverIdentities(
   ctx: AccountContext,
   business: string,
+  adAccounts: readonly string[],
 ): Promise<{ resources: Resource[]; truncated: boolean }> {
-  let answer: Record<string, unknown>;
-  try {
-    answer = await request(ctx, 'GET', `/me/accounts?fields=${PAGE_FIELDS}&limit=100`, isRecord);
-  } catch (error) {
-    if (error instanceof UpstreamHttpError && !(error instanceof UpstreamAuthError)) {
-      return { resources: [], truncated: false };
-    }
-    throw error;
-  }
   const digits = (value: unknown): value is string =>
     typeof value === 'string' && /^[1-9][0-9]{0,24}$/.test(value);
   const named = (value: unknown, fallback: string) =>
     typeof value === 'string' && value !== '' ? value : fallback;
   const resources: Resource[] = [];
-  const seen = new Set<string>();
-  for (const page of isList(answer.data) ? answer.data : []) {
+  let truncated = false;
+  const pages = await readOrNone(ctx, `/me/accounts?fields=${PAGE_FIELDS}&limit=100`);
+  for (const page of isList(pages?.data) ? pages.data : []) {
     if (!isRecord(page) || !digits(page.id)) continue;
     if (isList(page.tasks) && !page.tasks.includes('ADVERTISE')) continue;
     resources.push({
@@ -414,22 +416,41 @@ async function discoverIdentities(
       parent: business,
       displayName: named(page.name, page.id),
     });
-    const instagram = page.instagram_business_account;
-    if (isRecord(instagram) && digits(instagram.id) && !seen.has(instagram.id)) {
+  }
+  truncated ||= isRecord(pages?.paging) && typeof pages.paging.next === 'string';
+  const seen = new Set<string>();
+  for (const account of adAccounts) {
+    const answer = await readOrNone(
+      ctx,
+      `/act_${account}/instagram_accounts?fields=id,username&limit=100`,
+    );
+    for (const instagram of isList(answer?.data) ? answer.data : []) {
+      if (!isRecord(instagram) || !digits(instagram.id) || seen.has(instagram.id)) continue;
       seen.add(instagram.id);
       resources.push({
         service: SERVICE_ID,
         ref: instagram.id,
         type: INSTAGRAM_TYPE,
         parent: business,
-        displayName: named(instagram.username, named(instagram.name, instagram.id)),
+        displayName: named(instagram.username, instagram.id),
       });
     }
+    truncated ||= isRecord(answer?.paging) && typeof answer.paging.next === 'string';
   }
-  return {
-    resources,
-    truncated: isRecord(answer.paging) && typeof answer.paging.next === 'string',
-  };
+  return { resources, truncated };
+}
+
+/** A list Meta may refuse to this token (a permission it lacks): `null` then; a bad token throws. */
+async function readOrNone(
+  ctx: AccountContext,
+  path: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    return await request(ctx, 'GET', path, isRecord);
+  } catch (error) {
+    if (error instanceof UpstreamHttpError && !(error instanceof UpstreamAuthError)) return null;
+    throw error;
+  }
 }
 
 function send(ctx: AccountContext, req: GraphRequest): Promise<unknown> {

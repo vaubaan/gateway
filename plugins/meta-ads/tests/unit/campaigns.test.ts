@@ -96,33 +96,45 @@ describe('advertise as the Pages and Instagram accounts the mission picks', () =
       'pages_show_list',
       'pages_read_engagement',
       'pages_manage_ads',
-      'instagram_basic',
     ]);
     const steps = metaAdsCredential.guide?.steps.map((s) => s.do).join('\n') ?? '';
     expect(steps).toMatch(/Pages your ads will show under, with the task Advertise/);
   });
 
-  it('lists each Page it may advertise for and its Instagram account under the business', async () => {
+  it('lists each Page it may advertise for, and the Instagram accounts of its ad accounts, under the business', async () => {
     const fetch = mockFetch([
       { url: `${GRAPH_API_BASE}/me?fields=id,name`, body: { id: '61550000000000', name: 'gw' } },
-      { url: /\/assigned_ad_accounts\?/, body: { data: [] } },
       {
-        url: /\/me\/accounts\?/,
+        url: /\/assigned_ad_accounts\?/,
         body: {
           data: [
-            {
-              id: PAGE,
-              name: 'Acme',
-              tasks: ['ADVERTISE', 'ANALYZE'],
-              instagram_business_account: { id: INSTAGRAM, username: 'acme.eu' },
-            },
+            { account_id: '120000000000001', name: 'EU', currency: 'EUR' },
+            { account_id: '120000000000002', name: 'US', currency: 'USD' },
+          ],
+        },
+      },
+      {
+        url: `${GRAPH_API_BASE}/me/accounts?fields=id,name,tasks&limit=100`,
+        body: {
+          data: [
+            { id: PAGE, name: 'Acme', tasks: ['ADVERTISE', 'ANALYZE'] },
             // A Page the system user may only read: no ad may show under it.
             { id: '104000000000777', name: 'Other', tasks: ['ANALYZE'] },
           ],
         },
       },
+      // The same Instagram account on both ad accounts is listed once.
+      {
+        url: `${GRAPH_API_BASE}/act_120000000000001/instagram_accounts?fields=id,username&limit=100`,
+        body: { data: [{ id: INSTAGRAM, username: 'acme.eu' }] },
+      },
+      {
+        url: `${GRAPH_API_BASE}/act_120000000000002/instagram_accounts?fields=id,username&limit=100`,
+        body: { data: [{ id: INSTAGRAM, username: 'acme.eu' }] },
+      },
     ]);
-    expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
+    const listed = await metaAdsPlugin.discoverResources(ctx(fetch));
+    expect((listed as Resource[]).filter((r) => r.type !== 'account')).toEqual([
       { service: SERVICE_ID, ref: '61550000000000', type: 'business', displayName: 'gw' },
       {
         service: SERVICE_ID,

@@ -170,6 +170,13 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
   A token without the Page permissions answers 400 (code 200 or 10) there: discovery keeps the ad
   accounts and lists no Page. A 190 there is still an expired token. That a system user's token lists
   its assigned Pages there is read from Meta's docs, not yet seen on a real account (2026-12-25).
+- **Instagram accounts come from each ad account's `instagram_accounts` edge** (`id,username`),
+  deduplicated; a refusal there (400) lists none for that ad account. Never from the Page's
+  `instagram_business_account`: that is an Instagram user node, which needs `instagram_basic`, a
+  permission the "Create & manage ads with Marketing API" use case does not offer (operator's screen,
+  2026-12-26; reference IG User). An Instagram account shows once it is added to an ad account in
+  Business Settings (select it › Add assets › the ad accounts). Read 2026-12-26 on
+  developers.facebook.com (_fallback: no Context7_), not yet seen on a real account.
 
 - **An invalid or expired token is a 400 with `code: 190`**, not a 401: `request` rethrows it as
   `UpstreamAuthError(401)` so the host marks the account expired.
@@ -205,12 +212,12 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
   shows; "Require App Secret" is a short check after the app is chosen, and every check says there
   is nothing to do when it already holds.
 - In **Business Settings › Users › System users**: a system user, assigned the ad accounts with
-  "Manage campaigns", the Pages the ads show under with the task "Advertise" (an Instagram account
-  linked to a Page comes with it) **and the app with "Manage app"**, then a token: Select app ›
-  Token expiration "Never" › `ads_read`, `ads_management`, `pages_show_list`,
-  `pages_read_engagement`, `pages_manage_ads`, `instagram_basic`. No Meta App Review: standard
-  access suffices for an app managing its own business's assets. A token made before 3.0.0 must be
-  generated again with the four Page permissions.
+  "Manage campaigns", the Pages the ads show under with the task "Advertise" **and the app with
+  "Manage app"**, then a token: Select app › Token expiration "Never" › `ads_read`,
+  `ads_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`. Each Instagram
+  account is added to the ad accounts that advertise as it (Business Settings › Instagram accounts ›
+  Add assets). No Meta App Review: standard access suffices for an app managing its own business's
+  assets. A token made before 3.0.0 must be generated again with the three Page permissions.
 - Whole-campaign sources, read 2026-12-25 on developers.facebook.com (_fallback: no Context7 in
   this conversation_): Ad Account › Ad Sets (`/docs/marketing-api/reference/ad-account/adsets/`:
   status ACTIVE or PAUSED at creation, `promoted_object` `pixel_id` + `custom_event_type`), Ad

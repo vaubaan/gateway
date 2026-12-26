@@ -71,10 +71,11 @@ ad sets, creatives, ads), `upload` (images, videos), `launch` (campaigns).
 
 One **System User token**, made in the person's Business Manager for an app of theirs, pasted. Its
 system user names the account. It carries `ads_read` and `ads_management` to read and steer ads,
-and `pages_show_list`, `pages_manage_ads`, `pages_read_engagement` and `instagram_basic` to list
-the Pages and Instagram accounts an ad may speak for. In Business Settings, the system user is
-given the ad accounts ("Manage campaigns"), the app ("Manage app"), and each Page with the task
-"Advertise"; an Instagram account linked to such a Page comes with it.
+and `pages_show_list`, `pages_manage_ads` and `pages_read_engagement` to list the Pages an ad may
+speak for; no Instagram permission (the Marketing API use case offers none). In Business Settings,
+the system user is given the ad accounts ("Manage campaigns"), the app ("Manage app"), and each
+Page with the task "Advertise"; an Instagram account is added to the ad accounts that advertise as
+it.
 
 Meta generates a system user token only for an app the business owns and the system user was
 given: the connect guide introduces that app before the token, never assumes it, and names it by
@@ -88,8 +89,8 @@ reads and steers ads, lists no Page, and the guide says to generate a new token.
 - The business, root, known by its system user's id.
 - One resource per ad account the system user was assigned (ref: the numeric id, without `act_`),
   with its name and currency; the owner may label it and fills its ceilings.
-- One resource per Page the system user may advertise for, and one per Instagram account linked to
-  those Pages (ref: Meta's numeric id), each with its name.
+- One resource per Page the system user may advertise for, and one per Instagram account its ad
+  accounts may advertise as (ref: Meta's numeric id), each with its name.
 
 A mission picks Pages and Instagram accounts as it picks ad accounts (ADR
 [a-meta-page-is-a-resource-the-mission-picks](../decisions/a-meta-page-is-a-resource-the-mission-picks.md)).

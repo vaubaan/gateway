@@ -9,6 +9,22 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **Meta Ads 3.0.1: no `instagram_basic`.** The "Create & manage ads with Marketing API" use case
+  does not offer it, and the token no longer needs it: alpha.56's note asked for it wrongly. The
+  Instagram accounts an ad may show as are now those added to its ad accounts: in Business
+  Settings, select the Instagram account, choose Add assets and add the ad accounts. An
+  Instagram account found before only through a Page, and added to no ad account, is no longer
+  listed.
+
+### Fixed
+
+- **Meta Ads 3.0.1** lists the Instagram accounts from each ad account's Instagram accounts, the
+  list Meta's Instagram ads guide reads, instead of the Page's linked account, which needs
+  `instagram_basic`. The connect guide asks for five permissions, and says how to add an Instagram
+  account to the ad accounts.
+
 ## [2.0.0-alpha.56] - 2026-12-25
 
 ### Upgrade notes

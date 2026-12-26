@@ -29,8 +29,17 @@
  * `pages_show_list` and `pages_manage_ads` (Ad Account › Promote Pages); a
  * Page is assigned to a system user with tasks such as ADVERTISE (System
  * Users › Install apps and generate tokens, `access_tokens` scope
- * `ads_management,pages_read_engagement,pages_show_list`); managing Instagram
- * accounts for ads also needs `instagram_basic`.
+ * `ads_management,pages_read_engagement,pages_show_list`).
+ *
+ * Read on 2026-12-26 on developers.facebook.com (no Context7 in this session) : the use case
+ * "Create & manage ads with Marketing API" offers no `instagram_basic` (operator's screen of
+ * Customize). The Instagram ads guides read the id a creative names on the ad account's
+ * `act_<id>/instagram_accounts` edge (Set Up Instagram Accounts On Business Manager, step 5 Get
+ * Associated Accounts: STANDARD access, or the business owns the app; no permission named), and an
+ * Instagram account reaches an ad account in Business Settings: select it, Add Assets, the ad
+ * accounts (step 4 Assign Ad Accounts). `instagram_basic` is what the Instagram Platform's IG User
+ * node asks for (reference IG User), the node behind a Page's `instagram_business_account`, which
+ * discovery therefore no longer reads.
  */
 
 import {
@@ -66,6 +75,7 @@ export const META_ADS_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.listCustomAudiences,
       TOOL.listPixels,
       TOOL.getVideo,
+      TOOL.listInstagramAccounts,
     ],
   },
   {
@@ -86,9 +96,8 @@ export const META_ADS_PERMISSIONS: readonly TokenPermission[] = [
     ],
   },
   { name: 'pages_show_list', access: 'read', tools: [TOOL.listPages] },
-  { name: 'pages_read_engagement', access: 'read', tools: [TOOL.listInstagramAccounts] },
+  { name: 'pages_read_engagement', access: 'read', tools: [TOOL.listPages] },
   { name: 'pages_manage_ads', access: 'read-write', tools: [TOOL.createAdCreative] },
-  { name: 'instagram_basic', access: 'read', tools: [TOOL.listInstagramAccounts] },
 ];
 
 export const metaAdsCredential: ApiKeyCredentialSpec = {
@@ -120,7 +129,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Create app', 'Create & manage ads with Marketing API'],
       },
       {
-        do: 'Check that this use case has the six permissions below: open Customize and add ads_read, ads_management, pages_show_list, pages_read_engagement, pages_manage_ads and instagram_basic if they are missing. Nothing to do if they are there.',
+        do: 'Check that this use case has the five permissions below: open Customize and add ads_read, ads_management, pages_show_list, pages_read_engagement and pages_manage_ads if they are missing. Nothing to do if they are there.',
         path: ['Use cases', 'Create & manage ads with Marketing API', 'Customize'],
       },
       {
@@ -137,15 +146,19 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Assign assets', 'Ad accounts', 'Manage campaigns'],
       },
       {
-        do: 'Add the Facebook Pages your ads will show under, with the task Advertise; an Instagram account linked to one of them comes with it. Skip this when the agents only read and steer existing ads.',
+        do: 'Add the Facebook Pages your ads will show under, with the task Advertise. Skip this when the agents only read and steer existing ads.',
         path: ['Assign assets', 'Pages', 'Advertise'],
+      },
+      {
+        do: 'Add each Instagram account your ads will show as to the ad accounts that advertise as it: in Business Settings, select the Instagram account, choose Add assets, then the ad accounts. The gateway lists the Instagram accounts of its ad accounts. Skip this when the ads show on Facebook only.',
+        path: ['Business Settings', 'Accounts', 'Instagram accounts', 'Add assets', 'Ad accounts'],
       },
       {
         do: 'Add the app to it too, with the permission to manage the app: the token dialog offers only an app the system user was given.',
         path: ['Assign assets', 'Apps', 'Manage app'],
       },
       {
-        do: 'Generate a token: select the app, choose Never for the expiry, and tick the six permissions below. A token made before for this gateway lacks the Page permissions: generate a new one to list your Pages.',
+        do: 'Generate a token: select the app, choose Never for the expiry, and tick the five permissions below. A token made before for this gateway lacks the Page permissions: generate a new one to list your Pages.',
         path: ['Generate new token', 'Select app', 'Token expiration', 'Permissions'],
       },
       {
@@ -155,7 +168,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
     reach: {
       what: 'Ad accounts and Pages',
       grant:
-        'The ad accounts the agents work on and the Pages their ads show under, with the six permissions below',
+        'The ad accounts the agents work on and the Pages their ads show under, with the five permissions below',
       why: 'This gateway gives a mission only the ad accounts, Pages and Instagram accounts and the permissions it names, creates everything paused, and refuses any budget or bid above the ceiling the owner sets on each ad account, in major units of its currency.',
     },
     permissions: META_ADS_PERMISSIONS,

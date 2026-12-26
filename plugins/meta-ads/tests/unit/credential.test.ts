@@ -48,8 +48,9 @@ describe('the Meta token', () => {
       'Customize',
     ]);
     expect(useCase?.do).toMatch(
-      /add ads_read, ads_management, pages_show_list, pages_read_engagement, pages_manage_ads and instagram_basic if they are missing/,
+      /add ads_read, ads_management, pages_show_list, pages_read_engagement and pages_manage_ads if they are missing/,
     );
+    expect(steps.map((step) => step.do).join('\n')).not.toContain('instagram_basic');
   });
 
   test('the guide checks Require App Secret briefly, after the app is chosen, naming no app', () => {
