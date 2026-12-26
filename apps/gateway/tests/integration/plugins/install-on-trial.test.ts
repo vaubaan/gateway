@@ -9,11 +9,19 @@
  * The plugin is the SDK's `acme` fixture built by esbuild into a self-contained bundle,
  * packed as `vaubaan-plugin build` packs one.
  */
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { SDK_VERSION } from '@vaubaan/plugin-sdk';
 import {
@@ -253,5 +261,40 @@ describe('installing a plugin, on trial', () => {
     });
     expect(root.registry.get('acme')).toBeUndefined();
     expect((await root.store.pluginVersions.get(newer))?.state).toBe('trial');
+  });
+
+  it('shows a kept SDK 5 build as out of range without reading an actions.yaml it never had', async () => {
+    // A version kept from before SDK 6: its folder holds risk-catalog.yaml, not actions.yaml.
+    const digest = 'f'.repeat(64);
+    const folder = join(dir, 'plugins', digest);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'risk-catalog.yaml'), 'service: acme\n');
+    const db = new Database(storePath);
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO plugin_versions (digest, plugin_id, version, package_name, sdk_range, trust,
+         signer, risk_ids_json, state, failure, uploaded_at, uploaded_by, via_mission_id,
+         changed_at, changed_by)
+       VALUES (?, 'acme', '0.9.0', '@acme/vaubaan-plugin-acme', '^5.0.0', 'unsigned', NULL,
+         '["acme.thing-write"]', 'previous', NULL, ?, ?, NULL, ?, ?)`,
+    ).run(digest, now, ADMIN.userId, now, ADMIN.userId);
+    db.close();
+    const lines: string[] = [];
+    await Promise.all(roots.splice(0).map((r) => r.close()));
+    const root = await buildRoot({
+      loadConfig: () =>
+        loadInstanceConfig({
+          env: validEnv({ VAUBAAN_STORE_PATH: storePath, VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'acme' }),
+        }),
+      logWrite: (_level, line) => lines.push(line),
+      bundled: REPOSITORY_PLUGINS,
+      requestRestart: () => undefined,
+    });
+    roots.push(root);
+    lines.length = 0;
+    const view = await root.pluginInstall.service.activationView(digest);
+    expect(view?.sdkProblem).toMatch(/built for the SDK \^5\.0\.0/);
+    expect(view?.deprecated).toEqual([]);
+    expect(lines.filter((line) => line.includes('pinned actions unreadable'))).toEqual([]);
   });
 });

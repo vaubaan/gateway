@@ -603,8 +603,11 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
       const running = deps.running(version.pluginId);
       const runningIds = new Set(running?.riskIds ?? []);
       const ids = new Set(version.riskIds);
+      const sdkProblem = sdkProblemOf(version);
       let deprecated: string[] = [];
-      if (deps.dir !== null) {
+      // A build for another SDK (one kept from SDK 5 holds risk-catalog.yaml) has no
+      // actions.yaml to read, and is never activated here: nothing it deprecates matters.
+      if (deps.dir !== null && sdkProblem === null) {
         try {
           const text = await readFile(
             join(/* turbopackIgnore: true */ deps.dir, digest, PINNED_ACTIONS_FILE),
@@ -624,7 +627,7 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
         unknownToIt: [...runningIds].filter((id) => !ids.has(id)),
         accounts: await deps.accountsOf(version.pluginId),
         missions: await deps.missionsOf(version.pluginId),
-        sdkProblem: sdkProblemOf(version),
+        sdkProblem,
       };
     },
 

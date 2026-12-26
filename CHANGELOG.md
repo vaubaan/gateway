@@ -24,6 +24,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   list Meta's Instagram ads guide reads, instead of the Page's linked account, which needs
   `instagram_basic`. The connect guide asks for five permissions, and says how to add an Instagram
   account to the ad accounts.
+- Administration › Plugins no longer logs a « pinned actions unreadable » warning for each
+  version kept from SDK 5 at every display: a build for another SDK is shown as out of range
+  without reading the `actions.yaml` it never had.
 
 ## [2.0.0-alpha.56] - 2026-12-25
 
