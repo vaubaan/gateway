@@ -15,6 +15,6 @@
     "@vaubaan/plugin-sdk": "*"
   },
   "devDependencies": {
-    "js-yaml": "^5.5.1"
+    "js-yaml": "^5.6.0"
   }
 }
