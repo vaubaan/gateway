@@ -89,7 +89,11 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   into Unsorted, standing above one of those shows only that a rule stands at its rank, nothing
   of its label or its conditions; one below them is not shown. A label the mission does not hold,
   and Unsorted, are named nowhere in the catalog. A plugin's own description of its zones points
-  there for the labels of the people it writes to.
+  there for the labels of the people it writes to. The same content is a tool of the door,
+  `vaubaan__get_mission_catalog`, for the key of the call, so an agent reads it without taking its
+  key out of its configuration: answered by the host, before the registry, outside the four
+  conditions (no label, no limit counted, no approval); audited like the other host tools; a
+  revoked mission gets `mission-revoked`, as the endpoint does.
 - **One request tool**, `vaubaan__request`: given a request of its mission, the agent reads its
   state at once (open, granted, refused, expired, and what to do next; a granted "approve this
   call" says until when the same call may be sent again), adds its reason, or waits for it with a
@@ -159,8 +163,8 @@ a user of and the missions they reach.
   plugin, or changing the trusted signers.
 - The plugin's `execute` is composed by the host from the mission service, never through the SDK;
   a plugin declaring a host account is compiled into the server, never loaded from an archive. The
-  host's own tools `vaubaan__request` and `vaubaan__how_to_connect_account` are answered by exact
-  name before the registry, which refuses a plugin tool of the same name.
+  host's own tools `vaubaan__request`, `vaubaan__how_to_connect_account` and
+  `vaubaan__get_mission_catalog` are answered by exact name before the registry, which refuses a plugin tool of the same name.
 - **Connect** an account by its key, from the agent's shell (§4.1 quater): the action
   `vaubaan.account-connect` on the Vaubaan account, which no tool of the plugin reaches. **How to
   connect an account** (`vaubaan__how_to_connect_account`, only a service id) is a tool the gateway
@@ -632,7 +636,8 @@ The door also hands the agent its instructions itself, so that nothing has to be
 handshake answers with a **short form** of the instruction block (the `instructions` of the
 server), and the catalog (§4.1) carries the whole block in `instructions`. The short form says what
 a mission is, the accounts its labels come from, how to read a refusal, how to wait for a user's yes, that
-a refusal is never worked around, and where the whole text is. It stays under 3,500 characters
+a refusal is never worked around, and where the whole text is: the catalog tool
+`vaubaan__get_mission_catalog`; the endpoint stays for scripts and the git door. It stays under 3,500 characters
 whatever the mission holds (a client may cut a server's instructions at 4,096): accounts that do
 not fit are counted and left to the catalog. The pasted block stays for clients that read no
 server instructions.
