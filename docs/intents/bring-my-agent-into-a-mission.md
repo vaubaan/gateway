@@ -119,16 +119,11 @@ acceptance:
 
 ## Read my mission's catalog through a tool of the mission
 
-status: proposed
+status: implemented
 requires: mission
 relieves: an-agent-that-keeps-hitting-walls
+anchors: apps/gateway/src/server/execution/catalog-tool.ts, apps/gateway/src/server/execution/door.ts, apps/gateway/src/server/compose/registry.ts, apps/gateway/src/server/missions/bootstrap-kit.ts, apps/gateway/src/app/agent-bootstrap.md/content.md, apps/gateway/tests/integration/execution/door-http.test.ts, apps/gateway/src/server/missions/bootstrap-kit.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
-acceptance:
-
-- Backlog (P989, assumption): the mission's MCP server lists a tool that answers what `GET /mcp/catalog` answers today (resources, labels and rules, limits left, instructions), for the key of the call
-- An agent reads it without copying its key out of its configuration into a script: the server instructions point to the tool, not to the HTTP address
-- The tool counts against no label's limit and needs no yes
-- `GET /mcp/catalog` keeps answering the same content
 
 ## Restrict a mission token to one device
 

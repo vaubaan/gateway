@@ -15,7 +15,8 @@
  *   - `checkBrokeredPlugins` compares each brokered plugin with the OAuth
  *     provider table the broker compiles in (`@vaubaan/oauth-providers`);
  *   - `checkHostToolNames` refuses a plugin tool named like one of the host's
- *     own tools (`vaubaan__how_to_connect_account`),
+ *     own tools (`vaubaan__how_to_connect_account`, `vaubaan__request`,
+ *     `vaubaan__get_mission_catalog`),
  *     which the door routes first.
  */
 import { PROVIDERS, type ProviderTable } from '@vaubaan/oauth-providers';
@@ -29,6 +30,7 @@ import {
 import { baseRiskId, parseRiskId, ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import { ConfigError, type InstanceConfig } from '../config';
+import { CATALOG_TOOL_NAME } from '../execution/catalog-tool';
 import { connectGuideTool } from '../execution/connect-guide';
 import { REQUEST_TOOL_NAME } from '../execution/request-tool';
 import { KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
@@ -136,7 +138,11 @@ export function brokeredPluginProblems(
  * the registry (ADR platform-management-is-a-plugin-on-the-execution-door): they
  * share the prefix `vaubaan__` with the `vaubaan` plugin's tools.
  */
-export const HOST_TOOL_NAMES: readonly string[] = [connectGuideTool.name, REQUEST_TOOL_NAME];
+export const HOST_TOOL_NAMES: readonly string[] = [
+  connectGuideTool.name,
+  REQUEST_TOOL_NAME,
+  CATALOG_TOOL_NAME,
+];
 
 /**
  * The plugin tools named like a host tool: the door would answer the host's and

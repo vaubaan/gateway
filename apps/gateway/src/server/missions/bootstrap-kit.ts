@@ -350,7 +350,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     `You reach the company's cloud accounts only through the Vaubaan Gateway MCP server \`${MCP_SERVER_NAME}\` (${endpoint}), authenticated by the mission key in \`${MISSION_TOKEN_ENV}\`. You hold no credential of those services and must not look for one. Sub-agents use the same MCP configuration and the same key: the limits below are shared, they are not multiplied.`,
     '',
     '### Whose key this is',
-    `- This key has a name, and every call you make with it is recorded under that name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you which (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
+    `- This key has a name, and every call you make with it is recorded under that name in the activity of the mission. The tool \`vaubaan__get_mission_catalog\` tells you which (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
     '- Other people or machines may work on this mission with their own keys. The limits are one for all of them: what they use is used for you too.',
     '- What you ask (more room after a limit, a yes before an action) is answered by a user of the account it touches, whoever holds the key that asked.',
     '',
@@ -449,7 +449,7 @@ function shortAccountLine(account: KitAccount): string {
  * accounts fill what is left under `SHORT_INSTRUCTIONS_MAX`, and those that do not fit
  * are counted and left to the catalog.
  */
-export function shortInstructions(input: BootstrapKitInput, endpoint: string): string {
+export function shortInstructions(input: BootstrapKitInput): string {
   const name = input.mission.name.slice(0, 80);
   const head = [
     `You are working on the Vaubaan mission "${name}". A mission is what a person allows you to do on their cloud accounts: which accounts and resources, which actions, how many, and which ones need their yes first. You reach those accounts only through the tools of this server; you hold no credential of those services and must not look for one. Everything you do is recorded under the name of the person who holds this key.`,
@@ -458,7 +458,7 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
   ];
   const tail = [
     '',
-    `Call \`tools/list\` for the tools you may call. \`GET ${endpoint}/catalog\` (same key) gives the resources, the limits left and, in \`instructions\`, the whole text these lines are cut from: read it before a long task.`,
+    `Call \`tools/list\` for the tools you may call. The tool \`vaubaan__get_mission_catalog\` gives the resources, the limits left and, in \`instructions\`, the whole text these lines are cut from: read it before a long task.`,
     ACCOUNT_REQUEST_LINE,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
@@ -514,7 +514,7 @@ export function buildBootstrapKit(input: BootstrapKitInput): BootstrapKit {
       ? `/missions/${encodeURIComponent(input.mission.id)}/claude-desktop.mcpb`
       : null,
     agent_instructions: agentInstructions(input, endpoint),
-    agent_instructions_short: shortInstructions(input, endpoint),
+    agent_instructions_short: shortInstructions(input),
     git: gitRemotes.length > 0 ? gitSnippet(gitRemotes) : null,
     verify: [
       `curl -sS ${shellQuote(endpoint)} \\`,

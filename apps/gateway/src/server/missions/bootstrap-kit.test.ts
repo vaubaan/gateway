@@ -172,7 +172,7 @@ describe('buildBootstrapKit', () => {
     const text = kit.agent_instructions;
     expect(text).toContain('### Whose key this is');
     expect(text).toContain('This key has a name');
-    expect(text).toContain('`GET https://gateway.acme.example/mcp/catalog`');
+    expect(text).toContain('The tool `vaubaan__get_mission_catalog` tells you which');
     expect(text).toContain('`token.holder`');
     expect(text).toContain('`mission.creator`');
     expect(text).toContain('The limits are one for all of them');
@@ -379,7 +379,9 @@ describe('the short form handed in the MCP handshake (spec §4.4)', () => {
     expect(short).toContain('a `timeout_seconds` to wait');
     expect(short).toContain(ACCOUNT_REQUEST_LINE);
     expect(short).toContain('Never work around a refusal');
-    expect(short).toContain('/mcp/catalog');
+    // The catalog is read through a tool, not by taking the key out into a script.
+    expect(short).toContain('The tool `vaubaan__get_mission_catalog` gives the resources');
+    expect(short).not.toContain('/mcp/catalog');
     expect(short).toContain('`instructions`');
     expect(short.length).toBeLessThanOrEqual(SHORT_INSTRUCTIONS_MAX);
   });

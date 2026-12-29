@@ -39,7 +39,7 @@ const ACCOUNT_TOKEN = 'ghs_installation_token_never_returned';
 const MODERN_REVISION = '2026-07-28';
 const BRANCHES = [{ name: 'main' }, { name: 'feature/billing' }];
 /** The gateway's own tools, listed beside a plugin's. */
-const GATEWAY_TOOLS = ['vaubaan__request'];
+const GATEWAY_TOOLS = ['vaubaan__request', 'vaubaan__get_mission_catalog'];
 
 function githubRoutes() {
   return [
@@ -161,7 +161,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const client = await connect(instance, mission.token, { modern: era === MODERN_REVISION });
 
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(githubPlugin.tools.length + 1);
+      expect(tools.length).toBe(githubPlugin.tools.length + GATEWAY_TOOLS.length);
       expect(
         tools.every((t) => t.name.startsWith('github__') || GATEWAY_TOOLS.includes(t.name)),
       ).toBe(true);
@@ -265,7 +265,9 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
     });
     expect(status).toBe(200);
     expect(headers.get('content-type')).toContain('application/json');
-    expect((body.result?.tools as unknown[]).length).toBe(githubPlugin.tools.length + 1);
+    expect((body.result?.tools as unknown[]).length).toBe(
+      githubPlugin.tools.length + GATEWAY_TOOLS.length,
+    );
   });
 
   it('is stateless: GET and DELETE open or close nothing', async () => {
@@ -307,6 +309,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
         'depot__regions',
         'depot__whoami',
         'depot__write_item',
+        'vaubaan__get_mission_catalog',
         'vaubaan__request',
       ]);
     });
@@ -346,7 +349,13 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
           .filter((t) => t.callable)
           .map((t) => t.name)
           .sort(),
-      ).toEqual(['depot__read_item', 'depot__regions', 'depot__write_item', 'vaubaan__request']);
+      ).toEqual([
+        'depot__read_item',
+        'depot__regions',
+        'depot__write_item',
+        'vaubaan__get_mission_catalog',
+        'vaubaan__request',
+      ]);
       expect([...catalog.callable_tools].sort()).toEqual(
         tools
           .filter((t) => t.callable)
@@ -411,6 +420,64 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       expect(await refused.json()).toMatchObject({
         error: { data: { code: 'mission-revoked' } },
       });
+    });
+
+    it('the catalog tool returns what GET /mcp/catalog answers for the same key, counting nothing', async () => {
+      const mission = await instance.issue({
+        policy: [line('depot.read', 5)],
+        spaces: ['scratch'],
+      });
+      await instance.call(mission, 'depot__read_item', { space: 'scratch' });
+      const viaTool = await instance.rpc(mission.token, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'vaubaan__get_mission_catalog', arguments: {} },
+      });
+      const result = viaTool.body.result as {
+        isError?: boolean;
+        content: { type: string; text: string }[];
+        structuredContent: unknown;
+      };
+      expect(result.isError ?? false).toBe(false);
+      expect(JSON.parse(result.content[0]?.text ?? 'null')).toEqual(result.structuredContent);
+
+      const response = await instance.root.execution.handlers.catalog(
+        new Request(`${TEST_PUBLIC_URL}/mcp/catalog`, {
+          headers: { authorization: `Bearer ${mission.token}` },
+        }),
+      );
+      const endpoint = (await response.json()) as MissionCatalog;
+      expect(result.structuredContent).toEqual(endpoint);
+      // No label's limit moved: one read counted, the catalog call none.
+      expect(endpoint.budget).toEqual([
+        expect.objectContaining({ risk_id: 'depot.read', consumed: 1, remaining: 4 }),
+      ]);
+      // Audited like the other host tools.
+      const entries = await instance.root.store.audit.list({ missionId: mission.mission.id });
+      expect(
+        entries.find((e) => e.kind === 'call' && e.tool === 'vaubaan__get_mission_catalog'),
+      ).toMatchObject({ decision: 'allowed' });
+
+      const refused = await instance.rpc(mission.token, {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'vaubaan__get_mission_catalog', arguments: { mission: 'other' } },
+      });
+      expect(refused.body.result).toMatchObject({ isError: true });
+    });
+
+    it('the catalog tool answers mission-revoked to a revoked mission, as the endpoint does', async () => {
+      const mission = await instance.issue({ policy: [line('depot.read')] });
+      await instance.root.missions.service.revoke(instance.ada, mission.mission.id);
+      const viaTool = await instance.rpc(mission.token, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'vaubaan__get_mission_catalog', arguments: {} },
+      });
+      expect(viaTool.body.error?.data).toMatchObject({ code: 'mission-revoked' });
     });
 
     it('the catalog names the label position of each resource and budget line when an account has several', async () => {

@@ -144,12 +144,13 @@ what is allowed or counted, it reserves no share of the limits, and it is not
 an identity — never put a secret in it. The identity of a call is the name
 of its key, which nothing you send can change.
 
-`GET <instance URL>/mcp/catalog`, with the same `Authorization` header,
-returns the name of the key you are using (`token.holder`) and who created
+The tool `vaubaan__get_mission_catalog` (no argument; it counts against no
+limit and asks no yes) returns the name of the key you are using (`token.holder`) and who created
 the mission (`mission.creator`, information only), the tools of the
 instance and which ones your mission can call, the resource refs and
 labels you may cite, and what is left of each permission's limit
-in the current period.
+in the current period. A script reads the same content from
+`GET <instance URL>/mcp/catalog`, with the same `Authorization` header.
 
 ## 5. When a call is refused
 
@@ -299,7 +300,7 @@ When your mission holds repositories of a service this gateway serves as a
 git remote (GitHub), the gateway is your remote:
 `<instance>/git/<service>/<owner>/<repo>.git`, `<service>` the service's id
 (`github`).
-The catalog (`GET <instance>/mcp/catalog`) gives it per repository as
+The catalog (`vaubaan__get_mission_catalog`) gives it per repository as
 `git_remote`, and your setup kit has the configuration. Plain git, nothing
 else to install:
 

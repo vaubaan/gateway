@@ -153,10 +153,16 @@ export class MissionAdmission {
     );
     if (!surface.allowed) return { denial: 'rate-limited', retryAfterMs: surface.retryAfterMs };
 
-    const mission = this.missionsByContext.get(ctx);
-    if (!mission) throw new Error('execution surface: mission context without its record');
+    const mission = this.missionOf(ctx);
     await this.noteTokenUse(ctx);
     return { ctx, mission, client };
+  }
+
+  /** The mission record a context this admission built was read from. */
+  missionOf(ctx: MissionContext): MissionRecord {
+    const mission = this.missionsByContext.get(ctx);
+    if (!mission) throw new Error('execution surface: mission context without its record');
+    return mission;
   }
 
   /**

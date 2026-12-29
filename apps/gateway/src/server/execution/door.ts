@@ -91,6 +91,7 @@ import type { Logger } from '../logging';
 import type { PluginCallGate } from '../plugins/call-gate';
 import { maskedToken } from '../missions';
 import { systemClock, type Clock } from '../store/clock';
+import { CATALOG_ARGS_REFUSED, catalogArgsValid, catalogResult, catalogTool } from './catalog-tool';
 import { isDenial, MissionAdmission, type Admitted, type MissionAdmissionDeps } from './admission';
 import { readAgentLabel } from './request-meta';
 import { buildCatalog, callableTools, type GitRemoteView } from './tools';
@@ -186,10 +187,22 @@ export class ExecutionDoor {
   private readonly modern: McpHttpHandler;
   /** 2025-era calls that asked for progress: the SDK's stateless leg, answering in SSE. */
   private readonly legacyStream: LegacyHttpHandler;
+  /** The host tools handed in, then the catalog tool the door answers itself. */
+  private readonly hostTools: readonly HostTool[];
 
   constructor(private readonly deps: ExecutionDoorDeps) {
     this.clock = deps.clock ?? systemClock;
     this.admission = new MissionAdmission(deps);
+    this.hostTools = [
+      ...(deps.hostTools ?? []),
+      {
+        declaration: catalogTool,
+        run: async (ctx, args) =>
+          catalogArgsValid(args)
+            ? catalogResult(await this.catalogOf(ctx, this.admission.missionOf(ctx)))
+            : CATALOG_ARGS_REFUSED,
+      },
+    ];
     // 2026-07-28 traffic. The handler holds nothing between requests; the factory
     // builds one server per request around the scope the door authenticated.
     const onerror = (error: Error): void =>
@@ -248,24 +261,35 @@ export class ExecutionDoor {
     }
     const gate = await this.admit(request);
     if (gate instanceof Response) return gate;
-    const now = this.clock.now();
     const inactive = checkMissionActive(gate.ctx);
     if (inactive) return json(HTTP_FORBIDDEN, refusalToRpcError(null, inactive));
-    const state = await this.deps.budget.stateOf(budgetMissionOf(gate.mission), now);
-    const creator = await this.deps.store.users.getById(gate.mission.creatorUserId);
+    return json(200, await this.catalogOf(gate.ctx, gate.mission));
+  }
+
+  /**
+   * The catalog of the mission a key opens: what the endpoint answers and the catalog
+   * tool returns, one content for both (spec §4.1 "Catalog").
+   */
+  private async catalogOf(
+    ctx: MissionContext,
+    mission: Admitted['mission'],
+  ): Promise<Record<string, unknown>> {
+    const now = this.clock.now();
+    const state = await this.deps.budget.stateOf(budgetMissionOf(mission), now);
+    const creator = await this.deps.store.users.getById(mission.creatorUserId);
     const catalog = buildCatalog(
-      gate.ctx,
+      ctx,
       this.deps.registry,
       state,
       { creator: creator?.email ?? null },
       this.deps.gitRemote ?? null,
     );
-    const hostTools = this.hostToolsFor(gate.ctx).map((tool) => tool.declaration);
+    const hostTools = this.hostToolsFor(ctx).map((tool) => tool.declaration);
     // The whole instruction block the handshake's short form is cut from (spec §4.4).
     const instructions = this.deps.instructionsOf
-      ? { instructions: (await this.deps.instructionsOf(gate.mission, gate.ctx.token.prefix)).full }
+      ? { instructions: (await this.deps.instructionsOf(mission, ctx.token.prefix)).full }
       : {};
-    return json(200, {
+    return {
       ...catalog,
       ...instructions,
       tools: [
@@ -278,12 +302,12 @@ export class ExecutionDoor {
         })),
       ],
       callable_tools: [...catalog.callable_tools, ...hostTools.map((tool) => tool.name)],
-    });
+    };
   }
 
   /** The host tools this mission is shown. */
   private hostToolsFor(ctx: MissionContext): readonly HostTool[] {
-    return (this.deps.hostTools ?? []).filter((tool) => tool.listedFor?.(ctx) ?? true);
+    return this.hostTools.filter((tool) => tool.listedFor?.(ctx) ?? true);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -378,7 +402,7 @@ export class ExecutionDoor {
 
     server.setRequestHandler(TOOLS_CALL_METHOD, async (request, { mcpReq }) => {
       const { name, arguments: args, _meta: meta } = request.params;
-      const hostTool = this.deps.hostTools?.find((tool) => tool.declaration.name === name);
+      const hostTool = this.hostTools.find((tool) => tool.declaration.name === name);
       if (hostTool) {
         const inactive = checkMissionActive(ctx);
         if (inactive) throw refusalError(inactive);

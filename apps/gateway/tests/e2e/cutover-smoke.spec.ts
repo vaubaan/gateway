@@ -29,7 +29,7 @@ import {
 import { addAccount, cardOf, createMission, labelTick, openCreatedMission } from './mission-pages';
 
 /** The gateway's own tools, listed beside a plugin's. */
-const GATEWAY_TOOLS = ['vaubaan__request'];
+const GATEWAY_TOOLS = ['vaubaan__request', 'vaubaan__get_mission_catalog'];
 const ACCOUNT = 'Cutover org';
 const MISSION = 'Cutover — acme/app';
 /** Listing the branches reads the repository as a whole: root's right (github 7.0.0). */

@@ -20,6 +20,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **The mission's catalog is a tool of the mission: `vaubaan__get_mission_catalog`.** An agent
+  reads what `GET /mcp/catalog` answers (tools, labels and rules, resources, limits left, the
+  whole instructions) without taking its key out of its configuration into a script. No
+  argument, nothing counted, no approval. The server instructions and the agent guide now point
+  to it; the endpoint answers as before (its tool list now names the new tool too).
+
 - **The account page says why a service listed none of a type.** When the service refuses one of
   the lists a discovery reads, the plugin names the type and the refusal (`DiscoveredResources.unread`,
   plugin SDK 6.2.0); the page shows it beside that type, even empty, and the labels no longer
