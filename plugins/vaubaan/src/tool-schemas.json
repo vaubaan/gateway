@@ -231,9 +231,9 @@
       "archive_base64": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 22369624,
+        "maxLength": 4128768,
         "pattern": "^[A-Za-z0-9+/]+={0,2}$",
-        "description": "The bytes of the plugin archive (the .tgz `vaubaan-plugin build` writes), in base64: at most 16 MB once decoded."
+        "description": "The bytes of the plugin archive (the .tgz `vaubaan-plugin build` writes), in base64: at most about 3 MB once decoded (the MCP request body is bounded at 4 MiB); a larger archive goes through Administration › Plugins."
       }
     },
     "required": ["archive_base64"],

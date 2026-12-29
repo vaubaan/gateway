@@ -8,6 +8,7 @@
  * The module is handed a `VaubaanPlugins` port of three closures (`ports.ts`): no install
  * service, no store, nothing that activates.
  */
+import { DEFAULT_MAX_REQUEST_BODY_SIZE } from '@modelcontextprotocol/server';
 import type { VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 
 import type { Logger } from '../logging';
@@ -15,8 +16,17 @@ import type { ActOutcome } from './acts';
 import type { ActRefusal } from './refusals';
 import type { VaubaanPlugins } from './ports';
 
-/** The archive, as base64, at most this long (16 MB of bytes once decoded). */
-export const MAX_ARCHIVE_BASE64 = Math.ceil((16 * 1024 * 1024) / 3) * 4;
+/** Room left in the MCP request body for the JSON-RPC envelope around the archive. */
+const ENVELOPE_ROOM = 64 * 1024;
+
+/**
+ * The archive, as base64, at most this long: what the MCP door's body bound lets through
+ * (`DEFAULT_MAX_REQUEST_BODY_SIZE`, 4 MiB) with room for the envelope, about 3 MB once decoded.
+ * It was 16 MB, a bound the door refused far below (2026-12-29). A larger archive goes through
+ * Administration › Plugins, which takes 16 MB.
+ */
+export const MAX_ARCHIVE_BASE64 =
+  Math.floor((DEFAULT_MAX_REQUEST_BODY_SIZE - ENVELOPE_ROOM) / 4) * 4;
 
 export interface UploadedPluginAnswer {
   readonly plugin: string;

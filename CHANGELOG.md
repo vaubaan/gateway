@@ -74,6 +74,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 - **`s3__put_object` no longer stops on its own base64 check past about 4 MiB**: the grouped
   pattern overflowed V8's stack (`RangeError`); the check is now linear.
+- **`vaubaan__upload_plugin` declares the archive size it can take**: about 3 MB decoded, what the
+  4 MiB MCP body lets through; it said 16 MB, which the door refused. A larger archive goes
+  through Administration › Plugins.
+
 - **Meta Ads 3.0.2**: the refusal of a budget or bid over the ceiling no longer asks for a refresh
   (the next call reads a saved ceiling) and says where the owner sets it: under Edit on the ad
   account's row of the account page.

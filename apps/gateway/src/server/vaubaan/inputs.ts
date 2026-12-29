@@ -95,7 +95,7 @@ export const VAUBAAN_INPUTS = {
         .max(MAX_ARCHIVE_BASE64)
         .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Not base64.')
         .describe(
-          'The bytes of the plugin archive (the .tgz `vaubaan-plugin build` writes), in base64: at most 16 MB once decoded.',
+          'The bytes of the plugin archive (the .tgz `vaubaan-plugin build` writes), in base64: at most about 3 MB once decoded (the MCP request body is bounded at 4 MiB); a larger archive goes through Administration › Plugins.',
         ),
     })
     .strict(),

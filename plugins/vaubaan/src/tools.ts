@@ -82,7 +82,7 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
     'Use it when a token leaked or was lost. A revoked or expired mission is not rotated: issue a new one.',
   ].join(' '),
   uploadPlugin: [
-    'Uploads the archive of a plugin to this instance (`archive_base64`: the bytes of the `.tgz` that `vaubaan-plugin build` writes, in base64; at most 16 MB). Only when the user is an administrator of the instance (`administrator-only` otherwise).',
+    'Uploads the archive of a plugin to this instance (`archive_base64`: the bytes of the `.tgz` that `vaubaan-plugin build` writes, in base64; at most about 3 MB decoded, the MCP request body being bounded at 4 MiB; a larger archive goes through Administration › Plugins). Only when the user is an administrator of the instance (`administrator-only` otherwise).',
     'The archive is checked without running any of its code and stays inert: the answer gives `activation_url`, the page where an administrator reads the permissions it adds and activates it. It then starts on trial at the next start of the instance. You never activate, roll back nor remove a plugin: hand the URL to the user.',
     'An archive this gateway does not read, built for another SDK, unsigned and not allowed by the configuration, or using an id of the image is refused (`plugin-refused`, with `reason`).',
   ].join(' '),

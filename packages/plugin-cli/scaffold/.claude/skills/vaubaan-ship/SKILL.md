@@ -60,8 +60,9 @@ of its examples throws.
      hint otherwise (same refusals as below);
    - connected to the gateway's `vaubaan` tools: call `vaubaan__upload_plugin` with exactly one
      argument, `archive_base64`, the bytes of `dist/plugin.tgz` in base64 without line breaks
-     (`base64 -w0 dist/plugin.tgz` on Linux, `base64 -i dist/plugin.tgz` on macOS), at most 16 MB
-     decoded. The answer gives `plugin`, `version`, `digest`, `state: pending` and `activation_url`.
+     (`base64 -w0 dist/plugin.tgz` on Linux, `base64 -i dist/plugin.tgz` on macOS), at most about 3 MB
+     decoded (the MCP request body is bounded at 4 MiB; a larger archive goes through the web
+     interface). The answer gives `plugin`, `version`, `digest`, `state: pending` and `activation_url`.
      A refusal says `administrator-only` (the mission's creator is not an administrator) or
      `plugin-refused` with a `reason` (signature not trusted, unsigned and not allowed, an id
      reserved for the catalog's own plugins, an SDK this gateway does not read: see
