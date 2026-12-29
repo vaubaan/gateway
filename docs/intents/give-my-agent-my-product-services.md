@@ -86,6 +86,17 @@ delivers: stopped-at-the-right-place
 anchors: plugins/mux/src/parts.ts, plugins/mux/src/actions.yaml, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#5-risk-catalog
 
+### Send a video to Mux without an upload URL reaching the agent
+
+status: proposed
+requires: mission, resource
+relieves: a-token-that-can-do-anything
+acceptance:
+
+- No Mux tool hands the agent an upload URL signed by Mux: `create_direct_upload` and `get_direct_upload` (whose answer carries the same URL) are not offered, each with the §2.4 reason written in the plugin's code
+- An agent that sends a video to Mux calls `create_asset` with a public `https` URL (a bucket's read link, for example)
+- The Mux handbook says why the tools left and what to use instead; the plugin's next version, its CHANGELOG line and its use cases follow, with the default limits unchanged
+
 ### Run a live stream
 
 status: implemented
