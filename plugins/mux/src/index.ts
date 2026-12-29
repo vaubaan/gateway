@@ -1,5 +1,5 @@
 /**
- * `@vaubaan/plugin-mux` — Mux video : assets, uploads, playback ids, live
+ * `@vaubaan/plugin-mux` — Mux video : assets, playback ids, live
  * streams and playback metrics.
  *
  * Spec     : docs/spec/mux.md.
@@ -29,7 +29,7 @@ export const muxPlugin = definePlugin({
   icon: MUX_ICON,
   iconColor: MUX_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '2.0.0',
+  version: '3.0.0',
   description:
     'Mux video through its REST API: list and read videos and live streams, import a video from a URL, publish or withdraw it, delete it, run live streams, and read playback metrics. Stream keys are never shown.',
   summary:
@@ -73,4 +73,11 @@ export {
 export { ACTION, ENVIRONMENT_TYPE, muxToolActions, partsOfMux } from './parts.ts';
 export { muxResourceTypes } from './resource-types.ts';
 export { EXAMPLE_DEVELOPMENT, EXAMPLE_PRODUCTION, muxExamples } from './examples.ts';
-export { MUX_API_BASE, SERVICE_ID, TOKEN_ID_FIELD, TOKEN_SECRET_FIELD, TOOL } from './identity.ts';
+export {
+  LEFT_OUT_TOOLS,
+  MUX_API_BASE,
+  SERVICE_ID,
+  TOKEN_ID_FIELD,
+  TOKEN_SECRET_FIELD,
+  TOOL,
+} from './identity.ts';

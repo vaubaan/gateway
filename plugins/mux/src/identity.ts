@@ -32,8 +32,6 @@ export const TOOL = {
   deleteAsset: `${prefix}delete_asset`,
   createPlaybackId: `${prefix}create_playback_id`,
   deletePlaybackId: `${prefix}delete_playback_id`,
-  createDirectUpload: `${prefix}create_direct_upload`,
-  getDirectUpload: `${prefix}get_direct_upload`,
   listLiveStreams: `${prefix}list_live_streams`,
   getLiveStream: `${prefix}get_live_stream`,
   createLiveStream: `${prefix}create_live_stream`,
@@ -43,6 +41,20 @@ export const TOOL = {
   deleteLiveStream: `${prefix}delete_live_stream`,
   getMetric: `${prefix}get_metric`,
 } as const;
+
+const UPLOAD_URL =
+  'hands the agent the upload URL Mux signs, a credential of its own (spec §2.4) ; send a video with create_asset and a public https URL';
+
+/**
+ * Mux tools the gateway does not offer to agents, each with the reason
+ * (P994, 2026-12-29 ; the same reason leaves Miro's upload URL tools out).
+ * `POST /video/v1/uploads` answers the signed URL, and
+ * `GET /video/v1/uploads/{id}` reads it back.
+ */
+export const LEFT_OUT_TOOLS: Readonly<Record<string, string>> = {
+  [`${prefix}create_direct_upload`]: UPLOAD_URL,
+  [`${prefix}get_direct_upload`]: UPLOAD_URL,
+};
 
 /** The root and only resource type: the environment the access token works in (SDK 6). */
 export const ENVIRONMENT_TYPE = 'environment';

@@ -33,12 +33,16 @@ export const muxDemo = definePluginDemo({
       ],
     },
     {
-      id: 'upload-from-the-browser',
-      title: 'Open a direct upload for the editor, wait for it, then title the video',
+      id: 'import-from-a-bucket',
+      title:
+        "Import the editor's file from a bucket's public link, wait for it, then title the video",
       runsPerBusyDay: 6,
       calls: [
-        { tool: TOOL.createDirectUpload, args: { cors_origin: 'https://studio.lumen.example' } },
-        { tool: TOOL.getDirectUpload, args: { upload_id: 'upEditor05' } },
+        {
+          tool: TOOL.createAsset,
+          args: { url: 'https://lumen-uploads.s3.eu-west-3.amazonaws.com/editor/teaser.mp4' },
+        },
+        { tool: TOOL.getAsset, args: { asset_id: TEASER } },
         { tool: TOOL.getAsset, args: { asset_id: TEASER } },
         { tool: TOOL.updateAsset, args: { asset_id: TEASER, title: 'Spring teaser' } },
       ],

@@ -27,7 +27,6 @@ authenticates: one Mux environment.
 - **Asset** — a video stored and encoded by Mux.
 - **Playback id** — what a player names to play an asset or a live stream; `public` (anyone with
   the URL) or `signed` (a token the product signs is needed).
-- **Direct upload** — a one-time URL to which a file is sent to become an asset.
 - **Live stream** — an ingest point an encoder broadcasts to, recorded as assets.
 - **Stream key** — the secret an encoder presents to broadcast on a live stream.
 - **Playback metric** — an aggregate of Mux Data over the environment's views (startup time,
@@ -35,7 +34,7 @@ authenticates: one Mux environment.
 
 ## 2. Data model
 
-One plane, `video`, rooted at `environment`: `asset` (with the verb leaf `delete`), `upload`,
+One plane, `video`, rooted at `environment`: `asset` (with the verb leaf `delete`),
 `live-stream` (with the verb leaf `delete`), `playback` (the playback ids of one asset or live
 stream, keyed by its id, with the leaf `public`), and the synthetic `metrics`.
 
@@ -61,14 +60,17 @@ Mux accounts names the environment (`environment`).
 - A **stream key** is never returned: every `stream_key` field of an answer, at any depth, is
   replaced by a placeholder; the person reads it in the Mux dashboard.
 - Signing keys, webhooks and access tokens are not exposed (§8).
+- No **upload URL** is returned: Mux's direct upload answers a URL Mux signs, a credential of its
+  own ([vaubaan-gateway-02-domain](./vaubaan-gateway-02-domain.md) §2.4), so it is not offered;
+  a video enters Mux by import from a public `https` URL (§5).
 
 ## 5. Risk catalog
 
 Ids are `mux.<name>`.
 
-- `read-video` — assets, uploads, live streams (stream keys withheld) and playback metrics.
+- `read-video` — assets, live streams (stream keys withheld) and playback metrics.
 - `asset-write` — import a video **from a URL**, which Mux downloads from wherever it points, or
-  open a direct upload; encoding and storage are billed. Change an asset's title or passthrough.
+  encoding and storage are billed. Change an asset's title or passthrough.
 - `playback-write` — add or remove a playback id; removing one breaks every player that uses it.
 - `playback-public` — make an asset or a live stream playable by **anyone with its URL** (touched
   with `playback-write`).
@@ -86,10 +88,10 @@ the labels or environments it needs, and staging versus production is decided by
 
 1. Every slice is rooted at the account's environment.
 2. A playback policy is `public` or `signed`; `public` adds the `public` leaf. DRM is refused. An
-   imported video, an upload and a live stream's recordings get no playback id: publishing is
+   imported video and a live stream's recordings get no playback id: publishing is
    always its own call, except a live stream created with a policy, which also emits its playback
    slice.
-3. Identifiers (asset, playback id, upload, live stream) are Mux ids, letters and digits; anything
+3. Identifiers (asset, playback id, live stream) are Mux ids, letters and digits; anything
    else is refused, never escaped.
 4. An import URL is an `https` URL; any other scheme is refused.
 5. Refused at classification: an unknown tool; an argument the tool does not declare; an
@@ -102,7 +104,7 @@ the labels or environments it needs, and staging versus production is decided by
 
 ## 8. Out of scope
 
-Signing keys (URL and system), webhooks, playback restrictions, DRM, simulcast targets, Mux
+Direct uploads (§4), signing keys (URL and system), webhooks, playback restrictions, DRM, simulcast targets, Mux
 Robots, per-view data (Mux Data views carry viewers' IP addresses), transcription vocabularies.
 
 ## 9. Open points

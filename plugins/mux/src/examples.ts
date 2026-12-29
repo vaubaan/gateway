@@ -46,8 +46,6 @@ export const muxExamples: ToolSamples = samplesOn([EXAMPLE_PRODUCTION], {
     { args: { asset_id: ASSET, policy: 'drm' }, expectDenied: true },
   ],
   [TOOL.deletePlaybackId]: [{ args: { asset_id: ASSET, playback_id: 'Pb01xyz' } }],
-  [TOOL.createDirectUpload]: [{ args: { cors_origin: 'https://app.example.org' } }],
-  [TOOL.getDirectUpload]: [{ args: { upload_id: 'Up01abc' } }],
   [TOOL.listLiveStreams]: [{ args: { status: 'active' } }],
   [TOOL.getLiveStream]: [{ args: { live_stream_id: STREAM } }],
   [TOOL.createLiveStream]: [

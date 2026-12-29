@@ -1,7 +1,7 @@
 # `@vaubaan/plugin-mux`
 
-Video through [Mux](https://www.mux.com) as a Vaubaan Gateway plugin: videos, uploads, playback ids,
-live streams and playback metrics — with **one account per Mux environment**, publishing a video
+Video through [Mux](https://www.mux.com) as a Vaubaan Gateway plugin: videos, playback ids, live
+streams and playback metrics — with **one account per Mux environment**, publishing a video
 publicly and deleting one each under a permission of its own, and stream keys never shown to the
 agent.
 

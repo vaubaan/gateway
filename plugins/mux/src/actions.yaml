@@ -8,7 +8,7 @@ service: mux
 actions:
   - id: mux.read-video
     type: environment
-    label: Read videos, uploads, live streams and playback metrics
+    label: Read videos, live streams and playback metrics
     reason: >-
       Video metadata and Mux Data aggregates come back to the agent; stream keys are
       withheld. Nothing changes at Mux.
@@ -19,12 +19,12 @@ actions:
 
   - id: mux.asset-write
     type: environment
-    label: Import a video from a URL, open an upload, or rename a video
+    label: Import a video from a URL or rename a video
     reason: >-
       Every change to the environment's videos. An import: Mux downloads the URL the
       agent names, from wherever it points, and bills the encoding and storage of what it
-      gets; the video is playable by nobody until a playback id is added. An upload opens
-      the same billing. A rename changes what the team sees. A delete takes this action
+      gets; the video is playable by nobody until a playback id is added. A rename changes
+      what the team sees. A delete takes this action
       too, with asset-delete.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: team }

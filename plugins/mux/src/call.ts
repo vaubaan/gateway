@@ -129,7 +129,7 @@ function refuse(message: string): never {
   throw new Refused(message);
 }
 
-/** A Mux id (asset, playback id, upload, live stream) : one path-safe segment. */
+/** A Mux id (asset, playback id, live stream) : one path-safe segment. */
 function requiredId(args: Readonly<Record<string, unknown>>, name: string): string {
   return pathIdent(args[name]) ?? refuse(`${name}: expected a Mux id (letters, digits, - and _)`);
 }
@@ -334,27 +334,6 @@ function readTool(
       return {
         slices: [slice(e, 'playback', ident(id), 'W')],
         request: { method: 'DELETE', path: `/video/v1/assets/${id}/playback-ids/${playback}` },
-      };
-    }
-    case TOOL.createDirectUpload: {
-      const title = optionalText(args, 'title', 512);
-      return {
-        slices: [slice(e, 'upload', ANY_IDENT, 'W')],
-        request: {
-          method: 'POST',
-          path: '/video/v1/uploads',
-          body: {
-            cors_origin: optionalText(args, 'cors_origin', 255) ?? '*',
-            new_asset_settings: defined({ meta: title === undefined ? undefined : { title } }),
-          },
-        },
-      };
-    }
-    case TOOL.getDirectUpload: {
-      const id = requiredId(args, 'upload_id');
-      return {
-        slices: [slice(e, 'upload', ident(id), 'R')],
-        request: { method: 'GET', path: `/video/v1/uploads/${id}` },
       };
     }
     case TOOL.listLiveStreams:

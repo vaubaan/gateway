@@ -300,7 +300,6 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
       name: 'Mux Video',
       tools: [
         'mux__create_asset',
-        'mux__create_direct_upload',
         'mux__create_live_stream',
         'mux__create_playback_id',
         'mux__delete_asset',
@@ -309,7 +308,6 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
         'mux__disable_live_stream',
         'mux__enable_live_stream',
         'mux__get_asset',
-        'mux__get_direct_upload',
         'mux__get_live_stream',
         'mux__list_assets',
         'mux__list_live_streams',

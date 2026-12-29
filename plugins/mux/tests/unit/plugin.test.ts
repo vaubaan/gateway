@@ -22,6 +22,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
+  LEFT_OUT_TOOLS,
   MUX_API_BASE,
   SERVICE_ID,
   TOKEN_ID_FIELD,
@@ -109,6 +110,19 @@ describe('mux plugin — structural kit', () => {
     expect(muxPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
   });
 
+  test('no tool hands the agent an upload URL Mux signs (spec §2.4, P994)', () => {
+    const offered = muxPlugin.tools.map((t) => t.name);
+    expect(Object.keys(LEFT_OUT_TOOLS)).toEqual([
+      'mux__create_direct_upload',
+      'mux__get_direct_upload',
+    ]);
+    for (const [name, reason] of Object.entries(LEFT_OUT_TOOLS)) {
+      expect(offered, name).not.toContain(name);
+      expect(reason).toContain('§2.4');
+      expect(muxPlugin.parts(name, {}, [prod])).toHaveProperty('declined');
+    }
+  });
+
   test('the facts : a public video cannot be unseen, a deletion cannot be undone ; no catch-all', () => {
     const facts = (id: string) => muxPlugin.actions.find((a) => a.id === id)?.facts;
     expect(facts('mux.read-video')?.reversibility).toBe('reversible');
@@ -123,7 +137,6 @@ describe('the split, parts()', () => {
     expect(slices(TOOL.getAsset, { asset_id: ASSET })).toEqual(['mux.read-video on env-prod-1']);
     for (const [tool, args] of [
       [TOOL.listAssets, {}],
-      [TOOL.getDirectUpload, { upload_id: 'Up01' }],
       [TOOL.listLiveStreams, {}],
       [TOOL.getLiveStream, { live_stream_id: STREAM }],
       [TOOL.getMetric, { metric: 'views' }],

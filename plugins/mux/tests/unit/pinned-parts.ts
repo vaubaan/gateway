@@ -33,8 +33,6 @@ export const PINNED_PARTS: Readonly<
     null,
   ],
   mux__delete_playback_id: [[['environment', 'env-prod-1', 'mux.playback-write']]],
-  mux__create_direct_upload: [[['environment', 'env-prod-1', 'mux.asset-write']]],
-  mux__get_direct_upload: [[['environment', 'env-prod-1', 'mux.read-video']]],
   mux__list_live_streams: [[['environment', 'env-prod-1', 'mux.read-video']]],
   mux__get_live_stream: [[['environment', 'env-prod-1', 'mux.read-video']]],
   mux__create_live_stream: [

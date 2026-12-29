@@ -88,9 +88,11 @@ spec: ../spec/mux.md#5-risk-catalog
 
 ### Send a video to Mux without an upload URL reaching the agent
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/mux/src/identity.ts, plugins/mux/src/demo.ts, plugins/mux/tests/unit/plugin.test.ts
+spec: ../spec/mux.md#4-secrets
 acceptance:
 
 - No Mux tool hands the agent an upload URL signed by Mux: `create_direct_upload` and `get_direct_upload` (whose answer carries the same URL) are not offered, each with the §2.4 reason written in the plugin's code

@@ -38,6 +38,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   owner does** (assign the Page with Advertise, or add the Instagram account to the ad account,
   refresh, pick the label), with Meta's refusal from the last refresh when there was one.
 
+### Removed
+
+- **Mux 3.0.0: `create_direct_upload` and `get_direct_upload` are withdrawn.** Their answer handed
+  the agent the upload URL Mux signs, a credential of its own (spec §2.4, the reason Miro's
+  upload URL tools are not offered). An agent sends a video with `create_asset` and a public
+  `https` URL (a bucket's read link), then reads it with `get_asset`. The action « Import a video
+  from a URL or rename a video » keeps its id and default limit.
+
 ### Fixed
 
 - **Meta Ads 3.0.2**: the refusal of a budget or bid over the ceiling no longer asks for a refresh

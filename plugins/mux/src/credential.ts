@@ -42,8 +42,6 @@ export const MUX_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.deleteAsset,
       TOOL.createPlaybackId,
       TOOL.deletePlaybackId,
-      TOOL.createDirectUpload,
-      TOOL.getDirectUpload,
       TOOL.listLiveStreams,
       TOOL.getLiveStream,
       TOOL.createLiveStream,

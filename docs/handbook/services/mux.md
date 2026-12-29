@@ -3,7 +3,7 @@ title: Mux plugin
 tracks:
   - plugins/mux/src/
   - plugins/mux/README.md
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-29
 ---
 
 # Mux plugin — handbook
@@ -19,8 +19,8 @@ Generated from `src/resource-types.ts` and `src/actions.yaml` by `npx tsx apps/w
 
 ```text
 environment  · root, the account itself
-│  ▸ Read videos, uploads, live streams and playback metrics
-│  ▸ Import a video from a URL, open an upload, or rename a video
+│  ▸ Read videos, live streams and playback metrics
+│  ▸ Import a video from a URL or rename a video
 │  ▸ Delete a video
 │  ▸ Add or remove a playback id
 │  ▸ Make a video or live stream public
@@ -53,8 +53,16 @@ environment  · root, the account itself
 - **No stream key reaches the agent**: every answer goes through `withholdStreamKeys`, which
   replaces every `stream_key` field at any depth (live stream, simulcast target). Signing keys are
   not tools.
-- **Publishing is its own call**: `create_asset`, `create_direct_upload` and a live stream's
-  recordings get no playback policy; a playback id is added by `create_playback_id`, or by
+- **No upload URL reaches the agent** (Mux 3.0.0, P994, spec §2.4 of
+  [vaubaan-gateway-02-domain](../../spec/vaubaan-gateway-02-domain.md)): Mux's direct upload
+  answers a URL Mux signs, which lets whoever holds it send a file billed to the environment: a
+  credential of its own. `create_direct_upload` and `get_direct_upload` (whose answer carries
+  the same URL) are not offered; `LEFT_OUT_TOOLS` in `src/identity.ts` says why, as Miro's
+  `LEFT_OUT_UPSTREAM_TOOLS` does for its upload URL tools. An agent that sends a video calls
+  `create_asset` with a public `https` URL (a bucket's read link, a CDN), then `get_asset` until
+  it is ready.
+- **Publishing is its own call**: `create_asset` and a live stream's recordings get no playback
+  policy; a playback id is added by `create_playback_id`, or by
   `create_live_stream` with `playback_policy`, which then also has the playback parts.
 - **Playback is its own action**: a playback change is `playback-write`, never `asset-write`.
 - **Layered deletions**: deleting an asset is `asset-write` and `asset-delete`; a live stream
@@ -81,19 +89,19 @@ for an act that cannot be repaired), rounded up to the next number of 1, 2, 3, 4
 ×1.25 in row 3 (repairable at a price), ×1 in row 4 (cannot be repaired). The templates then
 multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stays workable.
 
-Use cases (runs per busy day): publish a product video (10), upload from the browser (6), publish
+Use cases (runs per busy day): publish a product video (10), import from a bucket (6), publish
 a teaser publicly (3), check playback health (8), run a live event (2), rotate a leaked stream key
 (1), remove an old video (4), retire a live stream (1).
 
-| Action                                                                           | Row | Busy day | Default limit |
-| -------------------------------------------------------------------------------- | --- | -------- | ------------- |
-| Read videos, uploads, live streams and playback metrics (`mux.read-video`)       | 1   | 89       | 200 per day   |
-| Import a video from a URL, open an upload, or rename a video (`mux.asset-write`) | 2   | 26       | 40 per day    |
-| Delete a video (`mux.asset-delete`)                                              | 4   | 4        | 4 per day     |
-| Add or remove a playback id (`mux.playback-write`)                               | 3   | 15       | 20 per day    |
-| Make a video or live stream public (`mux.playback-public`)                       | 3   | 3        | 4 per day     |
-| Create, enable, disable a live stream, or reset its key (`mux.live-write`)       | 3   | 8        | 10 per day    |
-| Delete a live stream (`mux.live-delete`)                                         | 4   | 1        | 1 per day     |
+| Action                                                                     | Row | Busy day | Default limit |
+| -------------------------------------------------------------------------- | --- | -------- | ------------- |
+| Read videos, live streams and playback metrics (`mux.read-video`)          | 1   | 89       | 200 per day   |
+| Import a video from a URL or rename a video (`mux.asset-write`)            | 2   | 26       | 40 per day    |
+| Delete a video (`mux.asset-delete`)                                        | 4   | 4        | 4 per day     |
+| Add or remove a playback id (`mux.playback-write`)                         | 3   | 15       | 20 per day    |
+| Make a video or live stream public (`mux.playback-public`)                 | 3   | 3        | 4 per day     |
+| Create, enable, disable a live stream, or reset its key (`mux.live-write`) | 3   | 8        | 10 per day    |
+| Delete a live stream (`mux.live-delete`)                                   | 4   | 1        | 1 per day     |
 
 The rate ceilings are the 5.x rate limits, unchanged: they protect Mux's API, never a user's
 right.
@@ -118,3 +126,5 @@ right.
   runs on the account's own), or connect the token of the other environment as a second account.
 - `this token has no Mux Video permission` at paste → generate a token with Mux Video.
 - A live stream's key is needed by a person → the Mux dashboard shows it; no tool returns it.
+- An agent asks for `create_direct_upload` → withdrawn in 3.0.0 (above): put the file where Mux
+  can fetch it over public `https` (a bucket's read link) and call `create_asset` with that URL.

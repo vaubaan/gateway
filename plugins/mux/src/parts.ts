@@ -9,7 +9,7 @@
  * each part is on the environment the call runs in, its action named by what the call does:
  *
  *   reads                         mux.read-video
- *   import, upload, rename        mux.asset-write
+ *   import, rename                mux.asset-write
  *   delete a video                mux.asset-write + mux.asset-delete
  *   add or remove a playback id   mux.playback-write (+ mux.playback-public for a public one)
  *   live streams                  mux.live-write (+ mux.live-delete for a deletion)
@@ -52,8 +52,6 @@ function actionsOfSlice(slice: Slice): string[] {
   switch (entity) {
     case 'asset':
       return leaf === 'delete' ? [ACTION.assetWrite, ACTION.assetDelete] : [ACTION.assetWrite];
-    case 'upload':
-      return [ACTION.assetWrite];
     case 'playback':
       return leaf === 'public'
         ? [ACTION.playbackWrite, ACTION.playbackPublic]
@@ -85,7 +83,6 @@ export function partsOfMux(
 const READS = [
   TOOL.listAssets,
   TOOL.getAsset,
-  TOOL.getDirectUpload,
   TOOL.listLiveStreams,
   TOOL.getLiveStream,
   TOOL.getMetric,
@@ -96,7 +93,6 @@ export const muxToolActions: Readonly<Record<string, readonly string[]>> = {
   ...Object.fromEntries(READS.map((tool) => [tool, [ACTION.read]])),
   [TOOL.createAsset]: [ACTION.assetWrite],
   [TOOL.updateAsset]: [ACTION.assetWrite],
-  [TOOL.createDirectUpload]: [ACTION.assetWrite],
   [TOOL.deleteAsset]: [ACTION.assetWrite, ACTION.assetDelete],
   [TOOL.createPlaybackId]: [ACTION.playbackWrite, ACTION.playbackPublic],
   [TOOL.deletePlaybackId]: [ACTION.playbackWrite],

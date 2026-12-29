@@ -92,25 +92,6 @@ export const muxTools: readonly McpToolDeclaration[] = [
     ['asset_id', 'playback_id'],
   ),
   tool(
-    TOOL.createDirectUpload,
-    'Open a one-time upload URL; the file sent to it becomes an asset with no playback id.',
-    {
-      cors_origin: {
-        type: 'string',
-        description: 'Origin of the page that will upload, when a browser uploads (default *).',
-      },
-      ...title,
-    },
-  ),
-  tool(
-    TOOL.getDirectUpload,
-    'Read a direct upload: its status and the asset it created.',
-    {
-      upload_id: { type: 'string', description: 'Id of the upload.' },
-    },
-    ['upload_id'],
-  ),
-  tool(
     TOOL.listLiveStreams,
     'List the live streams of the environment. Stream keys are withheld.',
     {
@@ -179,8 +160,6 @@ export const muxToolTitles: Readonly<Record<string, string>> = {
   [TOOL.deleteAsset]: 'Delete a video',
   [TOOL.createPlaybackId]: 'Publish a video',
   [TOOL.deletePlaybackId]: 'Withdraw a playback id',
-  [TOOL.createDirectUpload]: 'Open an upload',
-  [TOOL.getDirectUpload]: 'Read an upload',
   [TOOL.listLiveStreams]: 'List live streams',
   [TOOL.getLiveStream]: 'Read a live stream',
   [TOOL.createLiveStream]: 'Create a live stream',
