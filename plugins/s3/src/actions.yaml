@@ -1,0 +1,49 @@
+# Actions of the `s3` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# ADR  : docs/decisions/an-s3-bucket-hands-the-agent-read-links-only.md (read links only).
+# The labels' rights name these ids: never rename nor remove one; deprecate it.
+service: s3
+
+actions:
+  - id: s3.object-list
+    type: bucket
+    label: List the files of a bucket
+    reason: >-
+      Names, sizes and dates of the objects under a prefix; no content is read and nothing
+      changes.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: s3.object-write
+    type: bucket
+    label: Put a file in a bucket
+    reason: >-
+      Writes one object under the key the call names; an object already there is replaced,
+      its old bytes lost unless the bucket keeps versions.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: s3.read-link
+    type: bucket
+    label: Hand out a time-limited read link to a file
+    reason: >-
+      A presigned link lets whoever holds it read one object without credentials until it
+      expires (seven days at most); the recipient is chosen by the agent. Never a write link.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: s3.object-delete
+    type: bucket
+    label: Delete a file from a bucket
+    reason: >-
+      A deleted object does not come back unless the bucket keeps versions. Kept apart from
+      the write so a mission can put files without being able to remove them.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }

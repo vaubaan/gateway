@@ -79,6 +79,7 @@
     "@vaubaan/plugin-posthog": "*",
     "@vaubaan/plugin-railway": "*",
     "@vaubaan/plugin-resend": "*",
+    "@vaubaan/plugin-s3": "*",
     "@vaubaan/plugin-stripe": "*",
     "@vaubaan/plugin-supabase": "*",
     "@vaubaan/plugin-upstash-redis": "*",

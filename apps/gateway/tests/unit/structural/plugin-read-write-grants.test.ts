@@ -8,7 +8,9 @@
  * scopes, none of them refused before or after. A change to one of them, or a new one, turns this
  * test red: the catalog review then checks by hand that no tool it names only reads
  * (handbook plugin-sdk, Traps), and this snapshot is updated in the same change. Meta Ads 3.0.0
- * added the 40th, `pages_manage_ads` (create_ad_creative builds a creative under a Page).
+ * added the 40th, `pages_manage_ads` (create_ad_creative builds a creative under a Page). The
+ * S3-compatible storage plugin 0.1.0 added the 29th plugin and the 41st grant, R2's `Object Read &
+ * Write` (put_object and delete_object write; its read tools sit under `Object Read`).
  *
  * It leaves with the intent "Say whether an action reads" (docs/intents/ship-a-plugin.md),
  * which brings the refusal back on a declared fact.
@@ -269,6 +271,13 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
       at: 'guide.permissions[4]',
       name: 'pages_manage_ads',
       tools: ['meta_ads__create_ad_creative'],
+    },
+  ],
+  s3: [
+    {
+      at: 'guide.permissions[1]',
+      name: 'Object Read & Write',
+      tools: ['s3__delete_object', 's3__put_object'],
     },
   ],
   miro: [
@@ -576,14 +585,14 @@ function readWriteGrantsOf(plugin: ServicePlugin): Grant[] {
 }
 
 describe('the read-write grants of the shipped plugins, frozen until an action says whether it reads', () => {
-  it('lists the 39 read-write permissions and scopes of the 28 plugins, with their tools', () => {
-    expect(REPOSITORY_PLUGINS).toHaveLength(28);
+  it('lists the 41 read-write permissions and scopes of the 29 plugins, with their tools', () => {
+    expect(REPOSITORY_PLUGINS).toHaveLength(29);
     const found: Record<string, Grant[]> = {};
     for (const plugin of REPOSITORY_PLUGINS) {
       const grants = readWriteGrantsOf(plugin);
       if (grants.length > 0) found[plugin.id] = grants;
     }
-    expect(Object.values(found).flat()).toHaveLength(40);
+    expect(Object.values(found).flat()).toHaveLength(41);
     expect(found).toEqual(READ_WRITE_GRANTS);
   });
 });

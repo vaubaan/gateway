@@ -104,6 +104,7 @@ describe('shipped plugins through the generic connect driver', () => {
       'posthog',
       'railway',
       'resend',
+      's3',
       'stripe',
       'supabase',
       'upstash-redis',

@@ -1036,7 +1036,7 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: `${STRUCTURAL}/plugin-read-write-grants.test.ts`,
         tests: [
-          'lists the 39 read-write permissions and scopes of the 28 plugins, with their tools',
+          'lists the 41 read-write permissions and scopes of the 29 plugins, with their tools',
         ],
       },
     ],

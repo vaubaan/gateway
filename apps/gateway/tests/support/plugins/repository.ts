@@ -28,6 +28,7 @@ import outlookPlugin from '@vaubaan/plugin-outlook';
 import posthogPlugin from '@vaubaan/plugin-posthog';
 import railwayPlugin from '@vaubaan/plugin-railway';
 import resendPlugin from '@vaubaan/plugin-resend';
+import s3Plugin from '@vaubaan/plugin-s3';
 import { createRegistry, type PluginRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import sshPlugin from '@vaubaan/plugin-ssh';
 import stripePlugin from '@vaubaan/plugin-stripe';
@@ -64,6 +65,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   brevoPlugin,
   metaAdsPlugin,
   githubOrgPlugin,
+  s3Plugin,
   vaubaanPlugin,
 ];
 

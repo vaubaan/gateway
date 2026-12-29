@@ -96,6 +96,7 @@ the split are read in `src/tools.ts`, `src/resource-types.ts`, `src/actions.yaml
 | PostHog             | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |
 | Railway             | [`railway.md`](./railway.md)                 | `api-key`  | Workspace or account token; services bound to their project.            |
 | Resend              | [`resend.md`](./resend.md)                   | `api-key`  | Recipients under the sending domain, decided by their labels.           |
+| S3-compatible       | [`s3.md`](./s3.md)                           | `api-key`  | Access key at any S3 endpoint; one resource per bucket, read links.     |
 | SSH                 | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |
 | Stripe              | [`stripe.md`](./stripe.md)                   | `api-key`  | One resource per mode (test / live).                                    |
 | Supabase            | [`supabase.md`](./supabase.md)               | `api-key`  | Management API; `execute_sql` read-only.                                |

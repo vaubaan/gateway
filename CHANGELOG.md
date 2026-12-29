@@ -37,6 +37,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **Meta Ads 3.0.2: an empty `list_pages` or `list_instagram_accounts` tells the agent what the
   owner does** (assign the Page with Advertise, or add the Instagram account to the ad account,
   refresh, pick the label), with Meta's refusal from the last refresh when there was one.
+- **S3-compatible storage 0.1.0** (`@vaubaan/plugin-s3`): a new plugin for any S3-compatible
+  bucket (Cloudflare R2, Tigris, Scaleway, OVH, Backblaze B2, MinIO, Supabase Storage; an
+  endpoint may carry a base path such as `/storage/v1/s3`). An agent lists the files
+  of a bucket, puts a file there (base64, about 3 MiB under the gateway's 4 MiB request bound),
+  hands another tool a presigned read link (one hour by default, seven days at most) and
+  deletes a file, each under an action of its own. No tool hands out a write link or the key.
+  Not yet in the catalog.
 
 ### Removed
 

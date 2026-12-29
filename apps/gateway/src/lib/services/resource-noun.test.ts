@@ -39,6 +39,7 @@ const NOUNS: Readonly<Record<string, string>> = {
   posthog: 'project/projects',
   railway: 'project/projects',
   resend: 'domain or segment/domains and segments',
+  s3: 'bucket/buckets',
   ssh: 'host/hosts',
   stripe: 'mode/modes',
   supabase: 'project/projects',
