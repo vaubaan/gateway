@@ -27,7 +27,9 @@ import s3Plugin, {
   EXAMPLE_FILES,
   FIELD,
   SERVICE_ID,
+  NO_UPLOAD_LINK,
   TOOL,
+  isStandardBase64,
   s3Account,
 } from '../../src/index.ts';
 import { BUCKET_MISSING, MALFORMED_KEY } from '../../src/call.ts';
@@ -419,5 +421,137 @@ describe('an endpoint with a base path (Supabase /storage/v1/s3)', () => {
     expect(withoutBase.searchParams.get('X-Amz-Signature')).not.toBe(
       withBase.searchParams.get('X-Amz-Signature'),
     );
+  });
+});
+
+describe('a file larger than a call goes up the gateway upload link', () => {
+  const linkArgs = { bucket: 'agent-files', key: 'videos/launch.mp4', size: 8_388_608 };
+
+  test('create_upload_link asks the gateway for a link to that object and answers a curl command', async () => {
+    const asked: unknown[] = [];
+    const ctx: ExecuteContext = {
+      ...contextOf(mockFetch([])),
+      openUploadLink: async (request) => {
+        asked.push(request);
+        return {
+          url: 'https://gw.example/upload/s3/SECRET',
+          expiresAt: '2026-12-26T10:15:00.000Z',
+          size: request.size,
+        };
+      },
+    };
+    const result = await s3Plugin.execute(ctx, TOOL.createUploadLink, {
+      ...linkArgs,
+      content_type: 'video/mp4',
+    });
+    expect(asked).toEqual([
+      {
+        resource: 'agent-files',
+        target: { bucket: 'agent-files', key: 'videos/launch.mp4', content_type: 'video/mp4' },
+        size: 8_388_608,
+      },
+    ]);
+    const answer = JSON.parse((result.content[0] as { text: string }).text) as Record<
+      string,
+      string
+    >;
+    expect(answer.command).toBe(
+      "curl --fail-with-body -sS -T <file> 'https://gw.example/upload/s3/SECRET'",
+    );
+    expect(answer.expires_at).toBe('2026-12-26T10:15:00.000Z');
+    expect(JSON.stringify(answer)).not.toContain('not-a-real-secret');
+  });
+
+  test('on a gateway without upload links, the tool says so and makes nothing', async () => {
+    const result = await s3Plugin.execute(
+      contextOf(mockFetch([])),
+      TOOL.createUploadLink,
+      linkArgs,
+    );
+    expect(result.isError).toBe(true);
+    expect((result.content[0] as { text: string }).text).toContain(NO_UPLOAD_LINK);
+  });
+
+  test('a size beyond one S3 PUT, or not a whole number of bytes, is declined', () => {
+    for (const size of [0, 1.5, 5 * 1024 ** 3 + 1, '10']) {
+      const outcome = s3Plugin.parts(TOOL.createUploadLink, { ...linkArgs, size }, [EXAMPLE_FILES]);
+      expect('declined' in outcome ? outcome.declined : outcome).toMatch(/^size:/);
+    }
+    expect(s3Plugin.parts(TOOL.createUploadLink, linkArgs, [EXAMPLE_FILES])).toEqual({
+      parts: [{ type: BUCKET_TYPE, resource: 'agent-files', action: ACTION.write }],
+    });
+  });
+
+  test('put streams the body to PutObject, signed UNSIGNED-PAYLOAD, with its length', async () => {
+    let sent: { url: string; init: RequestInit & { duplex?: string } } | null = null;
+    const fetch = (async (url: string, init: RequestInit & { duplex?: string }) => {
+      sent = { url, init };
+      const bytes = await new Response(init.body).arrayBuffer();
+      expect(bytes.byteLength).toBe(6);
+      return new Response('', { status: 200, headers: { etag: '"e1"' } });
+    }) as unknown as typeof globalThis.fetch;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('abc'));
+        controller.enqueue(new TextEncoder().encode('def'));
+        controller.close();
+      },
+    });
+    const answer = await s3Plugin.objectUpload.put(contextOf(fetch), {
+      target: { bucket: 'agent-files', key: 'videos/launch.mp4', content_type: 'video/mp4' },
+      size: 6,
+      body,
+    });
+    expect(answer).toEqual({
+      bucket: 'agent-files',
+      key: 'videos/launch.mp4',
+      size: 6,
+      etag: '"e1"',
+    });
+    const { url, init } = sent!;
+    expect(url).toBe(`${ENDPOINT}/agent-files/videos/launch.mp4`);
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBeInstanceOf(ReadableStream);
+    expect(init.duplex).toBe('half');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['x-amz-content-sha256']).toBe('UNSIGNED-PAYLOAD');
+    expect(headers['content-length']).toBe('6');
+    expect(headers['content-type']).toBe('video/mp4');
+    expect(headers.authorization).toMatch(
+      /SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date,/,
+    );
+    expect(JSON.stringify(headers)).not.toContain('not-a-real-secret');
+  });
+
+  test('a refused PUT is the typed failure, naming the S3 code only', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'PUT',
+        url: /agent-files/,
+        status: 403,
+        body: '<Error><Code>AccessDenied</Code></Error>',
+      },
+    ]);
+    await expect(
+      s3Plugin.objectUpload.put(contextOf(fetch), {
+        target: { bucket: 'agent-files', key: 'a.mp4' },
+        size: 1,
+        body: new Blob(['x']).stream(),
+      }),
+    ).rejects.toThrow(/s3 PUT \/agent-files\/a\.mp4 failed with HTTP 403 \(AccessDenied\)/);
+  });
+});
+
+describe('base64 in put_object', () => {
+  test('is checked in linear time: 16 MiB of base64 passes, a misplaced pad or a stray byte does not', () => {
+    expect(isStandardBase64('q'.repeat(16 * 1024 * 1024))).toBe(true);
+    expect(isStandardBase64('aGVsbG8=')).toBe(true);
+    expect(isStandardBase64('aGVsbA==')).toBe(true);
+    expect(isStandardBase64('')).toBe(true);
+    expect(isStandardBase64('aGVsbG8')).toBe(false);
+    expect(isStandardBase64('aG=sbG8=')).toBe(false);
+    expect(isStandardBase64('aGVs\nbG8=')).toBe(false);
+    expect(isStandardBase64('aGVsb===')).toBe(false);
+    expect(isStandardBase64('aGVs-G8_')).toBe(false);
   });
 });

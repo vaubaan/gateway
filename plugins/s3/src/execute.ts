@@ -18,10 +18,11 @@ import {
   type AccountContext,
   type ExecuteContext,
   type McpToolResult,
+  type ObjectUpload,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { bucketName, readS3Call } from './call.ts';
+import { bucketName, DEFAULT_CONTENT_TYPE, objectKey, readS3Call } from './call.ts';
 import { BUCKETS_SETTING, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TYPE, BUCKET_TYPE } from './resource-types.ts';
 import {
@@ -87,9 +88,55 @@ export async function executeS3(
     case TOOL.deleteObject:
       await send({ method: 'DELETE', bucket: call.bucket, key: call.key });
       return jsonResult({ bucket: call.bucket, deleted: call.key });
+    case TOOL.createUploadLink: {
+      // Given by a gateway of SDK 6.2.0 or later, to this tool only.
+      if (!ctx.openUploadLink) return refusalResult(NO_UPLOAD_LINK);
+      const link = await ctx.openUploadLink({
+        resource: call.bucket,
+        target: { bucket: call.bucket, key: call.key, content_type: call.contentType },
+        size: call.size,
+      });
+      return jsonResult({
+        bucket: call.bucket,
+        key: call.key,
+        size: link.size,
+        expires_at: link.expiresAt,
+        command: `curl --fail-with-body -sS -T <file> '${link.url}'`,
+        how: `Replace <file> with the path of the file, exactly ${link.size} bytes, and run the command once before ${link.expiresAt}: it prints the object, its size and its ETag. The link takes one upload; ask a new one if it fails.`,
+      });
+    }
     default:
       return refusalResult(`unknown tool '${tool}'`);
   }
+}
+
+/** What the link tool answers on a gateway that has no upload link door. */
+export const NO_UPLOAD_LINK =
+  'This gateway does not offer upload links yet (it needs plugin SDK 6.2.0): put a file of up to about 3 MiB with s3__put_object.';
+
+/**
+ * One upload up the gateway's link (`objectUpload.put`): the body streamed to `PutObject`,
+ * signed `UNSIGNED-PAYLOAD`, with the target the link tool named. The gateway checked the size.
+ */
+export async function putS3Upload(
+  ctx: AccountContext,
+  upload: ObjectUpload,
+): Promise<Readonly<Record<string, unknown>>> {
+  const bucket = bucketName(upload.target.bucket);
+  const key = objectKey(upload.target.key);
+  const contentType = upload.target.content_type ?? DEFAULT_CONTENT_TYPE;
+  if (bucket === null || key === null) {
+    throw new UpstreamProtocolError(`${SERVICE_ID}: an upload link names no valid object`);
+  }
+  const request: S3Request = {
+    method: 'PUT',
+    bucket,
+    key,
+    stream: { body: upload.body, size: upload.size },
+    contentType,
+  };
+  const answer = expectOk(await s3Send(ctx, s3Account(ctx.credential), request), request);
+  return { bucket, key, size: upload.size, etag: answer.headers.get('etag') };
 }
 
 /** A `ListObjectsV2` page as the agent reads it. */

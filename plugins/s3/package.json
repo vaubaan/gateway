@@ -1,9 +1,9 @@
 {
   "name": "@vaubaan/plugin-s3",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Vaubaan Gateway plugin for S3-compatible storage — put a file in a bucket, hand out a time-limited read link",
+  "description": "Vaubaan Gateway plugin for S3-compatible storage — put a file of any size in a bucket, hand out a time-limited read link",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts"

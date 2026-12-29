@@ -50,6 +50,21 @@ export const s3Examples: ToolSamples = samplesOn([EXAMPLE_FILES], {
       expectDenied: true,
     },
   ],
+  [TOOL.createUploadLink]: [
+    {
+      args: {
+        bucket: 'agent-files',
+        key: 'videos/launch.mp4',
+        size: 8_388_608,
+        content_type: 'video/mp4',
+      },
+    },
+    // Beyond one S3 PUT (5 GiB), no link is made.
+    {
+      args: { bucket: 'agent-files', key: 'videos/huge.mp4', size: 5_368_709_121 },
+      expectDenied: true,
+    },
+  ],
   [TOOL.deleteObject]: [
     {
       args: { bucket: 'db-backups', key: 'old/dump.sql' },

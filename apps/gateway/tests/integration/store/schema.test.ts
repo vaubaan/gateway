@@ -70,6 +70,7 @@ const EXPECTED_TABLES = [
   'resource_tree_carries',
   'schema_migrations',
   'sign_in_accounts',
+  'upload_links',
   'user_second_factor_secrets',
   'user_second_factors',
   'user_working_hours',

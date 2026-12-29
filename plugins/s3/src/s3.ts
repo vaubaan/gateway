@@ -30,6 +30,7 @@ import {
   presignUrl,
   sha256Hex,
   signRequest,
+  UNSIGNED_PAYLOAD,
   type SigV4Credentials,
 } from './sigv4.ts';
 
@@ -125,6 +126,11 @@ export interface S3Request {
   readonly key?: string;
   readonly query?: readonly (readonly [string, string])[];
   readonly body?: Uint8Array<ArrayBuffer>;
+  /**
+   * A body sent as it arrives, of exactly `size` bytes (an upload up the gateway's link): signed
+   * `UNSIGNED-PAYLOAD`, so it is never held to be hashed, and sent with its `Content-Length`.
+   */
+  readonly stream?: { readonly body: ReadableStream<Uint8Array>; readonly size: number };
   readonly contentType?: string;
 }
 
@@ -160,7 +166,11 @@ export async function s3Send(
 ): Promise<S3Answer> {
   const path = account.basePath + pathOf(request.bucket, request.key);
   const query = request.query ?? [];
-  const payloadHash = request.body ? sha256Hex(request.body) : EMPTY_PAYLOAD_SHA256;
+  const payloadHash = request.stream
+    ? UNSIGNED_PAYLOAD
+    : request.body
+      ? sha256Hex(request.body)
+      : EMPTY_PAYLOAD_SHA256;
   const signed = signRequest(
     {
       method: request.method,
@@ -179,8 +189,12 @@ export async function s3Send(
   const response = await ctx.fetch(`${account.origin}${path}${search}`, {
     method: request.method,
     redirect: 'error',
-    headers,
+    headers: request.stream
+      ? { ...headers, 'content-length': String(request.stream.size) }
+      : headers,
     ...(request.body ? { body: request.body } : {}),
+    // A stream body needs `duplex: 'half'` (Fetch standard).
+    ...(request.stream ? { body: request.stream.body, duplex: 'half' as const } : {}),
     ...(ctx.signal ? { signal: ctx.signal } : {}),
   });
   const text =

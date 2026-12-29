@@ -50,6 +50,7 @@ minutes.
 
 - [execution-door](execution-door.md) — `/mcp`: the call pipeline, agent label, streaming, catalog.
 - [git-remote](git-remote.md) — `/git/<service>/<owner>/<repo>.git`: fetch relayed, push decided ref by ref.
+- [upload-link](upload-link.md) — `/upload/<service>/<secret>`: a file larger than a call, one PUT streamed to the service.
 - [services/vaubaan](services/vaubaan.md) — the gateway's own management tools: an agent prepares missions through a mission on a Vaubaan account.
 - [budget-and-mission-logs](budget-and-mission-logs.md) — how an allowed call is counted against its budget.
 

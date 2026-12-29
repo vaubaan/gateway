@@ -30,4 +30,11 @@ export const TOOL = {
   putObject: `${prefix}put_object`,
   presignGet: `${prefix}presign_get`,
   deleteObject: `${prefix}delete_object`,
+  createUploadLink: `${prefix}create_upload_link`,
 } as const;
+
+/**
+ * The name each upload up a link is audited under (`objectUpload.uploadTool`): not an MCP tool,
+ * the upload being decided when its link is made.
+ */
+export const UPLOAD_TOOL = `${prefix}upload`;

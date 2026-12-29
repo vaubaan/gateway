@@ -22,11 +22,16 @@ export const S3_DOCS = 'https://developers.cloudflare.com/r2/api/tokens/';
 
 /**
  * The permissions the tools use, in R2's words: listing and a read link read objects, putting
- * and deleting write them. R2's "Object Read & Write" holds both.
+ * (in the call or up an upload link) and deleting write them. R2's "Object Read & Write" holds
+ * both.
  */
 export const S3_KEY_PERMISSIONS: readonly TokenPermission[] = [
   { name: 'Object Read', access: 'read', tools: [TOOL.listObjects, TOOL.presignGet] },
-  { name: 'Object Read & Write', access: 'read-write', tools: [TOOL.putObject, TOOL.deleteObject] },
+  {
+    name: 'Object Read & Write',
+    access: 'read-write',
+    tools: [TOOL.putObject, TOOL.deleteObject, TOOL.createUploadLink],
+  },
 ];
 
 export const s3Credential: ApiKeyCredentialSpec = {

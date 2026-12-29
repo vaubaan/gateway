@@ -40,7 +40,7 @@ export const s3Tools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.putObject,
     description:
-      "Put a file in a bucket under a key; an object already there is replaced. The file comes as base64 and the whole request must stay under the gateway's 4 MiB, so about 3 MiB of file.",
+      "Put a small file in a bucket under a key; an object already there is replaced. The file comes as base64 and the whole request must stay under the gateway's 4 MiB, so about 3 MiB of file: for a larger one, use s3__create_upload_link.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -84,6 +84,27 @@ export const s3Tools: readonly McpToolDeclaration[] = [
       required: ['bucket', 'key'],
     },
   },
+  {
+    name: TOOL.createUploadLink,
+    description:
+      'Make a one-time link to send a file of any size (up to 5 GiB) to a bucket under a key, from your shell: the answer is a curl command that PUTs the file to the gateway, which streams it to the bucket. The link takes one upload of exactly `size` bytes within 15 minutes and needs no login; an object already there is replaced. No write link of the bucket is handed out.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...bucketArg,
+        ...keyArg,
+        size: {
+          type: 'number',
+          description: "The file's size in bytes (`stat -c %s <file>`, `wc -c < <file>`).",
+        },
+        content_type: {
+          type: 'string',
+          description: 'Its media type (`video/mp4`); `application/octet-stream` by default.',
+        },
+      },
+      required: ['bucket', 'key', 'size'],
+    },
+  },
 ];
 
 /** What each tool does, in a few words: the head of an approval request. */
@@ -92,4 +113,5 @@ export const s3ToolTitles: Readonly<Record<string, string>> = {
   [TOOL.putObject]: 'Put a file in a bucket',
   [TOOL.presignGet]: 'Hand out a read link to a file',
   [TOOL.deleteObject]: 'Delete a file',
+  [TOOL.createUploadLink]: 'Send a large file to a bucket',
 };

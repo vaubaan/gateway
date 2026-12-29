@@ -64,6 +64,7 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...(Object.hasOwn(plugin, 'noAccountDataTools') ? [RETIRED_NO_ACCOUNT_DATA_TOOLS] : []),
     ...retiredSdk5KeyIssues(plugin),
     ...gitRemoteIssues(plugin),
+    ...objectUploadIssues(plugin),
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
     ...sampleIssues(plugin.examples, declaredToolNames(plugin)),
@@ -185,6 +186,37 @@ function gitRemoteIssues(plugin: ServicePlugin): string[] {
         }
       });
   }
+  return issues;
+}
+
+/**
+ * The upload link's tools carry the plugin's prefix and differ: `linkTool` is an MCP tool of
+ * the plugin (decided like any call), `uploadTool` is NOT one (an upload is decided when its link
+ * is made; listed in `tools`, it could be called with arguments of the agent's own).
+ */
+function objectUploadIssues(plugin: ServicePlugin): string[] {
+  const upload: unknown = plugin.objectUpload;
+  if (upload === undefined) return [];
+  if (!isRecord(upload)) return ['objectUpload: expected an object when present'];
+  const issues: string[] = [];
+  const prefix = typeof plugin.id === 'string' ? toolPrefixFor(plugin.id) : '';
+  const mcp = new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
+  for (const key of ['linkTool', 'uploadTool'] as const) {
+    const name = upload[key];
+    if (typeof name !== 'string' || !name.startsWith(prefix) || name.length === prefix.length) {
+      issues.push(`objectUpload.${key} must be a tool name starting with '${prefix}'`);
+    }
+  }
+  if (typeof upload.linkTool === 'string' && !mcp.has(upload.linkTool)) {
+    issues.push(`objectUpload.linkTool '${upload.linkTool}' must be an MCP tool of the plugin`);
+  }
+  if (typeof upload.uploadTool === 'string' && mcp.has(upload.uploadTool)) {
+    issues.push(`objectUpload.uploadTool '${upload.uploadTool}' must not be an MCP tool`);
+  }
+  if (upload.linkTool === upload.uploadTool) {
+    issues.push('objectUpload.linkTool and objectUpload.uploadTool must differ');
+  }
+  if (typeof upload.put !== 'function') issues.push('objectUpload.put: expected a function');
   return issues;
 }
 

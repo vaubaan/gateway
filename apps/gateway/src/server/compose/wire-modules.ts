@@ -21,6 +21,7 @@ import type { Encryptor } from '../crypto';
 import type { PasswordHasher } from '../crypto/password';
 import { createExecutionModule, type ExecutionModule } from '../execution';
 import { createGitModule, gitRemoteUrl, type GitModule } from '../git';
+import { createUploadLinkMaker, createUploadModule, type UploadModule } from '../upload';
 import { createGroupsModule, type GroupsModule } from '../groups';
 import { createGroupNames, type GroupNames } from '../groups/group-names';
 import { createInstanceModule, type InstanceModule } from '../instance';
@@ -120,6 +121,8 @@ export interface RootModules {
   readonly execution: ExecutionModule;
   /** The git remote: `/git/**`, the second door of the execution surface (spec §4.1 ter). */
   readonly git: GitModule;
+  /** The upload links: `/upload/**`, a file larger than an MCP call (spec §4.1 quinquies). */
+  readonly upload: UploadModule;
   /** `POST /api/accounts/import`: an agent connects an account by its key, from its shell (spec §4.1 quater). */
   readonly accountImport: AccountImportModule;
   /** Community telemetry: the pipeline's sink, the operator's toggle, the validation status. */
@@ -472,6 +475,11 @@ export async function wireModules(
     requestWatch,
     callGate: base.callGate,
     notServed: base.notServed,
+    uploadLinks: createUploadLinkMaker({
+      links: store.uploadLinks,
+      publicUrl: config.publicUrl,
+      clock: deps.clock ?? systemClock,
+    }),
   });
   // A discovery the door scheduled after a creating call finishes before the store closes.
   opened.push(() => accounts.discoveryAfterCall.stop());
@@ -486,6 +494,16 @@ export async function wireModules(
     callGate: base.callGate,
   });
   opened.push(() => git.sweeper.stop());
+  // The upload links share the execution door's audit and its reading of the client's address.
+  const upload = createUploadModule({
+    store,
+    registry,
+    execution,
+    accounts,
+    logger,
+    clock: deps.clock ?? systemClock,
+    callGate: base.callGate,
+  });
   // An agent's shell connects an account by its key through the door's own admission.
   const accountImport = createAccountImportModule({
     admission: execution.door.admission,
@@ -511,6 +529,7 @@ export async function wireModules(
     budget,
     execution,
     git,
+    upload,
     accountImport,
     telemetry,
     instance,

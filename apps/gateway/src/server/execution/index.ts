@@ -43,6 +43,7 @@ import { createUpstreamStage, type HostComposedExecute } from './upstream-stage'
 import type { PluginCallGate } from '../plugins/call-gate';
 import { createUsualAnswerReader } from '../requests/usual-answer';
 import { createRequestWatch, type RequestWatch } from '../requests/watch';
+import type { UploadLinkMaker } from '../upload/links';
 import { RequestTool, requestTool } from './request-tool';
 
 export interface ExecutionModuleDeps {
@@ -87,6 +88,8 @@ export interface ExecutionModuleDeps {
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
   /** Wakes a `vaubaan__request` that waits when a request is answered; absent: a private one. */
   readonly requestWatch?: RequestWatch;
+  /** Makes the upload links a plugin's link tool asks for (`upload/links.ts`); absent: none. */
+  readonly uploadLinks?: UploadLinkMaker;
 }
 
 export interface ExecutionHandlers {
@@ -198,6 +201,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         logger,
         telemetry: deps.telemetry,
         callTimeoutSeconds: deps.config.execution.callTimeoutSeconds,
+        ...(deps.uploadLinks ? { uploadLinks: deps.uploadLinks } : {}),
       }),
     ),
     audit: deps.telemetry

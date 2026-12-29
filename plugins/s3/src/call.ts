@@ -13,6 +13,7 @@ import {
   declaredArgumentsOf,
   undeclaredArgumentDenial,
   unknownResource,
+  UPLOAD_MAX_BYTES,
   type Denial,
   type Resource,
 } from '@vaubaan/plugin-sdk';
@@ -49,8 +50,22 @@ function mediaType(value: string): boolean {
   );
 }
 
-/** Standard base64, padded, no line breaks. */
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+/** The characters of standard base64, `=` padding at the end only. */
+const BASE64_CHARS = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * Standard base64, padded, no line breaks: a length of four, its alphabet, at most two `=` at
+ * the end. A linear check: the grouped pattern this replaces overflowed V8's stack past about
+ * 4 MiB of text (2026-12-29).
+ */
+export function isStandardBase64(value: string): boolean {
+  if (value.length % 4 !== 0 || !BASE64_CHARS.test(value)) return false;
+  const pad = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return value.indexOf('=') === -1 || value.indexOf('=') === value.length - pad;
+}
+
+/** The largest file an upload link takes: 5 GiB, one S3 `PUT` (`UPLOAD_MAX_BYTES`). */
+export const UPLOAD_MAX_SIZE = UPLOAD_MAX_BYTES;
 
 /** A read link's lifetime: one hour unless named, seven days at most (SigV4's own bound). */
 export const LINK_TTL_DEFAULT = 3600;
@@ -99,7 +114,13 @@ export type S3Call =
       readonly key: string;
       readonly expiresIn: number;
     })
-  | (CallBase & { readonly tool: typeof TOOL.deleteObject; readonly key: string });
+  | (CallBase & { readonly tool: typeof TOOL.deleteObject; readonly key: string })
+  | (CallBase & {
+      readonly tool: typeof TOOL.createUploadLink;
+      readonly key: string;
+      readonly size: number;
+      readonly contentType: string;
+    });
 
 const DECLARED = declaredArgumentsOf(s3Tools);
 
@@ -156,7 +177,7 @@ export function readS3Call(
   switch (tool) {
     case TOOL.putObject: {
       const bytes = args.content_base64;
-      if (typeof bytes !== 'string' || !BASE64.test(bytes)) {
+      if (typeof bytes !== 'string' || !isStandardBase64(bytes)) {
         return { denied: 'content_base64: expected standard base64, padded, no line breaks' };
       }
       const contentType = args.content_type ?? DEFAULT_CONTENT_TYPE;
@@ -180,6 +201,23 @@ export function readS3Call(
     }
     case TOOL.deleteObject:
       return { tool, bucket, key };
+    case TOOL.createUploadLink: {
+      const size = args.size;
+      if (
+        !Number.isSafeInteger(size) ||
+        (size as number) < 1 ||
+        (size as number) > UPLOAD_MAX_SIZE
+      ) {
+        return {
+          denied: `size: the file's bytes, an integer from 1 to ${UPLOAD_MAX_SIZE} (5 GiB)`,
+        };
+      }
+      const contentType = args.content_type ?? DEFAULT_CONTENT_TYPE;
+      if (typeof contentType !== 'string' || !mediaType(contentType)) {
+        return { denied: 'content_type: expected a media type (video/mp4)' };
+      }
+      return { tool, bucket, key, size: size as number, contentType };
+    }
     default:
       return { denied: `unknown tool '${tool}'` };
   }

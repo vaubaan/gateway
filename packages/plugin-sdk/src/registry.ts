@@ -189,6 +189,16 @@ export class PluginRegistry {
   }
 
   /**
+   * The plugin `id` names when it declares an upload link (`ServicePlugin.objectUpload`), or
+   * `null`. The upload door resolves the `<service>` segment of its path here (ADR
+   * an-upload-link-is-a-door-of-the-host).
+   */
+  objectUploadOf(id: string): RegisteredPlugin | null {
+    const registered = this.byId.get(id);
+    return registered?.plugin.objectUpload !== undefined ? registered : null;
+  }
+
+  /**
    * The broker provider a plugin's `oauth2` spec takes its client from
    * (`OAuth2BrokeredSpec.broker.provider`), or `null` when the plugin needs no
    * OAuth broker. Throws when the service is unknown.

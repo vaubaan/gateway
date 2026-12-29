@@ -19,7 +19,9 @@ tried end to end on an OVH bucket on 2026-12-29 (P996). The file goes in the cal
 Supabase `upload_object` does; the agent gets a presigned read link, never a write link nor the
 keys. Why: ADR
 [an-s3-bucket-hands-the-agent-read-links-only](../decisions/an-s3-bucket-hands-the-agent-read-links-only.md);
-the plugin: [handbook](../handbook/services/s3.md). Files of a mail:
+the plugin: [handbook](../handbook/services/s3.md). A file larger than a call goes up a one-time
+upload link of the gateway (operator decision P1001, 2026-12-29): ADR
+[an-upload-link-is-a-door-of-the-host](../decisions/an-upload-link-is-a-door-of-the-host.md). Files of a mail:
 [Let my agent pass on the files of my mail](let-my-agent-pass-on-the-files-of-my-mail.md).
 
 ## Connect an S3-compatible bucket with an access key
@@ -39,17 +41,11 @@ spec: ../spec/gateway-risk-model.md#4-the-actions
 
 ## Put a file of any size in a bucket through a one-time upload link
 
-status: proposed
 requires: mission, resource, label
 creates: event
 relieves: files-i-upload-by-hand
-acceptance:
-
-- An s3 tool, given a bucket, a key and the file's size, answers a `curl` PUT command to a secret gateway URL valid 15 minutes; the approval and the counter apply to that call
-- That PUT, with no login, puts the object in the bucket, streamed: a file of about 100 MB leaves the gateway's memory flat, and the answer names the key, size and ETag
-- A second PUT on the same link, a PUT after 15 minutes, a PUT with an unknown secret and a body larger than the announced size are each refused, and nothing reaches the bucket
-- Each upload is recorded in the mission's activity; the gateway keeps only a fingerprint of the secret
-- No tool answers with a write link signed by the storage service (spec §2.4); the MCP request body stays at 4 MiB
+anchors: plugins/s3/src/execute.ts, plugins/s3/src/s3.ts, packages/plugin-sdk/src/upload.ts, apps/gateway/src/server/upload/door.ts, apps/gateway/src/server/upload/links.ts, apps/gateway/src/server/store/repositories/upload-links.ts, apps/gateway/tests/integration/upload/upload-link.test.ts, apps/gateway/tests/integration/execution/upload-link-call.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quinquies-upload-link--a-file-larger-than-a-call
 
 ## Hand another tool a time-limited read link
 

@@ -420,6 +420,31 @@ describe('definePlugin', () => {
     ).toEqual(["gitRemote.abilities[0].risk_id 'acme.force-push' is not a declared action"]);
   });
 
+  test('an upload link is made by an MCP tool and audited under a tool that is not one', () => {
+    const upload = (extra: Record<string, unknown>): ServicePlugin => ({
+      ...acmePlugin,
+      objectUpload: {
+        linkTool: 'acme__update_thing',
+        uploadTool: 'acme__upload',
+        put: async () => ({}),
+        ...extra,
+      },
+    });
+    expect(pluginIssues(upload({}))).toEqual([]);
+    expect(pluginIssues(upload({ linkTool: 'acme__nowhere' }))).toEqual([
+      "objectUpload.linkTool 'acme__nowhere' must be an MCP tool of the plugin",
+    ]);
+    expect(pluginIssues(upload({ uploadTool: 'acme__list_things' }))).toEqual([
+      "objectUpload.uploadTool 'acme__list_things' must not be an MCP tool",
+    ]);
+    expect(pluginIssues(upload({ uploadTool: 'other__upload' }))).toEqual([
+      "objectUpload.uploadTool must be a tool name starting with 'acme__'",
+    ]);
+    expect(pluginIssues(upload({ put: 'later' }))).toEqual([
+      'objectUpload.put: expected a function',
+    ]);
+  });
+
   test('optional hooks must be functions when present', () => {
     const bad = { ...acmePlugin, refresh: 'now' } as unknown as ServicePlugin;
     expect(pluginIssues(bad)).toEqual(['refresh: expected a function when present']);

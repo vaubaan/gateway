@@ -16,15 +16,16 @@ import { currentSetup, servedInSetupMode, SETUP_PAGE } from './server/setup/stat
 const NONCE_BYTES = 16;
 
 /**
- * Every path but the git remote's (`/git/…`, spec §4.1 ter) and the upload of a plugin
- * archive (`/admin/plugins/upload`). Next clones and buffers the body of every request
- * the proxy runs on, up to `proxyClientMaxBodySize`, and truncates what is beyond: the
- * pack of a push, or an archive (up to 16 MB), would be held in memory and cut. Neither
- * answers a page: the git remote answers no browser, the upload a redirect, so they need
- * none of the headers set here. A literal: Next reads it at build time.
+ * Every path but the git remote's (`/git/…`, spec §4.1 ter), the upload links
+ * (`/upload/…`, spec §4.1 quinquies) and the upload of a plugin archive
+ * (`/admin/plugins/upload`). Next clones and buffers the body of every request the proxy
+ * runs on, up to `proxyClientMaxBodySize`, and truncates what is beyond: the pack of a
+ * push, a file sent up a link, or an archive (up to 16 MB), would be held in memory and
+ * cut. None answers a page: the git remote and the upload links answer no browser, the
+ * archive upload a redirect, so they need none of the headers set here. A literal: Next reads it at build time.
  */
 export const config = {
-  matcher: ['/((?!git/|admin/plugins/upload$).*)'],
+  matcher: ['/((?!git/|upload/|admin/plugins/upload$).*)'],
 };
 
 export function proxy(request: NextRequest): NextResponse {

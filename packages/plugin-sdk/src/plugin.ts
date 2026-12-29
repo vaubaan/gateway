@@ -28,6 +28,7 @@ import type { CredentialSecret, CredentialSpec } from './credential.ts';
 import type { DiscoveredResources } from './discovered.ts';
 import type { ToolSamples } from './samples.ts';
 import type { GitRemoteCapability } from './git/remote.ts';
+import type { ObjectUploadCapability, OpenUploadLink } from './upload.ts';
 import type { MissionCardInput, MissionCardSection } from './mission-card.ts';
 import type { ToolResultPartSink } from './streaming.ts';
 
@@ -142,6 +143,13 @@ export interface ExecuteContext extends AccountContext {
    * (`streamToolResult` applies them).
    */
   readonly emitPart?: ToolResultPartSink;
+  /**
+   * Makes a one-time upload link of the host (`upload.ts`), given to the plugin's
+   * `objectUpload.linkTool` only, after that call was decided. Absent on any other tool, and
+   * on a host older than SDK 6.2.0: the tool then answers that this gateway offers no upload
+   * link yet.
+   */
+  readonly openUploadLink?: OpenUploadLink;
 }
 
 export interface ServicePlugin {
@@ -271,6 +279,13 @@ export interface ServicePlugin {
    * protocol-doors-belong-to-the-host).
    */
   readonly gitRemote?: GitRemoteCapability;
+
+  /**
+   * A file larger than an MCP call, sent up a one-time link of the host (spec vaubaan-gateway
+   * §4.1 quinquies; ADR an-upload-link-is-a-door-of-the-host): `linkTool` makes the link, the
+   * host streams the body to `put`. Absent for a service that takes no file. Since SDK 6.2.0.
+   */
+  readonly objectUpload?: ObjectUploadCapability;
 
   /** The MCP tools the plugin exposes, named `<prefix>__<local>`. */
   readonly tools: readonly McpToolDeclaration[];

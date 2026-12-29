@@ -10,6 +10,7 @@
  *   s3__put_object      s3.object-write
  *   s3__presign_get     s3.read-link
  *   s3__delete_object   s3.object-delete
+ *   s3__create_upload_link  s3.object-write  (the upload up the link is not decided again)
  *
  * A delete is its own action, never a write as well, and a read link is never a list.
  */
@@ -32,6 +33,7 @@ const ACTION_OF_TOOL: Readonly<Record<string, string>> = {
   [TOOL.putObject]: ACTION.write,
   [TOOL.presignGet]: ACTION.readLink,
   [TOOL.deleteObject]: ACTION.delete,
+  [TOOL.createUploadLink]: ACTION.write,
 };
 
 export function partsOfS3(

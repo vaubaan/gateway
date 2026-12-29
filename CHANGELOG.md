@@ -20,6 +20,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **A file of any size goes to a bucket up a one-time upload link (S3 plugin 0.2.0, plugin SDK
+  6.2.0).** `s3__create_upload_link` names a bucket, a key and the file's size, and answers a
+  `curl -T` command to `PUT <instance>/upload/s3/<secret>`: one object, one upload of exactly that
+  size within 15 minutes, no login. The gateway streams the body to the bucket (signed
+  `UNSIGNED-PAYLOAD`, not yet tried on R2, OVH or Scaleway), up to 5 GiB; Node's server bounds an
+  upload to 5 minutes, so the size depends on the agent's bandwidth. The link is decided, approved
+  and counted as a write of the bucket when it is made; each upload is an entry of the mission's
+  audit (`s3__upload`). The gateway keeps the secret's SHA-256 only. Still no write link of the
+  bucket itself (spec §2.4). A plugin opens such a door with the SDK capability `objectUpload`.
+  The MCP request body stays at 4 MiB.
+
 - **The mission's catalog is a tool of the mission: `vaubaan__get_mission_catalog`.** An agent
   reads what `GET /mcp/catalog` answers (tools, labels and rules, resources, limits left, the
   whole instructions) without taking its key out of its configuration into a script. No
@@ -61,6 +72,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **`s3__put_object` no longer stops on its own base64 check past about 4 MiB**: the grouped
+  pattern overflowed V8's stack (`RangeError`); the check is now linear.
 - **Meta Ads 3.0.2**: the refusal of a budget or bid over the ceiling no longer asks for a refresh
   (the next call reads a saved ceiling) and says where the owner sets it: under Edit on the ad
   account's row of the account page.

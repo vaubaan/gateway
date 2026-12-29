@@ -277,7 +277,7 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
     {
       at: 'guide.permissions[1]',
       name: 'Object Read & Write',
-      tools: ['s3__delete_object', 's3__put_object'],
+      tools: ['s3__create_upload_link', 's3__delete_object', 's3__put_object'],
     },
   ],
   miro: [

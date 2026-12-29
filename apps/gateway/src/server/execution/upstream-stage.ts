@@ -91,6 +91,7 @@ import type { Logger } from '../logging';
 import type { AccountsRepo } from '../store/repositories/accounts';
 import type { AccountCredentialCache } from './credential-cache';
 import { scrubSecrets, secretValuesOf } from './scrub-secrets';
+import type { UploadLinkMaker } from '../upload/links';
 import { accountRootOf } from './account-root';
 import { NOOP_TELEMETRY_SINK, type PluginOutcome, type TelemetrySink } from './telemetry-sink';
 
@@ -140,6 +141,11 @@ export interface UpstreamStageDeps {
   readonly telemetry?: TelemetrySink;
   /** How long one call may wait for its plugin (`execution.call_timeout_seconds`), in seconds. */
   readonly callTimeoutSeconds: number;
+  /**
+   * Makes the one-time upload links (`upload/links.ts`): given as `openUploadLink` to a plugin's
+   * `objectUpload.linkTool` only, once its call was decided. Absent: no tool gets it.
+   */
+  readonly uploadLinks?: UploadLinkMaker;
 }
 
 const MS_PER_SECOND = 1000;
@@ -368,6 +374,11 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
       agentLabel: call.agent_label,
       credentialCache: deps.credentialCache.scopeFor(resolved.account),
       emitPart: relay.emit,
+      ...(deps.uploadLinks && resolved.plugin.objectUpload?.linkTool === call.tool
+        ? {
+            openUploadLink: deps.uploadLinks(ctx, call, target.account.id, resolved.plugin.id),
+          }
+        : {}),
     };
     const hostExecute = deps.hostExecutes?.get(resolved.plugin.id);
     const answer = hostExecute

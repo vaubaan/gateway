@@ -65,7 +65,8 @@ plugin: [services/github](services/github.md).
 
 ## Traps
 
-- The Next proxy's matcher excludes `/git/`: it would buffer and cut packs.
+- The Next proxy's matcher excludes `/git/`: it would buffer and cut packs. The upload link's
+  `/upload/` is excluded for the same reason ([upload-link](upload-link.md)).
 - GitHub's compare API lists at most 300 files and gives no further page of them. A ref
   reaching 300 is refused unless the GitHub account's setting "Files a push may change"
   (`push_review_max_files`, `github/src/settings.ts`, 300 to 5000, read at each push) allows

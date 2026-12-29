@@ -27,6 +27,10 @@ How an agent holding a mission token lists and calls tools on `/mcp` and reads `
 
 ## Invariants
 
+- **The upload link is made in the upstream stage.** `forward` gives `openUploadLink` to the call
+  of a plugin's `objectUpload.linkTool` only, bound to that call's mission, token and account
+  (`deps.uploadLinks`, `upload/links.ts`); the PUT is another door ([upload-link](upload-link.md)).
+  The MCP body stays bounded at 4 MiB: a larger file goes up the link.
 - **One admission for both doors.** The same `MissionAdmission` instance serves `/mcp` and the git remote, which passes its Basic password as `Bearer <key>` (structural test: `root.git.door.admission === root.execution.door.admission`).
 - **Nothing is remembered.** Every request re-verifies the token (`MissionService.verifyToken`), re-derives the lost accounts (`grounds.check`, nothing written) and rebuilds `loadMissionContext` from the store: a rotation, a revocation or a disconnected account is seen by the next call. Who reaches the mission is no condition of the door: a key keeps working whoever made it (A3).
 - **Host-agnostic.** `server/execution/` never imports `next`; routes under `app/mcp/` are one-line adapters.

@@ -45,6 +45,7 @@ import {
   type SignInAccountsRepo,
 } from './repositories/sign-in-accounts.ts';
 import { createPendingRefsRepo, type PendingRefsRepo } from './repositories/pending-refs.ts';
+import { createUploadLinksRepo, type UploadLinksRepo } from './repositories/upload-links.ts';
 import { createMissionsRepo, type MissionsRepo } from './repositories/missions/index.ts';
 import {
   createMissionVersionsRepo,
@@ -114,6 +115,8 @@ export interface Store {
   readonly workingHours: WorkingHoursRepo;
   /** Temporary refs of pushes waiting for an approval (migration 0015). */
   readonly pendingRefs: PendingRefsRepo;
+  /** One-time upload links, the secret kept as its hash (migration 0086). */
+  readonly uploadLinks: UploadLinksRepo;
   readonly accounts: AccountsRepo;
   /** The labels and rules of each account (migration 0048). */
   readonly labels: LabelsRepo;
@@ -197,6 +200,7 @@ export function openStore(options: StoreOptions): Store {
     notificationMail: createNotificationMailRepo(ctx),
     workingHours: createWorkingHoursRepo(ctx),
     pendingRefs: createPendingRefsRepo(ctx),
+    uploadLinks: createUploadLinksRepo(ctx),
     accounts: createAccountsRepo(ctx),
     labels: createLabelsRepo(ctx),
     accountSorting: createAccountSortingRepo(ctx),
@@ -359,6 +363,11 @@ export type {
   PendingRefRecord,
   PendingRefsRepo,
 } from './repositories/pending-refs.ts';
+export type {
+  NewUploadLink,
+  UploadLinkRecord,
+  UploadLinksRepo,
+} from './repositories/upload-links.ts';
 export type { AccountFilter, AccountsRepo, CreateAccountInput } from './repositories/accounts.ts';
 export { FRESH_RESOURCE_STALE_GRACE_MS } from './repositories/accounts.ts';
 export type {

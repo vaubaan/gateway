@@ -16,10 +16,11 @@ import { DEFAULT_MIGRATIONS_DIR } from '../../../src/server/store/migrate.ts';
 export const RIGHTS_TO_SDK6 = 83;
 
 /**
- * The migrations after 0083 that only add a column the store prepares a statement on when it
- * opens: a store opened before 0083 needs them all the same. 0084: `audit.resource_name`.
+ * The migrations after 0083 that only add a column or a table the store prepares a statement on
+ * when it opens: a store opened before 0083 needs them all the same. 0084:
+ * `audit.resource_name`; 0086: the `upload_links` table.
  */
-export const ADDITIVE_AFTER_RIGHTS: readonly number[] = [84];
+export const ADDITIVE_AFTER_RIGHTS: readonly number[] = [84, 86];
 
 export function migrationsDirBefore(
   version: number,

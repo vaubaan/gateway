@@ -42,6 +42,7 @@ export * from './streaming.ts';
 export * from './created-resources.ts';
 export * from './discovered.ts';
 export * from './version.ts';
+export * from './upload.ts';
 // SDK 6: the target's contract (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export {
   ACCOUNT_ROOT_REF,
