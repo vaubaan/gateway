@@ -7,7 +7,8 @@
  * https://developers.cloudflare.com/r2/api/tokens/ (the permission names, the dashboard path,
  * "Object Read & Write" scoped to buckets, which cannot list buckets) and
  * https://developers.cloudflare.com/r2/api/s3/presigned-urls/ (region `auto`, links of 1 s
- * to 7 days). Other S3-compatible services give the same four values in their own console.
+ * to 7 days). Other S3-compatible services give the same four values in their own console:
+ * where each one shows them is the table of docs/handbook/services/s3.md (read 2026-12-29).
  */
 
 import type { AccountSetting, ApiKeyCredentialSpec, TokenPermission } from '@vaubaan/plugin-sdk';
@@ -45,7 +46,7 @@ export const s3Credential: ApiKeyCredentialSpec = {
       secret: false,
       placeholder: 'https://<account-id>.r2.cloudflarestorage.com',
       pattern: '^https://[^/?#@]+/?$',
-      help: 'The S3 endpoint of your storage service, with its base path if it has one (Supabase: https://<project>.supabase.co/storage/v1/s3); the bucket is named by each call.',
+      help: 'The S3 endpoint, with its base path if any; each call names the bucket. AWS https://s3.<region>.amazonaws.com, Google https://storage.googleapis.com, OVH https://s3.<region>.io.cloud.ovh.net, Supabase https://<ref>.storage.supabase.co/storage/v1/s3, Scaleway https://s3.<region>.scw.cloud.',
     },
     {
       name: FIELD.region,
@@ -54,7 +55,7 @@ export const s3Credential: ApiKeyCredentialSpec = {
       required: false,
       placeholder: 'auto',
       pattern: '^[a-z0-9-]{1,32}$',
-      help: 'auto for R2 and Tigris; the service’s own region elsewhere (fr-par, gra…).',
+      help: 'auto for R2, Google and Tigris; elsewhere the service’s code: AWS eu-west-3, OVH gra (not GRA11), Scaleway fr-par, Supabase the region on the project’s S3 page.',
     },
     {
       name: FIELD.accessKeyId,

@@ -64,8 +64,10 @@ and a model cannot write megabytes of base64 into a call anyway.
 
 ### A presigned write link of the storage service
 
-No bytes through the gateway, but it is the bucket's key for its lifetime, any object, any size
-(spec §2.4, P997).
+No bytes through the gateway, and bound to one key, but a write credential all the same (spec
+§2.4, P997): it can be used again and again until it expires, and nothing revokes it short of
+deleting the access key at the service. Any size, too, unless the size is signed into it. The
+gateway's link is spent by its first upload, of exactly the size announced.
 
 ### Multipart upload through MCP calls
 
