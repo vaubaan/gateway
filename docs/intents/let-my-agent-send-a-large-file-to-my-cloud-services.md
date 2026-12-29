@@ -37,6 +37,20 @@ relieves: files-i-upload-by-hand
 anchors: plugins/s3/src/call.ts, plugins/s3/src/execute.ts, plugins/s3/src/parts.ts, plugins/s3/tests/unit/plugin.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 
+## Put a file of any size in a bucket through a one-time upload link
+
+status: proposed
+requires: mission, resource, label
+creates: event
+relieves: files-i-upload-by-hand
+acceptance:
+
+- An s3 tool, given a bucket, a key and the file's size, answers a `curl` PUT command to a secret gateway URL valid 15 minutes; the approval and the counter apply to that call
+- That PUT, with no login, puts the object in the bucket, streamed: a file of about 100 MB leaves the gateway's memory flat, and the answer names the key, size and ETag
+- A second PUT on the same link, a PUT after 15 minutes, a PUT with an unknown secret and a body larger than the announced size are each refused, and nothing reaches the bucket
+- Each upload is recorded in the mission's activity; the gateway keeps only a fingerprint of the secret
+- No tool answers with a write link signed by the storage service (spec §2.4); the MCP request body stays at 4 MiB
+
 ## Hand another tool a time-limited read link
 
 requires: mission, resource, label

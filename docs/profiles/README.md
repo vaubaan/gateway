@@ -14,7 +14,7 @@ Pains, most severe first:
 - **My own Google client to create** (`my-own-google-client-to-create`) — [Sign in to Google Calendar through Vaubaan's broker](../intents/connect-google-calendar-without-my-own-google-client.md), [Enrol my instance with Vaubaan's broker at first launch](../intents/connect-google-calendar-without-my-own-google-client.md), [Connect Google Calendar and Outlook with no client of my own](../intents/run-vaubaan-on-my-computer.md), [Reach my Google Drive](../intents/run-vaubaan-on-my-computer.md)
 - **Services nobody ran for real** (`services-nobody-ran-for-real`) — [See which plugins ran against their real service](../intents/believe-what-the-site-says.md)
 - **Invoices I send by hand** (`invoices-i-send-by-hand`) — [Forward a mail with its attachments to the recipients I name](../intents/let-my-agent-pass-on-the-files-of-my-mail.md), [Attach the attachment of another mail to a new mail or draft](../intents/let-my-agent-pass-on-the-files-of-my-mail.md)
-- **Files I upload by hand** (`files-i-upload-by-hand`) — [Put a file in a bucket](../intents/let-my-agent-send-a-large-file-to-my-cloud-services.md), [Hand another tool a time-limited read link](../intents/let-my-agent-send-a-large-file-to-my-cloud-services.md)
+- **Files I upload by hand** (`files-i-upload-by-hand`) — [Put a file in a bucket](../intents/let-my-agent-send-a-large-file-to-my-cloud-services.md), [Put a file of any size in a bucket through a one-time upload link](../intents/let-my-agent-send-a-large-file-to-my-cloud-services.md), [Hand another tool a time-limited read link](../intents/let-my-agent-send-a-large-file-to-my-cloud-services.md)
 
 Gains:
 
