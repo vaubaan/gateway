@@ -47,9 +47,13 @@ capability `objectUpload` (`ObjectUploadCapability`, SDK 6.2.0):
 - The size an upload can reach depends on the agent's bandwidth: Node's server stops receiving a
   request body after 5 minutes (`requestTimeout`), whatever the link's 15 minutes. A single S3
   `PUT` stops at 5 GiB, the bound of an announced size.
-- `UNSIGNED-PAYLOAD` in a header-signed `PUT` is not verified on Cloudflare R2, OVH or Scaleway
-  (2026-12-29); a store that refuses it answers a 403 at the first upload. The streaming signature
-  (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`) is the fallback, not built.
+- `UNSIGNED-PAYLOAD` in a header-signed `PUT` (graded 2026-12-29, sources in the
+  [s3 handbook](../handbook/services/s3.md)): verified by the docs of AWS, Google and Cloudflare
+  R2, and by Supabase's source; strong for OVH io and Scaleway (rclone, which each documents,
+  sends it by default); weak for OVH's legacy Swift offer (inferred from Swift's s3api, version
+  unknown). None of them tried for real. A store that refuses it fails the first upload, after
+  the link is spent. The streaming signature (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`) is the
+  fallback, not built, and would not serve R2: R2 does not support Streaming SigV4.
 - The Next proxy does not run on `/upload/`, as on `/git/`: it would buffer the body.
 - A host older than SDK 6.2.0 does not give `openUploadLink`: the plugin's link tool answers that
   this gateway does not offer upload links yet.
