@@ -4,7 +4,7 @@ status: hypothesis
 evidence:
   - ../research/2026-11-20-facade.md
   - ../research/2026-11-19-personas.md
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-29
 ---
 
 # A consultant whose assistant works on their mail, notes and calendar
@@ -16,7 +16,8 @@ creator) on other services; the façade gives them a journey of their own becaus
 differs: no terminal, no configuration file. Desk research only, and none of their services has
 yet run against the real service: a few consultants trying the desktop app would validate it.
 The pain of the invoices sent by hand comes from the operator's own mission on 2026-12-21, where
-sending PDF invoices had to be given up.
+sending PDF invoices had to be given up; the pain of the files uploaded by hand from the
+operator, blocked on 2026-12-29 uploading a video to Meta Ads, which takes it by URL only.
 
 ## Pains
 
@@ -26,6 +27,7 @@ sending PDF invoices had to be given up.
 - **My own Google client to create** — the calendar needs an OAuth client registered at Google, which I cannot make.
 - **Services nobody ran for real** — my mail, notes and calendar have never been tried against the real service.
 - **Invoices I send by hand** — the assistant cannot attach the PDF invoice to the mail, so I give up and send it myself.
+- **Files I upload by hand** — the assistant cannot pass a file, a video or an image, to a tool that asks for it by URL (Meta Ads `upload_video` wants a `file_url`), so I upload it myself.
 
 ## Gains
 
