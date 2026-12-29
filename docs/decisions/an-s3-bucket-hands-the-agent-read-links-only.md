@@ -28,10 +28,18 @@ answers with a presigned write link, the access key or its secret.
 
 - A read link is a sharing act, priced as Supabase's signed URL (visibility public, row 2); its
   lifetime is bounded by the plugin and refused beyond seven days.
-- A file is bounded by the gateway's MCP request body (4 MiB, base64 included); a larger file stays
-  out of reach until another door exists.
+- A file in the call is bounded by the gateway's MCP request body (4 MiB, base64 included). A
+  larger file goes up a one-time upload link of the gateway (amendment below).
 - The SigV4 signing is the plugin's own: a plugin imports the SDK only, and the backup client of
   the gateway stays where it is.
+
+## Amendment 2026-12-29: a larger file goes up the gateway's upload link (P1001)
+
+The operator reversed P992 in P1001: `create_upload_link` answers a `curl` command to a one-time
+link of the gateway, one object, 15 minutes, its size announced; the gateway streams the body to
+the bucket ([an-upload-link-is-a-door-of-the-host](an-upload-link-is-a-door-of-the-host.md)). Still
+no write link signed by the bucket: P997 stands, and the agent gets neither the access key nor
+its secret.
 
 ## Rejected alternatives
 
@@ -39,7 +47,8 @@ answers with a presigned write link, the access key or its secret.
 
 The gateway receives the file on a short-lived link of its own, then hands it to the service (the
 earlier proposal of this decision). Rejected by the operator (P992): a new door on the gateway for
-what a plugin does with a standard service.
+what a plugin does with a standard service. Taken back in P1001 for files above the MCP bound
+(amendment above).
 
 ### A presigned write link handed to the agent
 

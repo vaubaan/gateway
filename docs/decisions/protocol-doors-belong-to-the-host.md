@@ -35,6 +35,14 @@ from that segment, then checks that the mission holds a connection on that provi
 - The plugin contract ADR ([plugin-contract-and-credential-spec](plugin-contract-and-credential-spec.md))
   keeps its invariant: a plugin knows neither the mission, the accepted risks nor the budget.
 
+## Amendment 2026-12-29: a second door, the upload link
+
+`PUT /upload/<service>/<secret>` is the second protocol door, opened by the capability
+`objectUpload`: an MCP tool of the plugin makes a one-time link, the host claims it, streams the
+body to the plugin's `put` and audits the upload
+([an-upload-link-is-a-door-of-the-host](an-upload-link-is-a-door-of-the-host.md)). The rules above
+hold: the host admits, decides and audits; the plugin answers a provider-side question.
+
 ## Rejected alternatives
 
 ### A plugin exposes an HTTP endpoint of its own

@@ -94,10 +94,15 @@ account it touches.
   presents the account's key upstream, neither crosses (invariant 8).
 - **No exception:** no tool hands the agent a service token, short-lived or not (owner decision of
   2026-10-31); work that needs one goes through the gateway, as git does through its remote.
-- **A read link, never a write link.** A tool may answer with a link that reads one stored object
-  for a bounded time (a signed or presigned read URL), as an action of its own: it opens that
-  object, not the account. No tool answers with a link that writes (a presigned upload or
-  put URL): it acts as the service's key until it expires (owner decision P997 of 2026-12-29).
+- **A read link, never a service's write link.** A tool may answer with a link that reads one stored
+  object for a bounded time (a signed or presigned read URL), as an action of its own: it opens
+  that object, not the account. No tool answers with a link that writes signed by the service (a
+  presigned upload or put URL): it acts as the service's key until it expires (owner decision P997
+  of 2026-12-29).
+- **The gateway's own upload link.** A tool may answer with a link of the gateway that writes one
+  object, once, within 15 minutes and the size the call announced (§4.1 quinquies; owner decision
+  P1001 of 2026-12-29): the gateway holds the service's key and streams the body, decided and
+  counted when the link was made, audited when it is used.
 - An exfiltrated token reaches the mission's labels with their rights, within the mission's
   counters, until it expires or is revoked; the audit names the token, and revoking it leaves the
   mission's other tokens working.

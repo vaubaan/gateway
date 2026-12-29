@@ -209,6 +209,27 @@ of one service, each repository has its own URL and the same token reaches all o
 - The git tools are not MCP tools: calling them over MCP is a structural rejection, and the git door
   reaches no other tool.
 
+### 4.1 quinquies Upload link — a file larger than a call
+
+For a service whose plugin declares it, an agent sends a file larger than an MCP call (§4.1 bounds
+the request body) through a one-time link of the instance:
+`PUT https://<instance>/upload/<service>/<secret>`, the path naming the service by its plugin id
+([an-upload-link-is-a-door-of-the-host](../decisions/an-upload-link-is-a-door-of-the-host.md),
+[protocol-doors-belong-to-the-host](../decisions/protocol-doors-belong-to-the-host.md)).
+
+- **Made by a call**: the plugin's link tool names one object and the file's size; it is decided,
+  approved and counted as a write of that object, and answers the `curl` command, valid 15 minutes.
+- **No login**: the secret in the path is the only authority; the instance keeps its fingerprint,
+  never the secret. The link answers no `GET` and lists nothing.
+- **Once**: the first `PUT` claims the link before any byte goes on. A second `PUT`, a late one, an
+  unknown secret, a body whose declared length is not the announced size, or a mission or account
+  no longer active is refused with nothing sent, in one sentence.
+- **Streamed**: the body goes to the service as it arrives, never held whole; its time is bounded
+  by the server's (the size an agent can send depends on its bandwidth).
+- **Audited**: each upload is one entry of the mission's audit, under the plugin's upload tool,
+  with the bytes sent and the service's failure if any; not counted again.
+- **Never**: a write link signed by the service (§2.4), a link to another object, or a second use.
+
 ### 4.1 quater Account import — a key handed in by an agent
 
 `POST /api/accounts/import` connects an account of a service that connects by a key
