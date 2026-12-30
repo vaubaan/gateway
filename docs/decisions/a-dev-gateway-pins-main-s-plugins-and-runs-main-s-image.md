@@ -22,15 +22,17 @@ A dev gateway is an ordinary instance whose image is built from main and whose p
 holds every plugin of main that can be archived, written by one command of the repository; no
 configuration key, code path or trust level of the gateway knows the word "dev". It receives main
 and never a branch, and a start refused by a migration is settled by restoring the copy written
-before it, never by editing the store. The operator's three daily gateways are dev gateways, the
-dogfood, dalae and fiabilis-ai-dev, not one first (operator, P1015).
+before it, never by editing the store. dalae and fiabilis-ai-dev are dev gateways, both at once
+(P1015); there is no dogfood ([ADR](the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md)).
 
 ## Consequences
 
 - Whoever merges on main runs code beside a dev gateway's master key and its stored credentials,
   with no catalog review, no signature and no administrator's choice in between: main's protection
-  is that gateway's trust boundary (open question to the operator, P1016). dalae holds a client's
-  data and credentials: that boundary guards them too.
+  is that gateway's trust boundary (P1016), with the agent's credentials to the host. dalae holds a
+  client's data and credentials: that boundary guards them too.
+- The agent redeploys a dev gateway to a commit of main without a go; restoring a copy after a
+  refused migration loses what was written since, so it waits for the operator's go (P1018).
 - The catalog keeps releasing every plugin for every other instance: an official id pinned on a dev
   gateway takes nothing from the catalog, and the catalog's updates are not offered for a pin.
 - An applied migration stays immutable on main as anywhere (a changed checksum stops the start); a

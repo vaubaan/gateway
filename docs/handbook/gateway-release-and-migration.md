@@ -1,5 +1,5 @@
 ---
-title: Gateway release and migration — release day, Fly gateways, the cloud project
+title: Gateway release and migration — release day, the vps-rp host, dev gateways, Fly (paused)
 tracks:
   - scripts/release-prepare.mjs
   - scripts/release-catalog.mjs
@@ -29,9 +29,10 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 
 ## Invariants
 
-- **Who does what.** This repo's agent: code, CI, the `v<version>` tag, the catalog PRs prepared, the `fly` commands written for the operator. The operator: decides there is a release, merges the catalog PRs, gives each go, runs `fly` on the dogfood, approves the staged npm versions with 2FA, approves each `exec_machine`. The cloud project: deploys the client gateways through its Fly plugin mission (`create_snapshot`, `create_machine` for the dry run, `deploy_image`, `update_machine`) — since 2026-12-17, not yet proven on a real release.
-- **The dogfood is never reachable by a mission**: `vbn-dogfood` is its own self resource ([ADR](../decisions/self-resources-never-reachable-by-a-mission.md)), and the cloud project's mission is served by the dogfood. The operator updates it by hand. Do not propose an exception.
-- **Nothing happens on a gateway without the operator's go**, one gateway at a time, one go each.
+- **Vaubaan Cloud is paused** (proposed: ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md)): dalae, fiabilis-ai-dev and the OAuth broker run on vps-rp ("The host vps-rp" below), there is no dogfood, and this repo's agent drives them by CLI, never through a Vaubaan gateway. Every Fly step of this handbook stays as written, for Cloud's restart.
+- **Who does what** (Vaubaan Cloud, paused). This repo's agent: code, CI, the `v<version>` tag, the catalog PRs prepared, the `fly` commands written for the operator. The operator: decides there is a release, merges the catalog PRs, gives each go, runs `fly` on the dogfood, approves the staged npm versions with 2FA, approves each `exec_machine`. The cloud project: deploys the client gateways through its Fly plugin mission (`create_snapshot`, `create_machine` for the dry run, `deploy_image`, `update_machine`) — since 2026-12-17, not yet proven on a real release.
+- **The dogfood is never reachable by a mission** (Vaubaan Cloud, paused; no dogfood since 2026-12-30): `vbn-dogfood` is its own self resource ([ADR](../decisions/self-resources-never-reachable-by-a-mission.md)), and the cloud project's mission is served by the dogfood. The operator updates it by hand. Do not propose an exception.
+- **Nothing happens on a gateway without the operator's go**, one gateway at a time, one go each — except a dev gateway's redeploy to a commit of main; restoring its store stays under the go (P1018).
 - **No downgrade**: an older image refuses a newer store; fix forward or restore.
 - **The start order** ([`root.ts`](../../apps/gateway/src/server/compose/root.ts)): `openStore` writes the pre-migration copy and runs the SQL migrations (:176), then the `atStoreOpen` hook (labels move, when its variable is set, :184), plugins loaded, `replaceOutgrownPlugins` (:222), `resourceTreeAtStart` (:262); only then does it serve.
 
@@ -50,14 +51,14 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 
 ## Outside the repo
 
-- The cloud project's Fly account, setting "Images machines may run" = `ghcr.io/vaubaan/gateway,ghcr.io/vaubaan/oauth-broker,registry.fly.io/vbn-images` (plugin default: `ghcr.io/vaubaan/gateway` only).
+- Vaubaan Cloud (paused): the cloud project's Fly account, setting "Images machines may run" = `ghcr.io/vaubaan/gateway,ghcr.io/vaubaan/oauth-broker,registry.fly.io/vbn-images` (plugin default: `ghcr.io/vaubaan/gateway` only).
 - Fly cannot pull the private GHCR image (no registry credential on a machine): the image is copied by digest to `registry.fly.io/vbn-images` (an empty Fly app used as a registry name) by `copy-gateway-image.yml` of vaubaan/cloud, on the pin PR its `gateway-release-pin.yml` opens. Wait for it and note the **digest**.
 - No `fly.toml` in this repo: the apps' Fly configuration lives on Fly.
 - Handing over to the cloud project: `vaubaan-msg` (skill). The request stands alone: image version and digest, gateways, the release's migrations and dry-run command, what the report must show, the go criterion, the key test, the rollback.
 
 ## Procedures
 
-### Per gateway (placeholders only: no machine id, volume id or private URL in the repo)
+### Per gateway on Fly (Vaubaan Cloud, paused; placeholders only: no machine id, volume id or private URL in the repo)
 
 1. Snapshot: `fly volumes snapshots create <volume> -a <app>`.
 2. Optional backup: `fly ssh console -a <app> -C "vaubaan-entrypoint node /app/apps/gateway/backup.mjs"` — unencrypted, keep the master-key versions it prints ([store](store.md#backup)).
@@ -68,14 +69,56 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 7. Each mission key answers one call as before — by its holder; no tool can do it.
 8. Rollback: fix forward; or the previous image on the copy, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force` ([store](store.md#go-back-after-an-upgrade)); or restore the snapshot.
 
+### The host vps-rp (proposed: ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md))
+
+One Docker host runs every instance of the maintainers: a Compose project per gateway
+(`deploy/dev/compose.yaml`), one for the OAuth broker (`deploy/dev/broker.compose.yaml`) and one
+for the TLS proxy (`deploy/dev/proxy.compose.yaml`, Caddy, the only one to publish 80 and 443).
+They meet on the Docker network `vaubaan-edge`, which the proxy's project creates; the proxy's
+fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES`.
+
+1. **Under `/srv/vaubaan` on the host**, outside the repo, mode 600 for the env files:
+   `instances/<instance>/gateway.env` (the keys of `deploy/config/.env.example`, the master key
+   file under `/keys`), `broker/broker.env` (`OAUTH_BROKER_PLATFORM=unattested`,
+   `OAUTH_BROKER_CONFIG` with `http_port` 8080, the three `OAUTH_BROKER_SECRET_*`) and
+   `caddy/sites/<name>.caddy`, one per public host: `<host> {` `import gateway <instance>` `}`,
+   or `import broker` for the broker's. The scripts write `trees/<commit>/`, `plugins/<commit>/`
+   and each instance's `current` and `previous`.
+2. **The agent deploys from its own checkout**: `deploy/dev/send.sh gateway <commit>
+<instance>...` refuses a commit that is not on `MAIN_REF` (a GitHub remote's main, never the
+   dogfood's door), sends `git archive <commit>` (which stamps the commit `/healthz` names) to
+   `$VPS_USER@$VPS_HOST`, then runs that tree's `deploy/dev/host.sh deploy` there;
+   `send.sh broker <version>` sends the tag `oauth-broker-v<version>` and starts the broker built
+   from it. `host.sh status`, `rollback <instance>` and `prune` run over `ssh`.
+3. **`host.sh deploy`**, under the host's lock, builds once per commit the image
+   `vaubaan-gateway:dev-<commit>` and the plugins directory (`npm run plugins:pins` in a container
+   of the Dockerfile's base image), then takes one instance at a time: the new pair up, its
+   healthcheck passed, `/healthz` naming the commit. On a failure it starts the previous pair again
+   and stops before the next instance; a previous pair that fails too means the new image migrated
+   the store: a restore, under the operator's go ("A dev gateway", point 4).
+4. **What the host needs**: Docker Engine with BuildKit and Compose v2; 80 and 443 open, 22 to the
+   agent; a user in the `docker` group whose key the agent holds. Nothing pulls from GHCR: both
+   images are built on the host.
+5. **The agent's credentials**, in its environment, never in the repo: `GH_TOKEN` (fine-grained,
+   `vaubaan/gateway` and `vaubaan/gateway-plugins`: Contents, Pull requests, Actions and Workflows
+   read-write, Metadata read), `CLOUDFLARE_API_TOKEN` (Zone:DNS:Edit and Zone:Read on
+   `vaubaan.app` only), `VPS_HOST`, `VPS_USER`; the key in `~/.ssh`, the host's in `known_hosts`.
+6. **Moving a gateway from Fly** (once, dalae last, each on the operator's go): stop the Fly
+   machine, keep its volume; `backup.mjs` there (it prints the master-key versions); on the host,
+   the instance's `gateway.env` with those keys, the copy restored into its data volume by
+   `restore.mjs`, and `send.sh gateway` with the commit of the release Fly ran, so the move and a
+   jump to main never come together. Then point the host's DNS record at vps-rp (the Cloudflare
+   API), wait for Caddy's certificate, sign in and make one call. Going back: the record back, the
+   Fly machine started. The broker moves first, with the same sealing key (a new one ends every
+   refresh token), the same `OAUTH_BROKER_CONFIG` and the same host, so no redirect URI changes.
+
 ### A dev gateway (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md), intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md))
 
 None of the release steps above applies to it: its image is built from main and its plugins
 directory is written from main by `npm run plugins:pins -- --out <dir>`, mounted read-only on
 `/plugins` by [`deploy/dev/compose.yaml`](../../deploy/dev/compose.yaml) (its header has the
-commands). The server that pulls main, builds and restarts each instance is outside this
-repository (Subcode, P1019). The three daily gateways are dev gateways: the dogfood, dalae and
-fiabilis-ai-dev (operator, P1015). dalae holds a client's data and credentials, so whoever merges
+commands). dalae and fiabilis-ai-dev are dev gateways (P1015), redeployed by this repo's agent on
+vps-rp ("The host vps-rp" above). dalae holds a client's data and credentials, so whoever merges
 on main runs code beside them (P1016).
 
 1. **Main only, never a branch**: a branch's migration renumbered before main stops the next start,
@@ -105,7 +148,7 @@ on main runs code beside them (P1016).
 2. Then `npm run release:prepare -- <version>` reads that day's index: `catalogVersionsFrom` ([`release-catalog.mjs`](../../scripts/release-catalog.mjs)) refuses an entry whose SDK range this release does not run — any entry on the old major once `SDK_CONTRACT_SINCE` moves.
 3. npm kit: `publish-plugin-kit.yml` only stages; the operator approves with 2FA. SDK first, then the CLI once `plugins/_template` is on the new SDK (the CLI build copies it).
 4. Same day: catalog, gateway release, gateways updated — a gateway on the old SDK cannot install the republished plugins.
-5. When the release breaks the agent contract: client gateways before the dogfood (the cloud mission goes through the dogfood).
+5. When the release breaks the agent contract, on Vaubaan Cloud (paused): client gateways before the dogfood, which served the cloud mission.
 
 ### R3: what owners give again after the update
 

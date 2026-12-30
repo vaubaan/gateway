@@ -8,7 +8,7 @@ tracks:
   - apps/oauth-broker/tests/
   - packages/oauth-providers/
   - .github/workflows/oauth-broker-image.yml
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-30
 ---
 
 # OAuth broker — handbook
@@ -145,6 +145,9 @@ Platform `unattested` (ADR
 [oauth-broker-can-run-without-an-enclave](../decisions/oauth-broker-can-run-without-an-enclave.md)).
 Whoever operates the platform can read both secrets and can run other code in the image's place,
 seeing every token that passes; the gateways say the broker is not attested.
+
+The maintainers' broker runs this way on vps-rp, behind the host's Caddy
+([gateway-release-and-migration](gateway-release-and-migration.md), "The host vps-rp").
 
 1. Steps 2 (OAuth client) and 3 (the two secrets) as above, except that each secret goes into an
    environment secret of the platform, pasted, never in a file or the configuration:

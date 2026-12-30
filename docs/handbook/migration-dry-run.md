@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-30
 ---
 
 # Migration dry run — handbook
@@ -45,8 +45,9 @@ move on a copy.
 
 ## Procedure
 
-Run with the **new** image, by whoever may reach the gateway (the cloud project on dalae and
-fiabilis, the operator on the dogfood), on a copy of the store:
+Run with the **new** image, by whoever may reach the gateway (this repo's agent on vps-rp, over
+`ssh`, for dalae and fiabilis-ai-dev; on Vaubaan Cloud, paused, the cloud project), on a copy of
+the store:
 
 ```sh
 vaubaan-entrypoint node apps/gateway/migration-dry-run.mjs --db /copy/store.sqlite

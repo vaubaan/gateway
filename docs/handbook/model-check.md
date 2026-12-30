@@ -3,7 +3,7 @@ title: Model check — counting on a copy of a store what the next releases move
 tracks:
   - apps/gateway/src/server/model-check/
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-30
 ---
 
 # Model check — handbook
@@ -25,8 +25,8 @@ COUNT` each, grouped by the lot that needs it; `formatCounts` prints them.
 
 ## Procedure
 
-Run by whoever may reach the gateway (the cloud project on dalae and fiabilis, the operator on the
-dogfood); never from a coding conversation. On a copy of the volume when possible:
+Run by whoever may reach the gateway (the operator, or this repo's agent on vps-rp for dalae and
+fiabilis-ai-dev; on Vaubaan Cloud, paused, the cloud project). On a copy of the volume when possible:
 
 ```sh
 cp /data/store.sqlite /data/store-copy.sqlite          # or a volume snapshot, or backup.mjs
