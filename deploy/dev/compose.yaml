@@ -1,5 +1,5 @@
 # Vaubaan Gateway — a dev gateway: main's image with every plugin of main pinned
-# (ADR a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image, proposed; handbook
+# (ADR a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image; handbook
 # gateway-release-and-migration, "The host vps-rp" and "A dev gateway"). Main only.
 #
 # Started by host.sh (beside this file), one Compose project per instance, its volumes

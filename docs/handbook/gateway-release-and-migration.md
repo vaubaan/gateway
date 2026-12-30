@@ -119,7 +119,7 @@ fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES
    Fly machine started. The broker moves first, with the same sealing key (a new one ends every
    refresh token), the same `OAUTH_BROKER_CONFIG` and the same host, so no redirect URI changes.
 
-### A dev gateway (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md), intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md))
+### A dev gateway (ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md); intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md), proposed)
 
 None of the release steps above applies to it: its image is built from main and its plugins
 directory is written from main by `npm run plugins:pins -- --out <dir>`, mounted read-only on

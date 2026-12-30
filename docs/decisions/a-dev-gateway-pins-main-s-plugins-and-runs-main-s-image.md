@@ -1,6 +1,6 @@
 ---
 title: A dev gateway runs main's image with every plugin of main pinned, outside the catalog and its signature, and receives main only
-status: proposed
+status: accepted
 date: 2026-12-30
 author: Renaud Pelissier
 ---
@@ -20,7 +20,7 @@ over the catalog's version of its id ([plugins-bundled-or-pinned-by-the-operator
 
 A dev gateway is an ordinary instance whose image is built from main and whose plugins directory
 holds every plugin of main that can be archived, written by one command of the repository; no
-configuration key, code path or trust level of the gateway knows the word "dev". It receives main
+configuration key, code path or trust level of the gateway knows the word "dev" (operator, P1021). It receives main
 and never a branch, and a start refused by a migration is settled by restoring the copy written
 before it, never by editing the store. dalae and fiabilis-ai-dev are dev gateways, both at once
 (P1015); there is no dogfood ([ADR](the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md)).
