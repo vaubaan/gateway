@@ -5,7 +5,8 @@
  * image (`restore.mjs <copy> --force`).
  *
  * Only a file store that already records migrations and has some pending is copied: a new
- * store has nothing to lose, a current one changes no schema. The copy is `VACUUM INTO`
+ * store has nothing to lose, a current one changes no schema, and one the migrations refuse
+ * (an applied migration changed, or one this image does not ship) is not migrated at all. The copy is `VACUUM INTO`
  * `<store dir>/pre-migration/<store name>.<time>.<from>-to-<to>.sqlite`; the time comes first
  * so that the names sort in the order the copies were made, and the three most recent are
  * kept. A copy that cannot be written stops the start before any migration runs.
@@ -51,7 +52,13 @@ export function copyBeforeMigrating(
   clock: Clock,
 ): PreMigrationCopy | null {
   if (storePath === MEMORY_PATH) return null;
-  if (!compareWithShipped(db, migrations).hasMigrationsTable) return null;
+  const shipped = compareWithShipped(db, migrations);
+  if (!shipped.hasMigrationsTable) return null;
+  // The migrations will refuse this start (an applied one changed, or one this image does not
+  // ship): nothing migrates, so nothing is copied. Under a restart policy the start comes back
+  // again and again, and each copy would push out one written before the refused migration,
+  // the one the way back needs.
+  if (shipped.changed.length > 0 || shipped.unknown.length > 0) return null;
   const applied = new Set(listApplied(db).map((m) => m.version));
   if (applied.size === 0) return null;
   const pending = migrations.filter((m) => !applied.has(m.version));

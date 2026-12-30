@@ -12,7 +12,8 @@ tracks:
   - plugins/fly/src/tools.ts
   - plugins/fly/src/execute.ts
   - packages/plugin-sdk/src/version.ts
-last_reviewed: 2026-12-24
+  - deploy/dev/compose.yaml
+last_reviewed: 2026-12-30
 ---
 
 # Gateway release and migration — handbook
@@ -70,17 +71,31 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 ### A dev gateway (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md), intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md))
 
 None of the release steps above applies to it: its image is built from main and its plugins
-directory is written from main (`build-plugin-bundle.mjs --all`), mounted read-only on `/plugins`.
-The server that pulls main, builds and restarts it is outside this repository (Subcode, P1019).
+directory is written from main by `npm run plugins:pins -- --out <dir>`, mounted read-only on
+`/plugins` by [`deploy/dev/compose.yaml`](../../deploy/dev/compose.yaml) (its header has the
+commands). The server that pulls main, builds and restarts each instance is outside this
+repository (Subcode, P1019).
 
-1. Main only, never a branch: a branch's migration renumbered before main stops the next start, and
-   going back to main is a downgrade the store refuses.
-2. A start refused by a migration (`was applied with a different content`, or `database carries
-   migrations this image does not know`) stops before serving and changes nothing. Stop the
-   gateway, then, with main's image on the same volumes, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force`,
-   picking the newest copy whose `<from>` is below the refused migration: it records only
-   migrations main ships. Everything written since that copy is lost. Start again.
-3. No copy below it (three are kept): restore a snapshot or a backup made before that migration.
+1. **Main only, never a branch**: a branch's migration renumbered before main stops the next start,
+   and going back to main is a downgrade the store refuses.
+2. **The image and the plugins directory are one pair**, both of one commit: going back is the
+   previous image with the previous directory, never one of them alone (a newer pin may need the
+   newer SDK, and `vaubaan` and `ssh` follow the image).
+3. **`/healthz` names the commit** only when the build context was stamped:
+   `scripts/stamp-commit.sh` on that checkout before `docker build` (`.dockerignore` drops `.git`;
+   unstamped, it reads `unknown`). The build needs BuildKit (`RUN --mount` for the build secrets).
+4. **A start refused by a migration** stops before serving, changes nothing and writes no copy (the restart loop keeps the three copies); the log says
+   `was applied with a different content` or `database carries migrations this image does not know`. With
+   the instance stopped (`docker compose -p <instance> -f deploy/dev/compose.yaml stop`), list
+   `/data/pre-migration/` and pick the newest copy whose `<from>` is below the refused migration
+   (it records only migrations main ships), then
+   `docker compose -p <instance> -f deploy/dev/compose.yaml run --rm --no-deps gateway node apps/gateway/restore.mjs /data/pre-migration/<copy>.sqlite --force`
+   with main's image, and start again. Everything written since that copy is lost; the store it
+   replaced stays as `<name>.replaced-<time>`.
+5. **No copy below it** (three are kept): restore a snapshot or a backup made before that
+   migration.
+6. **A pin that fails its checks** stops the start (exit 78), as any pin: whoever restarts the
+   instances goes back to the previous pair and stops before the next instance.
 
 ### A release that changes the SDK major
 

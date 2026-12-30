@@ -17,15 +17,12 @@ day.
 
 ### Write every plugin of the repository as pins in one command
 
-status: proposed
+status: implemented
 relieves: no-way-to-try-or-submit-in-one-command
 delivers: my-plugin-runs-on-a-real-instance
 requires: plugin, archive
+anchors: package.json, scripts/build-plugin-bundle.mjs, scripts/build-plugin-bundle.test.mjs, apps/gateway/tests/integration/plugins/pin-over-catalog.test.ts
 spec: ../spec/vaubaan-gateway-05-composition.md#5-composition
-acceptance:
-
-- One command of the repository writes a plugins directory holding every plugin of `plugins/` that can be archived, built from the checked-out commit, and exits non-zero when one of them does not build or import
-- A gateway whose plugins directory is that output serves each of those plugins at the repository's version, official ids included, unsigned, and downloads none of them from the catalog at a first connection or at a start
 
 ### Keep the catalog's updates off a pinned plugin
 
@@ -56,5 +53,5 @@ requires: instance
 spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
 acceptance:
 
-- A start refused because an applied migration changed, or because the store carries one main no longer ships, stops before serving and leaves the store untouched
+- A start refused because an applied migration changed, or because the store carries one main no longer ships, stops before serving, leaves the store untouched and writes no copy, so that starts again and again under a restart policy keep the copies written before
 - The handbook's procedure, run on that gateway, restores the copy written before the migration and the next start on main serves

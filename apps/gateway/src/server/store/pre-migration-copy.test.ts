@@ -52,6 +52,32 @@ describe('the copy a start leaves before it migrates the store', () => {
     }
   });
 
+  it('copies nothing for a store the migrations refuse, so starts again and again keep the copies written before', () => {
+    const { db, path, dir } = storeAt(2);
+    const clock = new ManualClock('2026-11-28T10:15:00.000Z');
+    const before = copyBeforeMigrating(db, path, upTo(3), clock);
+    runMigrations(db, upTo(3), clock);
+    expect(before).not.toBeNull();
+
+    // Migration 2 rewritten after it was applied, with 4 and 5 pending.
+    const rewritten = upTo(5).map((m) =>
+      m.version === 2
+        ? { ...m, sql: `${m.sql}\n-- edited`, checksum: checksumOf(`${m.sql}\n-- edited`) }
+        : m,
+    );
+    for (let start = 0; start < PRE_MIGRATION_KEPT + 1; start += 1) {
+      expect(copyBeforeMigrating(db, path, rewritten, clock)).toBeNull();
+      expect(() => runMigrations(db, rewritten, clock)).toThrow(MigrationError);
+    }
+    // A migration this image does not ship (main dropped or renumbered 3).
+    expect(copyBeforeMigrating(db, path, [...upTo(2), migration(4)], clock)).toBeNull();
+    try {
+      expect(copiesIn(dir)).toEqual([before!.path.slice(join(dir, PRE_MIGRATION_DIR).length + 1)]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('copies nothing for a new store, a current one or :memory:', () => {
     const fresh = storeAt(0);
     expect(copyBeforeMigrating(fresh.db, fresh.path, upTo(3), new ManualClock())).toBeNull();

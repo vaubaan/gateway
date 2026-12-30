@@ -28,7 +28,7 @@ tracks:
   - packages/shared/src/catalog-index.ts
   - scripts/build-plugin-bundle.mjs
   - packages/plugin-cli/
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-30
 ---
 
 # Plugin loading — handbook
@@ -111,7 +111,7 @@ compiles its plugins in: preinstalling them from the catalog is a later step).
 - **`RootDeps.buildRegistry`** bypasses the loader: the inventory then lists the injected plugins as bundled, and no pin is read. `reseal` runs `loadPlugins` like the root, so a pin that stops the boot stops it too (exit 78); a pin refused for its range is left out there too.
 - **The e2e instance never reads the feed** (`VAUBAAN_UPDATES_CHECK=false` in `ephemeral-instance.ts`): Administration › Plugins shows no notice there, only "the versions check is off". A notice is tested on the view (`tests/unit/app/admin-plugins.test.tsx`).
 - **A bundle inlines JSON imports**, but a file read at run time (`catalogPathNextTo`) must be copied beside `index.js`: `buildArchive` copies `src/*.yaml`, and `docs/connect/` (the connect guide's screenshots, which the host serves from `<pin>/docs/connect/`; a pin built before 2026-11-13 has none and its images answer 404). A plugin reading another file needs `buildArchive` taught.
-- **A dev gateway pins the whole repository** (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md)): `build-plugin-bundle.mjs --all --out <dir>` is its plugins directory. A pin carries no signature check, official ids included; it wins over a catalog version an earlier start installed, and `restoreNeededPlugins` and the first connection install nothing for it. `vaubaan` and `ssh` are not in that directory: they follow the image.
+- **A dev gateway pins the whole repository** (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md)): `npm run plugins:pins -- --out <dir>` (`build-plugin-bundle.mjs --all`) writes its plugins directory; the pins of one commit go with the image of that commit. A pin carries no signature check, official ids included; it wins over a catalog version an earlier start installed, and `restoreNeededPlugins` and the first connection install nothing for it. `vaubaan` and `ssh` are not in that directory: they follow the image.
 - **A native addon cannot be bundled** (esbuild has no `.node` loader): the plugin declares `"vaubaan": { "bundleable": false, "reason": … }` (today `ssh`) and stays image-only.
 
 ## Debug

@@ -48,6 +48,7 @@ deploy/
   docker/entrypoint.sh     started as root (a root-owned volume), gives /data to uid 10001 and drops root
   railway.md               what the image does on Railway (the procedure is on the site)
   compose.yaml             gateway + data volume + key volume + Caddy (automatic TLS)
+  dev/compose.yaml         a dev gateway: main's image, main's plugins pinned read-only, no TLS (handbook gateway-release-and-migration)
   caddy/Caddyfile          reverse proxy, streaming-friendly (the gateway sets the security headers)
   config/gateway.example.yaml  every key, documented, all commented out
   config/.env.example          every environment variable, documented

@@ -1,0 +1,56 @@
+# Vaubaan Gateway — a dev gateway: main's image with every plugin of main pinned
+# (ADR a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image, proposed; handbook
+# gateway-release-and-migration, "A dev gateway"). Main only, never a branch.
+#
+# Once per commit of main, on a checkout used for nothing else:
+#
+#   scripts/stamp-commit.sh                                   # /healthz then names this commit
+#   docker build -f deploy/docker/Dockerfile -t vaubaan-gateway:dev-<commit> .
+#   npm ci --ignore-scripts && npm run plugins:pins -- --out <plugins dir of this commit>
+#
+# then once per instance, one project name each (its volumes are its own):
+#
+#   GATEWAY_IMAGE=vaubaan-gateway:dev-<commit> GATEWAY_PLUGINS_DIR=<plugins dir of this commit> \
+#   GATEWAY_ENV_FILE=<the instance's env file> GATEWAY_PORT=<a free port> \
+#     docker compose -p <instance> -f deploy/dev/compose.yaml up -d --wait
+#
+# `--wait` returns once the image's HEALTHCHECK (/healthz) passes; a start the gateway
+# refuses (exit 78: a pin; a migration) never gets there. The image and the plugins
+# directory are one pair: going back is the previous image with the previous directory.
+#
+# No TLS here: the host's proxy ends it on the instance's public_url and reaches the
+# gateway on 127.0.0.1:<GATEWAY_PORT>; name that proxy's address, as the gateway sees it,
+# in VAUBAAN_TRUSTED_PROXIES of the instance's env file. The env file holds the same keys
+# as deploy/config/.env.example (public_url, master key file under /keys, store under /data).
+name: vaubaan-dev
+
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:?set GATEWAY_IMAGE to the image built from this commit of main}
+    restart: unless-stopped
+    init: true
+    # The hardening of deploy/compose.yaml: read-only root filesystem, no capability, no
+    # privilege gained; the server writes /data, /keys and /tmp only.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    env_file:
+      - ${GATEWAY_ENV_FILE:?set GATEWAY_ENV_FILE to the instance's env file}
+    environment:
+      VAUBAAN_STORE_PATH: /data/gateway.db
+      # The pins of this commit, mounted read-only where the image reads them
+      # (VAUBAAN_PLUGINS_DIR=/plugins in the Dockerfile).
+      VAUBAAN_PLUGINS_DIR: /plugins
+    ports:
+      - '127.0.0.1:${GATEWAY_PORT:?set GATEWAY_PORT to a free port of the host}:3000'
+    volumes:
+      - gateway-data:/data
+      - gateway-key:/keys
+      - ${GATEWAY_PLUGINS_DIR:?set GATEWAY_PLUGINS_DIR to the plugins directory of this commit}:/plugins:ro
+
+volumes:
+  gateway-data:
+  gateway-key:

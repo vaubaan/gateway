@@ -7,7 +7,7 @@ tracks:
   - apps/gateway/src/server/restore/
   - apps/gateway/src/server/backup/
   - apps/gateway/src/server/crypto/backup-file.ts
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-30
 ---
 
 # Store — handbook
@@ -36,7 +36,9 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   restore of a backup made by that image or before the upgrade (`restore`), never a rollback of
   the schema in place. A start that migrates first writes `pre-migration/<store name>.<time>.<from>-to-<to>.sqlite`
   beside the store (`store/pre-migration-copy.ts`), keeps three, and stops before migrating when
-  it cannot.
+  it cannot. A start the migrations refuse (an applied one changed, one the image does not ship)
+  writes no copy: under a restart policy it comes back in a loop, and each copy would push out
+  the one written before the refused migration.
 - Every closed-set column is read through `parseEnum`: an unknown value throws `InvariantError`
   (`corrupt-rows.test.ts`). Some columns have no schema `CHECK` (`audit.act`…): the list is their
   only guard.
