@@ -22,17 +22,20 @@ A dev gateway is an ordinary instance whose image is built from main and whose p
 holds every plugin of main that can be archived, written by one command of the repository; no
 configuration key, code path or trust level of the gateway knows the word "dev". It receives main
 and never a branch, and a start refused by a migration is settled by restoring the copy written
-before it, never by editing the store.
+before it, never by editing the store. The operator's three daily gateways are dev gateways, the
+dogfood, dalae and fiabilis-ai-dev, not one first (operator, P1015).
 
 ## Consequences
 
 - Whoever merges on main runs code beside a dev gateway's master key and its stored credentials,
   with no catalog review, no signature and no administrator's choice in between: main's protection
-  is that gateway's trust boundary (open question to the operator, P1016).
+  is that gateway's trust boundary (open question to the operator, P1016). dalae holds a client's
+  data and credentials: that boundary guards them too.
 - The catalog keeps releasing every plugin for every other instance: an official id pinned on a dev
   gateway takes nothing from the catalog, and the catalog's updates are not offered for a pin.
 - An applied migration stays immutable on main as anywhere (a changed checksum stops the start); a
-  migration merged and later rewritten costs each dev gateway a restore.
+  migration merged and later rewritten costs each dev gateway a restore, and the restore loses
+  what was written since the copy, a client's data on dalae.
 - A plugin of main that fails its pin checks stops the dev gateway's start (exit 78), as any pin
   does: whoever restarts it waits on its healthcheck before the next one.
 

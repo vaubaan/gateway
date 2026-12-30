@@ -74,7 +74,9 @@ None of the release steps above applies to it: its image is built from main and 
 directory is written from main by `npm run plugins:pins -- --out <dir>`, mounted read-only on
 `/plugins` by [`deploy/dev/compose.yaml`](../../deploy/dev/compose.yaml) (its header has the
 commands). The server that pulls main, builds and restarts each instance is outside this
-repository (Subcode, P1019).
+repository (Subcode, P1019). The three daily gateways are dev gateways: the dogfood, dalae and
+fiabilis-ai-dev (operator, P1015). dalae holds a client's data and credentials, so whoever merges
+on main runs code beside them (P1016).
 
 1. **Main only, never a branch**: a branch's migration renumbered before main stops the next start,
    and going back to main is a downgrade the store refuses.
@@ -90,8 +92,8 @@ repository (Subcode, P1019).
    `/data/pre-migration/` and pick the newest copy whose `<from>` is below the refused migration
    (it records only migrations main ships), then
    `docker compose -p <instance> -f deploy/dev/compose.yaml run --rm --no-deps gateway node apps/gateway/restore.mjs /data/pre-migration/<copy>.sqlite --force`
-   with main's image, and start again. Everything written since that copy is lost; the store it
-   replaced stays as `<name>.replaced-<time>`.
+   with main's image, and start again. Everything written since that copy is lost, on dalae a
+   client's data; the store it replaced stays as `<name>.replaced-<time>`.
 5. **No copy below it** (three are kept): restore a snapshot or a backup made before that
    migration.
 6. **A pin that fails its checks** stops the start (exit 78), as any pin: whoever restarts the
