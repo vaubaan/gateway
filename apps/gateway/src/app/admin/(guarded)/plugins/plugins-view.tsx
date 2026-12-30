@@ -134,9 +134,13 @@ function updatesOf(
   install: InstallView,
 ): ReadonlyMap<string, string> {
   // What each plugin runs now: the feed's report may predate an update made since, and a
-  // version downloaded earlier may be older than the one running.
+  // version downloaded earlier may be older than the one running. A pin is left out: it
+  // changes when the operator changes the directory, and a version activated beside it never
+  // runs.
   const running = new Map(
-    lines.filter((l) => l.entry.enabled).map((l) => [l.entry.id, l.entry.version] as const),
+    lines
+      .filter((l) => l.entry.enabled && l.entry.origin !== 'pinned')
+      .map((l) => [l.entry.id, l.entry.version] as const),
   );
   const newer = (id: string, version: string) => {
     const now = running.get(id);
@@ -457,9 +461,13 @@ export function PluginsPage({ view }: { view: PluginsView }) {
               key={line.entry.id}
               line={line}
               released={behind.get(line.entry.id) ?? null}
-              rollback={rollbacks.get(line.entry.id) ?? null}
+              rollback={
+                line.entry.origin === 'pinned' ? null : (rollbacks.get(line.entry.id) ?? null)
+              }
               olderPin={olderPins.get(line.entry.id) ?? null}
-              upToDate={knowsUpdates && !behind.has(line.entry.id)}
+              upToDate={
+                knowsUpdates && line.entry.origin !== 'pinned' && !behind.has(line.entry.id)
+              }
             />
           ))}
         </Rows>

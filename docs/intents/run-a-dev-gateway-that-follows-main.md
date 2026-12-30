@@ -29,14 +29,11 @@ acceptance:
 
 ### Keep the catalog's updates off a pinned plugin
 
-status: proposed
+status: implemented
 delivers: my-plugin-runs-on-a-real-instance
 requires: plugin, catalog
+anchors: apps/gateway/src/server/updates/compare.ts, apps/gateway/src/app/admin/(guarded)/plugins/plugins-view.tsx, apps/gateway/src/server/updates/compare.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx
 spec: ../spec/vaubaan-gateway-07-workflows.md#711-update-a-plugin
-acceptance:
-
-- Administration › Plugins shows a pinned plugin as pinned, with no Update button even when the catalog lists a newer version
-- Update all leaves a pinned plugin out, and the versions check counts it in no "behind" figure
 
 ## Follow main's gateway and migrations
 

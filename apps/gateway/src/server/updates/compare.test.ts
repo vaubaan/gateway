@@ -115,12 +115,9 @@ describe('compare', () => {
     );
   });
 
-  it('lists the plugins older than their release, a pin ahead of it left out', () => {
+  it('lists the plugins older than their release, a pin left out whether behind or ahead of it', () => {
     const result = compare(FEED, { ...HERE, gatewayVersion: '2.0.0-alpha.17', inventory }, INDEX);
-    expect(result.pluginsBehind).toEqual([
-      { id: 'github', loaded: '5.0.0', released: '5.1.0' },
-      { id: 'notion', loaded: '0.1.0', released: '0.2.0' },
-    ]);
+    expect(result.pluginsBehind).toEqual([{ id: 'github', loaded: '5.0.0', released: '5.1.0' }]);
   });
 
   it('offers the catalog’s plugins this instance has no version of, by id', () => {

@@ -152,6 +152,67 @@ describe('Administration › Plugins', () => {
     expect(html).toContain(`action="${PLUGIN_ACTIONS.followImage}"`);
   });
 
+  it('shows a pinned plugin as pinned, with no Update, Roll back or up to date, and leaves it out of Update all', () => {
+    const kept = {
+      digest: 'f'.repeat(64),
+      pluginId: 'vercel',
+      version: '4.0.0',
+      packageName: '@vaubaan/plugin-vercel',
+      sdkRange: '^1.0.0',
+      trust: 'vaubaan' as const,
+      signer: null,
+      riskIds: [],
+      state: 'previous' as const,
+      failure: null,
+      uploadedAt: '2026-11-20T10:00:00.000Z',
+      uploadedBy: 'user-ops',
+      viaMissionId: null,
+      changedAt: '2026-11-20T10:00:00.000Z',
+      changedBy: 'user-ops',
+    };
+    const pending = {
+      ...kept,
+      digest: 'g'.repeat(64),
+      version: '4.4.0',
+      state: 'pending' as const,
+    };
+    const activationOf = (version: typeof kept | typeof pending) => ({
+      version,
+      running: { version: '4.2.0', origin: 'pinned' },
+      added: [],
+      deprecated: [],
+      unknownToIt: [],
+      accounts: 1,
+      missions: [],
+      sdkProblem: null,
+    });
+    const html = render(
+      view({
+        report: {
+          ...BEHIND,
+          pluginsBehind: [
+            ...BEHIND.pluginsBehind,
+            { id: 'vercel', loaded: '4.2.0', released: '4.3.0' },
+          ],
+        },
+        install: {
+          ...INSTALL,
+          versions: [pending, kept],
+          activations: {
+            [pending.digest]: activationOf(pending),
+            [kept.digest]: activationOf(kept),
+          },
+        },
+      }),
+    );
+    expect(text(html)).toContain('pinned from /plugins/vercel');
+    expect(html).not.toContain('data-testid="update-plugin-vercel"');
+    expect(html).not.toContain('data-testid="rollback-plugin-vercel"');
+    expect(html).not.toContain('data-testid="up-to-date-vercel"');
+    expect(html).toContain('value="github@5.1.0,linear@2.1.0"');
+    expect(text(html)).toContain('Update all (2)');
+  });
+
   it('says, before uninstalling, what serves the plugin’s accounts afterwards', () => {
     expect(PLUGIN_WORDS.uninstallConsequence('Linear', 2, '1.9.0')).toContain(
       'the image’s Linear 1.9.0 serves its 2 accounts',
@@ -184,9 +245,9 @@ describe('Administration › Plugins', () => {
   it('offers a Vaubaan version already downloaded as the row’s Update, not a second time below', () => {
     const pending = {
       digest: 'b'.repeat(64),
-      pluginId: 'vercel',
-      version: '4.2.4',
-      packageName: '@vaubaan/plugin-vercel',
+      pluginId: 'linear',
+      version: '2.0.4',
+      packageName: '@vaubaan/plugin-linear',
       sdkRange: '^1.0.0',
       trust: 'vaubaan' as const,
       signer: null,
@@ -199,16 +260,22 @@ describe('Administration › Plugins', () => {
       changedAt: '2026-11-22T14:09:00.000Z',
       changedBy: 'user-ops',
     };
-    const html = render(view({ report: BEHIND, install: { ...INSTALL, versions: [pending] } }));
-    expect(html).toContain('value="vercel@4.2.4"');
-    expect(html).toContain('value="github@5.1.0,vercel@4.2.4,linear@2.1.0"');
-    expect(text(html)).toContain('Update all (3)');
+    const githubBehind: UpdatesReport = {
+      ...QUIET,
+      pluginsBehind: [{ id: 'github', loaded: '5.0.0', released: '5.1.0' }],
+    };
+    const html = render(
+      view({ report: githubBehind, install: { ...INSTALL, versions: [pending] } }),
+    );
+    expect(html).toContain('value="linear@2.0.4"');
+    expect(html).toContain('value="github@5.1.0,linear@2.0.4"');
+    expect(text(html)).toContain('Update all (2)');
     expect(html).not.toContain('data-testid="install-versions"');
     // An upload not signed by Vaubaan still waits below, with its id to type.
     const unsigned = { ...pending, digest: 'c'.repeat(64), trust: 'unsigned' as const };
     const waiting = render(view({ install: { ...INSTALL, versions: [unsigned] } }));
     expect(waiting).toContain('data-testid="install-versions"');
-    expect(waiting).not.toContain('value="vercel@4.2.4"');
+    expect(waiting).not.toContain('value="linear@2.0.4"');
   });
 
   it('offers Roll back on the row to the version it ran before, and no list of kept versions', () => {

@@ -187,7 +187,9 @@ export function compare(
     // shares, at most, an id with one of them (a private `crm`, a catalog `crm`).
     if (entry.origin === 'installed' && entry.trust !== 'vaubaan') continue;
     const released = offered(entry.id);
-    if (released !== null && isOlder(entry.version, released)) {
+    // A pin changes when the operator changes the directory (spec §7.11): a catalog version
+    // installed beside it would never run, the pin winning; it is never behind.
+    if (entry.origin !== 'pinned' && released !== null && isOlder(entry.version, released)) {
       pluginsBehind.push({ id: entry.id, loaded: entry.version, released });
     }
     if (
