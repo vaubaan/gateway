@@ -13,6 +13,11 @@ tracks:
   - plugins/fly/src/execute.ts
   - packages/plugin-sdk/src/version.ts
   - deploy/dev/compose.yaml
+  - deploy/dev/broker.compose.yaml
+  - deploy/dev/proxy.compose.yaml
+  - deploy/dev/Caddyfile
+  - deploy/dev/host.sh
+  - deploy/dev/send.sh
 last_reviewed: 2026-12-30
 ---
 
@@ -72,9 +77,11 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 ### The host vps-rp (proposed: ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md))
 
 One Docker host runs every instance of the maintainers: a Compose project per gateway
-(`deploy/dev/compose.yaml`), one for the OAuth broker (`deploy/dev/broker.compose.yaml`) and one
-for the TLS proxy (`deploy/dev/proxy.compose.yaml`, Caddy, the only one to publish 80 and 443).
-They meet on the Docker network `vaubaan-edge`, which the proxy's project creates; the proxy's
+([`compose.yaml`](../../deploy/dev/compose.yaml)), one for the OAuth broker
+([`broker.compose.yaml`](../../deploy/dev/broker.compose.yaml)) and one for the TLS proxy
+([`proxy.compose.yaml`](../../deploy/dev/proxy.compose.yaml), Caddy, the only one to publish 80
+and 443, [`Caddyfile`](../../deploy/dev/Caddyfile)), all under `deploy/dev/`. They meet on the
+Docker network `vaubaan-edge`, which the proxy's project creates, so the proxy starts first; its
 fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES`.
 
 1. **Under `/srv/vaubaan` on the host**, outside the repo, mode 600 for the env files:
@@ -84,10 +91,10 @@ fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES
    `caddy/sites/<name>.caddy`, one per public host: `<host> {` `import gateway <instance>` `}`,
    or `import broker` for the broker's. The scripts write `trees/<commit>/`, `plugins/<commit>/`
    and each instance's `current` and `previous`.
-2. **The agent deploys from its own checkout**: `deploy/dev/send.sh gateway <commit>
+2. **The agent deploys from its own checkout**: [`send.sh`](../../deploy/dev/send.sh) `gateway <commit>
 <instance>...` refuses a commit that is not on `MAIN_REF` (a GitHub remote's main, never the
    dogfood's door), sends `git archive <commit>` (which stamps the commit `/healthz` names) to
-   `$VPS_USER@$VPS_HOST`, then runs that tree's `deploy/dev/host.sh deploy` there;
+   `$VPS_USER@$VPS_HOST`, then runs that tree's [`host.sh`](../../deploy/dev/host.sh) `deploy` there;
    `send.sh broker <version>` sends the tag `oauth-broker-v<version>` and starts the broker built
    from it. `host.sh status`, `rollback <instance>` and `prune` run over `ssh`.
 3. **`host.sh deploy`**, under the host's lock, builds once per commit the image
@@ -126,17 +133,21 @@ on main runs code beside them (P1016).
 2. **The image and the plugins directory are one pair**, both of one commit: going back is the
    previous image with the previous directory, never one of them alone (a newer pin may need the
    newer SDK, and `vaubaan` and `ssh` follow the image).
-3. **`/healthz` names the commit** only when the build context was stamped:
-   `scripts/stamp-commit.sh` on that checkout before `docker build` (`.dockerignore` drops `.git`;
-   unstamped, it reads `unknown`). The build needs BuildKit (`RUN --mount` for the build secrets).
-4. **A start refused by a migration** stops before serving, changes nothing and writes no copy (the restart loop keeps the three copies); the log says
-   `was applied with a different content` or `database carries migrations this image does not know`. With
-   the instance stopped (`docker compose -p <instance> -f deploy/dev/compose.yaml stop`), list
-   `/data/pre-migration/` and pick the newest copy whose `<from>` is below the refused migration
-   (it records only migrations main ships), then
-   `docker compose -p <instance> -f deploy/dev/compose.yaml run --rm --no-deps gateway node apps/gateway/restore.mjs /data/pre-migration/<copy>.sqlite --force`
-   with main's image, and start again. Everything written since that copy is lost, on dalae a
-   client's data; the store it replaced stays as `<name>.replaced-<time>`.
+3. **`/healthz` names the commit** only when the build context was stamped: `git archive` does
+   it (what `send.sh` sends), or `scripts/stamp-commit.sh` on a checkout before `docker build`
+   (`.dockerignore` drops `.git`; unstamped, it reads `unknown`). The build needs BuildKit (`RUN --mount` for the build secrets).
+4. **A start refused by a migration** stops before serving, changes nothing and writes no copy
+   (the restart loop keeps the three copies); the log says `was applied with a different content`
+   or `database carries migrations this image does not know`, and `host.sh` serves the previous
+   pair again (exit 2), or says it fails too (exit 3). The restore waits for the operator's go
+   (P1018), then on the host: `eval "$(/srv/vaubaan/bin/host.sh env <instance>)"` (the Compose
+   variables of its current pair), `docker compose stop`, `docker compose run --rm --no-deps
+gateway ls /data/pre-migration`, and the newest copy whose `<from>` is below the refused
+   migration (it records only migrations main ships) goes back with `docker compose run --rm
+--no-deps gateway node apps/gateway/restore.mjs /data/pre-migration/<copy>.sqlite --force`.
+   Then `docker compose up -d --wait` (exit 3), or `send.sh gateway <commit of main> <instance>`
+   (a migration main rewrote). Everything written since that copy is lost, on dalae a client's
+   data; the store it replaced stays as `<name>.replaced-<time>`.
 5. **No copy below it** (three are kept): restore a snapshot or a backup made before that
    migration.
 6. **A pin that fails its checks** stops the start (exit 78), as any pin: whoever restarts the

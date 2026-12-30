@@ -28,6 +28,8 @@ const INCLUDE = [
   'scripts/*.test.mjs',
   // The desktop app's assembly script (apps/desktop has no npm workspace).
   'apps/desktop/scripts/*.test.mjs',
+  // The maintainers' host deploy (send.sh, host.sh: shell, no workspace).
+  'deploy/dev/*.test.mjs',
 ];
 const EXCLUDE = ['node_modules', 'dist', '.next', 'apps/*/tests/e2e/**'];
 

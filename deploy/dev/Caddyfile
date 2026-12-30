@@ -1,0 +1,25 @@
+# TLS termination on the maintainers' host (proxy.compose.yaml). Each public host is one
+# site file under /etc/caddy/sites, which imports one of the snippets below; Caddy
+# obtains and renews each certificate (ports 80 and 443 reachable, DNS pointing here).
+
+# A gateway, by the instance's name on the network vaubaan-edge. As deploy/caddy/Caddyfile:
+# compression for the static assets only (a page that shows a secret once must not be
+# compressed: BREACH), no security header (the gateway sets its own), no buffering of
+# streamed MCP responses.
+(gateway) {
+	@static path /_next/static/*
+	encode @static zstd gzip
+
+	reverse_proxy {args[0]}:3000 {
+		flush_interval -1
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
+# The OAuth broker's one plain listener (http_port 8080): API, callback, /healthz.
+(broker) {
+	reverse_proxy oauth-broker:8080
+}
+
+import /etc/caddy/sites/*.caddy

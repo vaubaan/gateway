@@ -1,0 +1,52 @@
+# Vaubaan OAuth broker on the maintainers' host, without an enclave (platform `unattested`;
+# handbooks oauth-broker, "Running it without an enclave", and gateway-release-and-migration,
+# "The host vps-rp"). Started by `host.sh broker <version>`; by hand it is:
+#
+#   BROKER_IMAGE=vaubaan-oauth-broker:<version> BROKER_ENV_FILE=<broker.env> \
+#     docker compose -p oauth-broker -f deploy/dev/broker.compose.yaml up -d --wait
+#
+# The image is built on the host from the tag oauth-broker-v<version> (apps/oauth-broker
+# alone); nothing is pulled from GHCR. The env file holds OAUTH_BROKER_CONFIG (with
+# `http_port` 8080 and the same public_url as before the move) and the three
+# OAUTH_BROKER_SECRET_* (google client secret, microsoft client secret, refresh-token
+# sealing key: a new sealing key ends every refresh token the gateways hold).
+# One container only: the flows in progress live in its memory.
+name: vaubaan-oauth-broker
+
+services:
+  broker:
+    image: ${BROKER_IMAGE:?set BROKER_IMAGE to the broker image built from its tag}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    env_file:
+      - ${BROKER_ENV_FILE:?set BROKER_ENV_FILE to the broker's env file}
+    environment:
+      OAUTH_BROKER_PLATFORM: unattested
+    # The image has no HEALTHCHECK (it is also the Confidential Space image): the one
+    # plain listener answers /healthz on http_port.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      edge:
+        # The name the proxy's site file gives (`import broker`).
+        aliases:
+          - oauth-broker
+
+networks:
+  edge:
+    name: vaubaan-edge
+    external: true

@@ -49,6 +49,10 @@ deploy/
   railway.md               what the image does on Railway (the procedure is on the site)
   compose.yaml             gateway + data volume + key volume + Caddy (automatic TLS)
   dev/compose.yaml         a dev gateway: main's image, main's plugins pinned read-only, no TLS (handbook gateway-release-and-migration)
+  dev/broker.compose.yaml  the OAuth broker on the maintainers' host, unattested
+  dev/proxy.compose.yaml   Caddy for every host of the maintainers' host; creates the network vaubaan-edge
+  dev/Caddyfile            its snippets (gateway, broker) and the site files it imports
+  dev/send.sh, dev/host.sh a deploy to the maintainers' host: the agent's side, the host's side
   caddy/Caddyfile          reverse proxy, streaming-friendly (the gateway sets the security headers)
   config/gateway.example.yaml  every key, documented, all commented out
   config/.env.example          every environment variable, documented

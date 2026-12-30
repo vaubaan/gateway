@@ -188,7 +188,12 @@ export default tseslint.config(
   },
   // CLI-ish ops scripts log to stdout by design; console is OK.
   {
-    files: ['scripts/**/*.ts', 'scripts/**/*.mjs', 'apps/desktop/scripts/*.mjs'],
+    files: [
+      'scripts/**/*.ts',
+      'scripts/**/*.mjs',
+      'apps/desktop/scripts/*.mjs',
+      'deploy/dev/*.mjs',
+    ],
     rules: {
       'no-console': 'off',
       // .mjs files run via tsconfig allowDefaultProject without strict
