@@ -67,6 +67,21 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 7. Each mission key answers one call as before — by its holder; no tool can do it.
 8. Rollback: fix forward; or the previous image on the copy, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force` ([store](store.md#go-back-after-an-upgrade)); or restore the snapshot.
 
+### A dev gateway (proposed: ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md), intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md))
+
+None of the release steps above applies to it: its image is built from main and its plugins
+directory is written from main (`build-plugin-bundle.mjs --all`), mounted read-only on `/plugins`.
+The server that pulls main, builds and restarts it is outside this repository (Subcode, P1019).
+
+1. Main only, never a branch: a branch's migration renumbered before main stops the next start, and
+   going back to main is a downgrade the store refuses.
+2. A start refused by a migration (`was applied with a different content`, or `database carries
+   migrations this image does not know`) stops before serving and changes nothing. Stop the
+   gateway, then, with main's image on the same volumes, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force`,
+   picking the newest copy whose `<from>` is below the refused migration: it records only
+   migrations main ships. Everything written since that copy is lost. Start again.
+3. No copy below it (three are kept): restore a snapshot or a backup made before that migration.
+
 ### A release that changes the SDK major
 
 1. The catalog first ([plugin-loading](plugin-loading.md), "An SDK major needs the catalog first"): toolchain PR, then the entries PR, merged and published.

@@ -48,18 +48,18 @@ Gains:
 
 ## [A plugin author who models a service for others to tick](./plugin-author.md) — hypothesis
 
-Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Change an account setting without a new key](../intents/change-an-account-setting-without-a-new-key.md), [Ship a plugin](../intents/ship-a-plugin.md).
+Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Change an account setting without a new key](../intents/change-an-account-setting-without-a-new-key.md), [Run a dev gateway that follows main](../intents/run-a-dev-gateway-that-follows-main.md), [Ship a plugin](../intents/ship-a-plugin.md).
 
 Pains, most severe first:
 
 - **Having to read the gateway's code** (`having-to-read-the-gateway-s-code`) — [Start a plugin project](../intents/ship-a-plugin.md), [Let my agent build the plugin](../intents/ship-a-plugin.md), [Build an SDK 6 plugin from the scaffold alone](../intents/ship-a-plugin.md), [Write my plugin's demo data and use cases](../intents/ship-a-plugin.md), [Port my plugin's risk catalog to actions](../intents/ship-a-plugin.md), [Read what a plugin reaches as a tree](../intents/ship-a-plugin.md)
 - **A guide that assumes the cloned repository** (`a-guide-that-assumes-the-cloned-repository`) — *no intent relieves it yet*
-- **No way to try or submit in one command** (`no-way-to-try-or-submit-in-one-command`) — [See how my plugin splits a call, without a gateway](../intents/ship-a-plugin.md), [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
+- **No way to try or submit in one command** (`no-way-to-try-or-submit-in-one-command`) — [Write every plugin of the repository as pins in one command](../intents/run-a-dev-gateway-that-follows-main.md), [See how my plugin splits a call, without a gateway](../intents/ship-a-plugin.md), [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
 - **Trust that never comes** (`trust-that-never-comes`) — [See which plugins ran against their real service](../intents/believe-what-the-site-says.md)
 
 Gains:
 
-- **My plugin runs on a real instance** (`my-plugin-runs-on-a-real-instance`) — [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Deploy a plugin to a gateway](../intents/ship-a-plugin.md)
+- **My plugin runs on a real instance** (`my-plugin-runs-on-a-real-instance`) — [Write every plugin of the repository as pins in one command](../intents/run-a-dev-gateway-that-follows-main.md), [Keep the catalog's updates off a pinned plugin](../intents/run-a-dev-gateway-that-follows-main.md), [Start main's image on my store, again at every merge](../intents/run-a-dev-gateway-that-follows-main.md), [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Deploy a plugin to a gateway](../intents/ship-a-plugin.md)
 - **A service plugged in an afternoon** (`a-service-plugged-in-an-afternoon`) — [Let my agent build the plugin](../intents/ship-a-plugin.md), [Build an SDK 6 plugin from the scaffold alone](../intents/ship-a-plugin.md)
 - **Private for my company, or public in the catalog** (`private-for-my-company-or-public-in-the-catalog`) — [Sign a private plugin](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
 - **Proof that it works** (`proof-that-it-works`) — [See which plugins ran against their real service](../intents/believe-what-the-site-says.md)
