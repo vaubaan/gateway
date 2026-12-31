@@ -3,7 +3,6 @@
 # obtains and renews each certificate by TLS-ALPN on 443 alone: the host publishes no
 # port 80, so no redirect and no HTTP challenge. A site file goes in only once its DNS
 # points here, or each failed validation counts against the ACME rate limit.
-
 {
 	auto_https disable_redirects
 	cert_issuer acme {
@@ -29,6 +28,12 @@
 # The OAuth broker's one plain listener (http_port 8080): API, callback, /healthz.
 (broker) {
 	reverse_proxy oauth-broker:8080
+}
+
+# Any other name on 443: the handshake ends with a TLS alert, no certificate is asked for.
+# It also keeps 443 listening before the first site file.
+:443 {
+	abort
 }
 
 import /etc/caddy/sites/*.caddy

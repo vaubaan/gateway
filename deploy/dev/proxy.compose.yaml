@@ -6,6 +6,9 @@
 #   CADDY_SITES_DIR=/srv/vaubaan/caddy/sites \
 #     docker compose -p vaubaan-proxy -f deploy/dev/proxy.compose.yaml up -d
 #
+# The container's root holds no capability but NET_BIND_SERVICE, so no DAC_OVERRIDE: the
+# Caddyfile, CADDY_SITES_DIR and its site files must be readable by others (644, 755).
+#
 # One site file per public host in CADDY_SITES_DIR, written by hand:
 #   <host> {
 #   	import gateway <instance>
