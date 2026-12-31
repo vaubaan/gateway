@@ -129,7 +129,9 @@ account  · root, the account itself
   answers 400 "Invalid multipart boundary". Up to 8.2.0 the plugin sent JSON and no deployment ever
   went through (fwd.timeslots, 2026-12-31). Since 8.2.2 the answer adds `sent_files` (name,
   UTF-8 size, SHA-256 of each file as sent): what Supabase's `source_sha256` covers is not
-  documented, so the agent checks against `sent_files`.
+  documented, so the agent checks against `sent_files`. Observed 2026-12-31 (fwd.timeslots, studio
+  v11, one file, bytes verified equal): `source_sha256` was not the SHA-256 of the file's raw
+  bytes, so it never confirms a copy.
 - `create_deploy_link` (8.3.0) is the plugin's one `objectUpload` (the SDK allows one per plugin):
   a Storage upload link would need that rule widened first. One file per link, deployed as the
   entrypoint; `putSupabaseDeploy` writes the multipart head and tail around the streamed body, so
