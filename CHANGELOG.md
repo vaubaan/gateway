@@ -81,6 +81,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Supabase 8.2.2: `deploy_function` answers what it sent, file by file.** Next to Supabase's
+  answer, `sent_files` lists each file's name, size and SHA-256 of its UTF-8 bytes, as the gateway
+  sent them: the agent compares them with `sha256sum` of its copy. What Supabase's own
+  `source_sha256` covers is not documented.
 - **Supabase 8.2.1: `deploy_function` deploys.** It sent the bundle as JSON, and Supabase's
   `/functions/deploy` takes multipart/form-data only: every call failed with 400 "Invalid
   multipart boundary", whatever its size. The bundle now goes as a `metadata` field and one `file`

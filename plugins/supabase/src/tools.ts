@@ -440,7 +440,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.deployFunction,
     description:
-      'Deploy an edge function from a multi-file bundle (entrypoint and assets). Backed by POST /v1/projects/{ref}/functions/deploy?slug={slug}, sent as multipart/form-data. `files` is an array of `{ name, content }`. The answer carries the new `version` and, when Supabase gives them, `source_sha256` and `ezbr_sha256` to verify the deployment.',
+      "Deploy an edge function from a multi-file bundle (entrypoint and assets). Backed by POST /v1/projects/{ref}/functions/deploy?slug={slug}, sent as multipart/form-data. `files` is an array of `{ name, content }`. The answer carries Supabase's (the new `version`, and `source_sha256` / `ezbr_sha256` when Supabase gives them) and `sent_files`: each file's `name`, `size_bytes` and `sha256` of its UTF-8 bytes as the gateway sent them, to compare with `sha256sum` of the local copy.",
     inputSchema: {
       type: 'object',
       properties: {

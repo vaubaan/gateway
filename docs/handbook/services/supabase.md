@@ -127,7 +127,9 @@ account  · root, the account itself
 - `POST /functions/deploy` takes **multipart/form-data** only (a `metadata` field, the JSON of
   `entrypoint_path` / `import_map_path` / `verify_jwt`, then one `file` part per file): a JSON body
   answers 400 "Invalid multipart boundary". Up to 8.2.0 the plugin sent JSON and no deployment ever
-  went through (fwd.timeslots, 2026-12-31).
+  went through (fwd.timeslots, 2026-12-31). Since 8.2.2 the answer adds `sent_files` (name,
+  UTF-8 size, SHA-256 of each file as sent): what Supabase's `source_sha256` covers is not
+  documented, so the agent checks against `sent_files`.
 - `GET /functions/{slug}/body` serves the deployed bundle as a binary file, not the source:
   `get_function_body` returns its size, SHA-256 and media type, never its bytes.
 - **Reading a migration** (`readMigrationSql`): an allow-list, not a parser. It strips comments and

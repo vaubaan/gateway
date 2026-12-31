@@ -399,7 +399,7 @@ describe('executeSupabase — Management API writes', () => {
     });
   });
 
-  test('deploy_function POSTs /functions/deploy?slug=… as multipart: metadata, then one file part per file', async () => {
+  test('deploy_function POSTs /functions/deploy?slug=… as multipart, and answers each file sent with its size and SHA-256', async () => {
     const { call, result } = await runMgmt(
       { method: 'POST', url: /\/functions\/deploy/, body: { version: 2, source_sha256: 'ab' } },
       'supabase__deploy_function',
@@ -409,7 +409,7 @@ describe('executeSupabase — Management API writes', () => {
         verify_jwt: false,
         files: [
           { name: 'index.ts', content: 'import "./lib/a.ts";' },
-          { name: 'lib/a.ts', content: 'export const a = "--x";' },
+          { name: 'lib/a.ts', content: 'export const a = "--x — é";' },
         ],
       },
     );
@@ -427,8 +427,26 @@ describe('executeSupabase — Management API writes', () => {
     });
     const files = form.getAll('file') as File[];
     expect(files.map((f) => f.name)).toEqual(['index.ts', 'lib/a.ts']);
-    expect(await files[1]!.text()).toBe('export const a = "--x";');
-    expect(JSON.parse(resultText(result))).toEqual({ version: 2, source_sha256: 'ab' });
+    expect(await files[1]!.text()).toBe('export const a = "--x — é";');
+    // Supabase's answer, and each file as sent: its UTF-8 size and SHA-256, as `sha256sum` gives.
+    const digest = (text: string): string =>
+      createHash('sha256').update(text, 'utf8').digest('hex');
+    expect(JSON.parse(resultText(result))).toEqual({
+      version: 2,
+      source_sha256: 'ab',
+      sent_files: [
+        { name: 'index.ts', size_bytes: 20, sha256: digest('import "./lib/a.ts";') },
+        {
+          name: 'lib/a.ts',
+          size_bytes: Buffer.byteLength('export const a = "--x — é";'),
+          sha256: digest('export const a = "--x — é";'),
+        },
+      ],
+    });
+    // UTF-8 bytes, not characters: « — » takes 3 and « é » 2.
+    expect(Buffer.byteLength('export const a = "--x — é";')).toBe(
+      'export const a = "--x — é";'.length + 3,
+    );
   });
 
   test('get_function_body answers the size, SHA-256 and media type of the bundle, never its bytes', async () => {

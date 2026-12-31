@@ -48,8 +48,6 @@
  * (allow-list of non-secret fields), so no Supabase read returns one.
  */
 
-import { createHash } from 'node:crypto';
-
 import {
   DEFAULT_MAX_ANSWER_BYTES,
   ExecutorRefusal,
@@ -61,7 +59,6 @@ import {
   isList,
   isRecord,
   jsonResult,
-  readBounded,
   readBoundedText,
   readShape,
   refusalResult,
@@ -81,6 +78,7 @@ import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 import { ACCOUNT_TYPE, PROJECT_KIND_FIELD, PROJECT_TYPE } from './parts.ts';
 import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
 import { projectRefIdent, tableSchemas } from './identifiers.ts';
+import { deployFunctionFiles, functionBodyDigest } from './functions.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
 import { SUPABASE_DATA_PLANE_TOOLS, SUPABASE_TOOL_NAMES } from './tools.ts';
 
@@ -414,30 +412,6 @@ function managementJson<T>(
   );
 }
 
-/**
- * What `GET /functions/{slug}/body` serves, described without its bytes :
- * Supabase answers the deployed bundle as a binary file, not JSON and not
- * the source, so the agent gets its size, its SHA-256 and its media type,
- * enough to tell two deployments apart.
- */
-async function functionBodyDigest(call: SupabaseCall, path: string): Promise<unknown> {
-  const url = `${SUPABASE_API_BASE}${path}`;
-  const what = `GET ${describeUrl(url)}`;
-  const res = await call.io.fetch(url, {
-    method: 'GET',
-    redirect: 'error',
-    headers: { authorization: `Bearer ${call.token}` },
-    ...(call.io.signal ? { signal: call.io.signal } : {}),
-  });
-  if (!res.ok) throw await upstreamFailure(res, what);
-  const bytes = await readBounded(res, DEFAULT_MAX_ANSWER_BYTES, what);
-  return {
-    size_bytes: bytes.byteLength,
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-    content_type: res.headers.get('content-type'),
-  };
-}
-
 /** The Supabase names of the two project keys the plugin reads (`GET /projects/{ref}/api-keys`). */
 type ProjectKeyName = 'anon' | 'service_role';
 
@@ -567,7 +541,7 @@ async function callManagement(
     case TOOL.getFunction:
       return mgmt(`/projects/${ref}/functions/${id('function_slug')}`);
     case TOOL.getFunctionBody:
-      return functionBodyDigest(call, `/projects/${ref}/functions/${id('function_slug')}/body`);
+      return functionBodyDigest(call.io, call.token, ref, id('function_slug'));
     case TOOL.createFunction:
       return mgmt(`/projects/${ref}/functions`, 'POST', bodyOf(args));
     case TOOL.updateFunction:
@@ -578,22 +552,8 @@ async function callManagement(
       );
     case TOOL.deleteFunction:
       return mgmt(`/projects/${ref}/functions/${id('function_slug')}`, 'DELETE');
-    case TOOL.deployFunction: {
-      // The slug travels as a query parameter ; the bundle as multipart/form-data,
-      // the only body Supabase accepts there (a JSON body answers 400 "Invalid
-      // multipart boundary").
-      const query = new URLSearchParams({ slug: id('slug') }).toString();
-      return httpJson(
-        call.io,
-        {
-          url: `${SUPABASE_API_BASE}/projects/${ref}/functions/deploy?${query}`,
-          method: 'POST',
-          headers: { authorization: `Bearer ${call.token}` },
-          rawBody: deployForm(args),
-        },
-        anyJson,
-      );
-    }
+    case TOOL.deployFunction:
+      return deployFunctionFiles(call.io, call.token, ref, id('slug'), args);
     case TOOL.listFunctionSecrets:
       // Supabase answers `{ name, value, updated_at }` : names and dates only.
       return redactFunctionSecrets(await mgmt(`/projects/${ref}/secrets`));
@@ -756,28 +716,6 @@ function encodePath(p: string): string {
 }
 
 /** Request body from the arguments, minus the path parameters (never body fields). */
-/**
- * The multipart body of `POST /functions/deploy` : one `metadata` field, the
- * JSON of the deployment's settings, and one `file` part per file of the
- * bundle, named by its path. `fetch` writes the boundary.
- */
-function deployForm(args: Readonly<Record<string, unknown>>): FormData {
-  const metadata: Record<string, unknown> = { entrypoint_path: args.entrypoint_path };
-  for (const key of ['import_map_path', 'verify_jwt'] as const) {
-    if (args[key] !== undefined) metadata[key] = args[key];
-  }
-  const form = new FormData();
-  form.append('metadata', JSON.stringify(metadata));
-  const files = Array.isArray(args.files) ? (args.files as unknown[]) : [];
-  for (const file of files) {
-    if (!isRecord(file) || typeof file.name !== 'string' || typeof file.content !== 'string') {
-      throw new ExecutorRefusal('files: each entry is { name: string, content: string }.');
-    }
-    form.append('file', new Blob([file.content], { type: 'application/typescript' }), file.name);
-  }
-  return form;
-}
-
 function bodyOf(
   args: Readonly<Record<string, unknown>>,
   alsoStrip: readonly string[] = [],

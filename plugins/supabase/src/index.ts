@@ -34,7 +34,7 @@ export const supabasePlugin = definePlugin({
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  version: '8.2.1',
+  version: '8.2.2',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:

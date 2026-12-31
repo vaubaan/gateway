@@ -405,14 +405,23 @@ acceptance:
 
 ### Verify each file a function deploy sent
 
+status: implemented
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/supabase/src/functions.ts, plugins/supabase/tests/unit/execute.test.ts
+spec: ../spec/gateway-risk-model.md
+
+### Read back the source files a function runs, file by file
+
 status: proposed
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/gateway-risk-model.md
 acceptance:
 
-- `deploy_function` answers, next to Supabase's answer, a `files` list with each file's `name`, `size_bytes` and `sha256`, computed on the bytes the gateway sent
-- For a file sent unchanged, that `sha256` equals `sha256sum <file>` on the agent's side, non-ASCII content included (UTF-8 bytes)
+- `get_function_body` asks Supabase for the deployed source files (`Accept: multipart/form-data`, as `supabase functions download --use-api` does) and answers each file's `name`, `size_bytes` and `sha256`, never its content
+- For a file deployed unchanged, that `sha256` equals `sha256sum` of the local file and the `sha256` of `deploy_function`'s `sent_files`
+- A function Supabase cannot unbundle answers what it can (the bundle's size and SHA-256, as today), with Supabase's reason
 
 ### Check a function deploy or a migration before it changes the project
 
