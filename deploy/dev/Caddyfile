@@ -1,6 +1,15 @@
 # TLS termination on the maintainers' host (proxy.compose.yaml). Each public host is one
 # site file under /etc/caddy/sites, which imports one of the snippets below; Caddy
-# obtains and renews each certificate (ports 80 and 443 reachable, DNS pointing here).
+# obtains and renews each certificate by TLS-ALPN on 443 alone: the host publishes no
+# port 80, so no redirect and no HTTP challenge. A site file goes in only once its DNS
+# points here, or each failed validation counts against the ACME rate limit.
+
+{
+	auto_https disable_redirects
+	cert_issuer acme {
+		disable_http_challenge
+	}
+}
 
 # A gateway, by the instance's name on the network vaubaan-edge. As deploy/caddy/Caddyfile:
 # compression for the static assets only (a page that shows a secret once must not be

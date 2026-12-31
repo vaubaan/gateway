@@ -103,8 +103,9 @@ fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES
    healthcheck passed, `/healthz` naming the commit. On a failure it starts the previous pair again
    and stops before the next instance; a previous pair that fails too means the new image migrated
    the store: a restore, under the operator's go ("A dev gateway", point 4).
-4. **What the host needs**: Docker Engine with BuildKit and Compose v2; 80 and 443 open, 22 to the
-   agent; a user in the `docker` group whose key the agent holds. Nothing pulls from GHCR: both
+4. **What the host needs**: Docker Engine with BuildKit and Compose v2; 443 open and 80 closed (Caddy
+   takes its certificates by TLS-ALPN; a site file goes in only once its DNS points at the host),
+   22 to the agent; a user in the `docker` group whose key the agent holds. Nothing pulls from GHCR: both
    images are built on the host.
 5. **The agent's credentials**, in its environment, never in the repo: `GH_TOKEN` (fine-grained,
    `vaubaan/gateway` and `vaubaan/gateway-plugins`: Contents, Pull requests, Actions and Workflows

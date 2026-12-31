@@ -1,6 +1,6 @@
 # TLS in front of every instance of the maintainers' host (handbook
 # gateway-release-and-migration, "The host vps-rp"). The only project that publishes a
-# port; it creates the network vaubaan-edge the gateways and the broker join. Start it
+# port, 443 alone (no port 80: certificates by TLS-ALPN); it creates the network vaubaan-edge the gateways and the broker join. Start it
 # first, once:
 #
 #   CADDY_SITES_DIR=/srv/vaubaan/caddy/sites \
@@ -25,8 +25,14 @@ services:
         # Fixed, so each gateway trusts this address alone (VAUBAAN_TRUSTED_PROXIES).
         ipv4_address: 172.30.254.2
     ports:
-      - '80:80'
       - '443:443'
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CADDY_SITES_DIR:?set CADDY_SITES_DIR to the directory of the site files}:/etc/caddy/sites:ro
