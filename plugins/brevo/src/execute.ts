@@ -154,7 +154,7 @@ export function targetedList(campaign: unknown): number | null {
  * 5.x zone lists still on the domains decide nothing, so `describe_zones` never answers them.
  */
 export const RECIPIENT_LABELS_IN_THE_CATALOG =
-  "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
+  "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_mission_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
 
 /**
  * What `describe_zones` answers without calling Brevo: the mission's sending domains by ref,

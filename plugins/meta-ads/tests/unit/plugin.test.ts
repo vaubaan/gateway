@@ -151,7 +151,7 @@ describe('the money axis', () => {
   // One text for an amount above the ceiling, a ceiling not set and a currency not read: it
   // repeats the amount given and states no fact of the account (handbook plugin-sdk-6-porting).
   const outside = (name: string, amount: number, ceiling: string) =>
-    `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, under Edit on the ad account's row, in major units of the account's currency; the next call reads it`;
+    `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, with Settings on the ad account's line in its label's card (under "What an agent may do on each label"), in major units of the account's currency; the next call reads it`;
 
   test('a budget within the ceiling is budget-write ; above it is refused naming no fact of the account', () => {
     expect(touched(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50 })).toEqual([

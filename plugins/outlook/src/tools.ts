@@ -109,7 +109,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      "Return the mailbox and its address, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permissions a read, a draft or a send needs and where an address not listed yet is placed. Answered by the gateway, without a call to Microsoft.",
+      "Return the mailbox and its address, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_mission_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permissions a read, a draft or a send needs and where an address not listed yet is placed. Answered by the gateway, without a call to Microsoft.",
     inputSchema: { type: 'object', properties: { ...MAILBOX } },
   },
   {

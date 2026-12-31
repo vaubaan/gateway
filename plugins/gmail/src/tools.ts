@@ -52,7 +52,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      "Return the mailbox and the Gmail labels the owner marked sensitive, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permission a read, a draft or a send will need and where an address not listed yet is placed. Synthetic Vaubaan tool ; no upstream call.",
+      "Return the mailbox and the Gmail labels the owner marked sensitive, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_mission_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permission a read, a draft or a send will need and where an address not listed yet is placed. Synthetic Vaubaan tool ; no upstream call.",
     inputSchema: { type: 'object', properties: {} },
   },
   {

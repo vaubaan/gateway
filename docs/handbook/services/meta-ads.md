@@ -54,7 +54,7 @@ business  · root, the account itself
 ## The ceilings
 
 Each ad account resource carries two metadata lists, **empty at discovery**, that the owner fills
-on the account page, under Edit on the ad account's row. The ad account type declares them as
+on the account page, with Settings on the ad account's line in its label's card. The ad account type declares them as
 `ownerLists` (SDK 6.2.0): the page names them "Max daily budget per ad set" and "Max bid", says
 their unit (the account's currency) and role in the form, and shows them on the row ("… 80 EUR",
 "not set"). A gateway before SDK 6.2.0 shows the bare keys:
@@ -69,7 +69,7 @@ ceiling: every budget (or bid) change on that account is refused. An amount abov
 refused by the split, whatever the mission accepted, with one sentence for an amount above
 the ceiling, an empty ceiling and an unknown currency: `daily_budget: 80 is not within the
 max_daily_budget ceiling of the ad account you named; its owner sets each ceiling on the gateway's
-Meta Ads account page, under Edit on the ad account's row, …; the next call reads it`. No refresh
+Meta Ads account page, with Settings on the ad account's line in its label's card …, …; the next call reads it`. No refresh
 is needed: the store merges the owner's values over the discovered ones on every read. It repeats the amount given and states no fact of the account (ref, ceiling, currency,
 whether one is set): `parts` reads every ad account of the business, the mission's and the
 others (handbook plugin-sdk-6-porting).

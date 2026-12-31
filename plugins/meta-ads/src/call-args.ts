@@ -176,7 +176,7 @@ export function withinCeiling(
     refuse(`${name}: expected a positive amount in major units, at most two decimals`);
   const outside = (): never =>
     refuse(
-      `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, under Edit on the ad account's row, in major units of the account's currency; the next call reads it`,
+      `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, with Settings on the ad account's line in its label's card (under "What an agent may do on each label"), in major units of the account's currency; the next call reads it`,
     );
   const currency = currencyOf(resource) ?? outside();
   const offset = offsetOf(currency) ?? outside();

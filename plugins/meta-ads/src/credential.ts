@@ -117,7 +117,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
       secret: true,
       placeholder: 'EAA…',
       pattern: '^EAA[A-Za-z0-9]+$',
-      help: "After connecting, set each ad account's ceilings on the account page, under Edit on its row, in major units of its currency: a max daily budget of 50 is 50 per day.",
+      help: "After connecting, set each ad account's ceilings on the account page, with Settings on its line in its label's card, in major units of its currency: a max daily budget of 50 is 50 per day.",
     },
   ],
   guide: {
@@ -172,7 +172,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Generate new token', 'Select app', 'Token expiration', 'Permissions'],
       },
       {
-        do: "Copy the token and paste it here, then set each ad account's ceilings on the account page, under Edit on its row: its max daily budget per ad set and its max bid, as 50 for 50 in the account's currency.",
+        do: "Copy the token and paste it here, then set each ad account's ceilings on the account page, with Settings on its line in its label's card: its max daily budget per ad set and its max bid, as 50 for 50 in the account's currency.",
       },
     ],
     reach: {

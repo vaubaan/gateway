@@ -85,7 +85,7 @@ export const gmailActions = loadActionsYaml(
   gmailResourceTypes,
 );
 
-export const GMAIL_PLUGIN_VERSION = '5.0.0';
+export const GMAIL_PLUGIN_VERSION = '5.0.1';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);

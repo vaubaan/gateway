@@ -113,7 +113,7 @@ export const brevoTools: readonly McpToolDeclaration[] = [
   ),
   tool(
     TOOL.describeZones,
-    "Return the sending domains of the mission, and say where the labels of their recipients are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows where an address not listed yet is placed. Answered by the gateway without calling Brevo.",
+    "Return the sending domains of the mission, and say where the labels of their recipients are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_mission_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows where an address not listed yet is placed. Answered by the gateway without calling Brevo.",
     {},
   ),
   tool(

@@ -165,7 +165,7 @@ const READ_TOOLS: readonly McpToolDeclaration[] = [
     name: TOOL.describeZones,
     description:
       "Return the sending domains of the mission, and say where the labels of their recipients are read: the mission's catalog " +
-      '(GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules ' +
+      '(GET /mcp/catalog, or vaubaan__get_mission_catalog) lists, for this account, the labels the mission holds with their rules ' +
       'in order, so the agent knows where an address not listed yet is placed. Synthetic : no upstream call.',
     inputSchema: { type: 'object', properties: {} },
   },

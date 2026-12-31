@@ -37,7 +37,7 @@ export const outlookPlugin = definePlugin({
   icon: OUTLOOK_ICON,
   iconColor: OUTLOOK_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '2.0.0',
+  version: '2.0.1',
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:

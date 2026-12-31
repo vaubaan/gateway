@@ -141,7 +141,7 @@ describe('meta-ads in SDK 6: what the shared reader refuses, in parts and in exe
     return outcome.declined;
   };
   const outside = (field: string, amount: number, ceiling: string) =>
-    `${field}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, under Edit on the ad account's row, in major units of the account's currency; the next call reads it`;
+    `${field}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the gateway's Meta Ads account page, with Settings on the ad account's line in its label's card (under "What an agent may do on each label"), in major units of the account's currency; the next call reads it`;
   const budget = { ad_account: SHOP, level: 'adset', id: ADSET, daily_budget: 1 };
   const bid = { ad_account: SHOP, adset_id: ADSET, bid_amount: 1 };
 

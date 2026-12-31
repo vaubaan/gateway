@@ -72,6 +72,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Brevo 2.0.1, Gmail 5.0.1, Outlook 2.0.1, Resend 2.0.1: the mission's catalog tool is named
+  right.** Their texts pointed agents to `vaubaan__get_catalog`, the management plugin's catalog of
+  resource types and actions; they now name `vaubaan__get_mission_catalog` (P1003).
+- **Meta Ads 3.0.3: the ceiling texts say where the ceiling is now.** The ceiling refusal, the
+  token help and the connect guide pointed to « Edit » on the ad account's row; they now name
+  « Settings » on the ad account's line in its label's card.
+
 - **`s3__put_object` no longer stops on its own base64 check past about 4 MiB**: the grouped
   pattern overflowed V8's stack (`RangeError`); the check is now linear.
 - **`vaubaan__upload_plugin` declares the archive size it can take**: about 3 MB decoded, what the
