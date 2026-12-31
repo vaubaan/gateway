@@ -43,6 +43,9 @@ authenticates: the ad accounts, Pages and Instagram accounts its system user was
   hash, a video by its id once Meta has processed it.
 - **Custom audience** — an audience of the ad account (customer list, website visitors, lookalike),
   known by its name, kind and approximate size; an ad set may target or exclude it.
+- **Member hash** — the SHA-256 of a trimmed, lowercased email, written as 64 lowercase
+  hexadecimal characters; the only form a member of a customer-list audience takes on its way
+  through the gateway.
 - **Pixel** — a Meta pixel of the ad account; an ad set optimising for conversions names one and
   the conversion event it counts.
 - **Status** — `ACTIVE` (spending) or `PAUSED`; deleting and archiving are out of scope.
@@ -143,6 +146,11 @@ On an ad account:
 - `read-ads` — campaigns, ad sets, ads, creatives, pixels, insights, a video's processing.
 - `read-audiences` — the custom audiences: names, kinds, approximate sizes. Apart from `read-ads`
   because an audience is made of the business's customers, even when only its size comes back.
+- `create-audience` — create a customer-list custom audience on the ad account (name,
+  description, where the list comes from), empty: nothing targets it until an ad set names it.
+- `add-audience-members` — add members to a custom audience of the ad account, as member hashes,
+  up to Meta's 10,000 per call. Apart from `create-audience` because the hashes of the business's
+  customers leave for Meta, many at a time.
 - `pause` — set a campaign, an ad set or an ad to `PAUSED`: spending stops; ads stop showing.
 - `budget-write` — change a daily budget or a bid within the ceiling.
 - `create-paused` — create a campaign, an ad set, a creative or an ad, always paused: nothing
@@ -178,16 +186,20 @@ No risk is qualified by a label: staging versus production is which ad accounts 
 2. An object named by id is read (`account_id`) before any write or read of it, and the call is
    declined unless it belongs to the named ad account. An audience, a pixel, an image or a video is
    checked against the ad account's own list.
-3. **The gateway fetches nothing on the agent's behalf**: an image comes in the call, a video is
+3. **No email passes the gateway**: a member that is not a member hash refuses the whole call
+   before anything reaches Meta, an uppercase hash included; no hash is written to a log line, an
+   error message or a refusal text.
+4. **The gateway fetches nothing on the agent's behalf**: an image comes in the call, a video is
    fetched by Meta from the address given.
-4. **The token never reaches the agent**: it travels in the `Authorization` header, never in a URL
+5. **The token never reaches the agent**: it travels in the `Authorization` header, never in a URL
    the plugin builds; every answer loses its `paging.next` / `paging.previous` links (Meta writes
    the token into them) and is scrubbed of the token's value.
 
 ## 8. Out of scope
 
 Lifetime budgets; deleting or archiving; editing an ad set's targeting or an ad's creative once
-created; targeting by interests, behaviours or places finer than a country; creating audiences or pixels, and the Conversions API; the ad account's spend caps;
+created; targeting by interests, behaviours or places finer than a country; lookalike and website
+audiences, removing a member and deleting an audience; creating pixels, and the Conversions API; the ad account's spend caps;
 dynamic creatives and catalog ads; WhatsApp; OAuth (Facebook Login), which would need Meta's App
 Review of a Vaubaan app.
 
