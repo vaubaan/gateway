@@ -390,6 +390,30 @@ acceptance:
 Asked by fwd.timeslots (2026-12-31): three migrations went through, then the function deploy that
 had to follow them failed, and production ran the new schema with the old function.
 
+### Deploy an edge function from a file on the agent's disk, its bytes never through the model
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quinquies-upload-link--a-file-larger-than-a-call
+acceptance:
+
+- A link tool takes the slug, the entrypoint, `verify_jwt`, an optional import map path and the file's size; it is decided and approved as `deploy_function` (deploy and body-write of that function) and answers a `curl -T <file> <link>` command valid 15 minutes, for one `PUT`
+- The `PUT` deploys that one file as the function's entrypoint; `curl` prints Supabase's answer (version, `source_sha256`, `ezbr_sha256` when given) and the size and SHA-256 of the bytes the gateway received, which equal `sha256sum <file>` on the agent's side
+- A second `PUT`, a late one or a body of another size deploys nothing; each upload is one audit entry of the mission
+- Waits for the operator's decision: an upload link that deploys a function, not only stores an object, changes §4.1 quinquies
+
+### Verify each file a function deploy sent
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- `deploy_function` answers, next to Supabase's answer, a `files` list with each file's `name`, `size_bytes` and `sha256`, computed on the bytes the gateway sent
+- For a file sent unchanged, that `sha256` equals `sha256sum <file>` on the agent's side, non-ASCII content included (UTF-8 bytes)
+
 ### Check a function deploy or a migration before it changes the project
 
 status: proposed
