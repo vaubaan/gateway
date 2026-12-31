@@ -124,6 +124,12 @@ account  · root, the account itself
   `[*]`.
 - `deploy_function` always touches deploy **and** body-write: a deployment replaces the code and its
   exposure (`verify_jwt`, entrypoint).
+- `POST /functions/deploy` takes **multipart/form-data** only (a `metadata` field, the JSON of
+  `entrypoint_path` / `import_map_path` / `verify_jwt`, then one `file` part per file): a JSON body
+  answers 400 "Invalid multipart boundary". Up to 8.2.0 the plugin sent JSON and no deployment ever
+  went through (fwd.timeslots, 2026-12-31).
+- `GET /functions/{slug}/body` serves the deployed bundle as a binary file, not the source:
+  `get_function_body` returns its size, SHA-256 and media type, never its bytes.
 - **Reading a migration** (`readMigrationSql`): an allow-list, not a parser. It strips comments and
   literals, splits on `;`, and recognises a statement only by its leading keywords, nothing in it
   able to embed a command. **Anything else makes the whole migration unrecognised and emits all five

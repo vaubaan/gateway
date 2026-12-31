@@ -379,7 +379,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getFunctionBody,
     description:
-      'Get the source of the currently deployed edge function. Backed by GET /v1/projects/{ref}/functions/{slug}/body.',
+      'Describe the bundle of the currently deployed edge function: its size (`size_bytes`), its SHA-256 (`sha256`) and its media type. Supabase serves the deployed bundle as a binary file, not the source, so its bytes are not returned. Backed by GET /v1/projects/{ref}/functions/{slug}/body.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -440,7 +440,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.deployFunction,
     description:
-      'Deploy an edge function from a multi-file bundle (entrypoint and assets). Backed by POST /v1/projects/{ref}/functions/deploy?slug={slug}. `files` is an array of `{ name, content }`.',
+      'Deploy an edge function from a multi-file bundle (entrypoint and assets). Backed by POST /v1/projects/{ref}/functions/deploy?slug={slug}, sent as multipart/form-data. `files` is an array of `{ name, content }`. The answer carries the new `version` and, when Supabase gives them, `source_sha256` and `ezbr_sha256` to verify the deployment.',
     inputSchema: {
       type: 'object',
       properties: {

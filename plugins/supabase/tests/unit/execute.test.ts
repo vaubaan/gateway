@@ -7,6 +7,8 @@
  * SQL endpoint, error mapping and discovery. No network : an unmatched
  * request fails the test.
  */
+import { createHash } from 'node:crypto';
+
 import { describe, expect, test } from 'vitest';
 
 import type { CredentialSecret, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
@@ -397,17 +399,72 @@ describe('executeSupabase — Management API writes', () => {
     });
   });
 
-  test('deploy_function POSTs /functions/deploy?slug=… with the body minus slug and project_ref', async () => {
-    const { call } = await runMgmt(
-      { method: 'POST', url: /\/functions\/deploy/, body: { version: 2 } },
+  test('deploy_function POSTs /functions/deploy?slug=… as multipart: metadata, then one file part per file', async () => {
+    const { call, result } = await runMgmt(
+      { method: 'POST', url: /\/functions\/deploy/, body: { version: 2, source_sha256: 'ab' } },
       'supabase__deploy_function',
-      { slug: 'my-fn', entrypoint_path: 'index.ts', files: [{ name: 'index.ts', content: 'x' }] },
+      {
+        slug: 'my-fn',
+        entrypoint_path: 'index.ts',
+        verify_jwt: false,
+        files: [
+          { name: 'index.ts', content: 'import "./lib/a.ts";' },
+          { name: 'lib/a.ts', content: 'export const a = "--x";' },
+        ],
+      },
     );
     expect(call.url).toBe(`${MGMT}/functions/deploy?slug=my-fn`);
-    expect(call.json).toEqual({
+    expect(call.headers['content-type']).toBeUndefined();
+    expect(call.json).toBeUndefined();
+    // Read the body back as a form : its first line is the boundary.
+    const boundary = call.body!.split('\r\n')[0]!.slice(2);
+    const form = await new Response(call.body, {
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    }).formData();
+    expect(JSON.parse(String(form.get('metadata')))).toEqual({
       entrypoint_path: 'index.ts',
-      files: [{ name: 'index.ts', content: 'x' }],
+      verify_jwt: false,
     });
+    const files = form.getAll('file') as File[];
+    expect(files.map((f) => f.name)).toEqual(['index.ts', 'lib/a.ts']);
+    expect(await files[1]!.text()).toBe('export const a = "--x";');
+    expect(JSON.parse(resultText(result))).toEqual({ version: 2, source_sha256: 'ab' });
+  });
+
+  test('get_function_body answers the size, SHA-256 and media type of the bundle, never its bytes', async () => {
+    const bundle = 'ESZIP2.3\u0000\u0001binary';
+    const { call, result } = await runMgmt(
+      {
+        method: 'GET',
+        url: `${MGMT}/functions/my-fn/body`,
+        headers: { 'content-type': 'application/octet-stream' },
+        body: bundle,
+      },
+      'supabase__get_function_body',
+      { function_slug: 'my-fn' },
+    );
+    expect(call.method).toBe('GET');
+    expect(result.isError).toBeFalsy();
+    const text = resultText(result);
+    expect(text).not.toContain('ESZIP');
+    expect(JSON.parse(text)).toEqual({
+      size_bytes: Buffer.byteLength(bundle),
+      sha256: createHash('sha256').update(bundle).digest('hex'),
+      content_type: 'application/octet-stream',
+    });
+  });
+
+  test('deploy_function refuses a file entry that is not { name, content }, and sends nothing', async () => {
+    const fetch = mockFetch([]);
+    const result = await supabasePlugin.execute(execCtx(fetch), 'supabase__deploy_function', {
+      project_ref: REF,
+      slug: 'my-fn',
+      entrypoint_path: 'index.ts',
+      files: [{ name: 'index.ts' }],
+    });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('files: each entry is { name: string, content: string }.');
+    expect(fetch.calls).toHaveLength(0);
   });
 
   test('delete_function DELETEs /functions/:slug', async () => {

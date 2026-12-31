@@ -81,6 +81,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Supabase 8.2.1: `deploy_function` deploys.** It sent the bundle as JSON, and Supabase's
+  `/functions/deploy` takes multipart/form-data only: every call failed with 400 "Invalid
+  multipart boundary", whatever its size. The bundle now goes as a `metadata` field and one `file`
+  part per file; the answer carries `version`, and `source_sha256` / `ezbr_sha256` when Supabase
+  gives them. `get_function_body` failed with "the answer is not JSON": Supabase serves the
+  deployed bundle as a binary file, not the source. It now answers the bundle's size, SHA-256 and
+  media type, never its bytes.
 - **Brevo 2.0.1, Gmail 5.0.1, Outlook 2.0.1, Resend 2.0.1: the mission's catalog tool is named
   right.** Their texts pointed agents to `vaubaan__get_catalog`, the management plugin's catalog of
   resource types and actions; they now name `vaubaan__get_mission_catalog` (P1003).
