@@ -41,6 +41,8 @@ export const TOOL = {
   listPages: `${prefix}list_pages`,
   listInstagramAccounts: `${prefix}list_instagram_accounts`,
   listCustomAudiences: `${prefix}list_custom_audiences`,
+  createCustomAudience: `${prefix}create_custom_audience`,
+  addAudienceMembers: `${prefix}add_audience_members`,
   listPixels: `${prefix}list_pixels`,
   createAdSet: `${prefix}create_ad_set`,
   uploadImage: `${prefix}upload_image`,

@@ -299,18 +299,12 @@ spec: ../spec/meta-ads.md#5-risk-catalog
 
 ### Build a customer-list audience from hashed emails
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/meta-ads/src/audiences.ts, plugins/meta-ads/src/parts.ts, plugins/meta-ads/src/actions.yaml, plugins/meta-ads/src/tools.ts, plugins/meta-ads/tests/unit/audiences.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
-acceptance:
-
-- An agent creates a customer-list custom audience on an ad account of the mission (name, description, where the list comes from) and gets its id; the creation is decided as an action of its own on that ad account
-- An agent adds members to an audience of an ad account of the mission as SHA-256 hashes of trimmed, lowercased emails, up to Meta's 10,000 per call, and gets back what Meta counted (received, invalid); adding members is an action of its own, apart from creating the audience
-- A member that is not 64 lowercase hexadecimal characters refuses the whole call before anything reaches Meta, so no plain email passes through the gateway
-- An audience of another ad account is refused before anything is sent, as any object named by id
-- When Meta refuses because the ad account has not accepted the Custom Audience terms, the agent reads what the owner does and where; no tool removes a member or deletes an audience
 
 ### Create a paused ad set within the budget ceiling
 

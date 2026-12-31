@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-31
 ---
 
 # Meta Ads plugin — handbook
@@ -26,6 +26,8 @@ business  · root, the account itself
 │     ▸ Pause a campaign, an ad set or an ad
 │     ▸ Change a daily budget or a bid, within the ceiling
 │     ▸ List the custom audiences
+│     ▸ Create customer-list audiences
+│     ▸ Add members to an audience, as hashed emails
 │     ▸ Create paused campaigns, ad sets, creatives and ads
 │     ▸ Import images and videos
 │     ▸ Activate or launch a campaign, an ad set or an ad
@@ -107,6 +109,17 @@ others (handbook plugin-sdk-6-porting).
 - **Budget sharing always sent**: `create_campaign` sends `is_adset_budget_sharing_enabled` on
   every creation, `0` when the argument is left out or false, `1` when true. The campaign carries
   no budget of its own (the tool takes none), so Meta requires the field.
+- **A customer-list audience takes hashes only** (`audiences.ts`, 3.1.0): `create_custom_audience`
+  posts `subtype=CUSTOM` with the `customer_file_source` the agent names; `add_audience_members`
+  posts `payload={"schema":"EMAIL_SHA256","data":[…]}` to `/<audience>/users`, 1 to 10,000 per call,
+  no session (more members, more calls), after the audience's `account_id` was read (`owned`).
+  Each member must be 64 lowercase hex: anything else, an uppercase hash included, refuses the
+  whole call before Meta, named by its position (`hashes[3]`), never echoed. A Meta error of these
+  two tools is cleared of anything shaped like a hash (`withoutHashes`) before it is thrown; the
+  host passes a plugin's error text to the agent only and keeps a summary in the audit
+  (`upstream-stage.ts`), so no member reaches a log line or an audit entry. The add answer keeps
+  Meta's `num_received`, `num_invalid_entries` and `invalid_entry_samples` and adds
+  `MEMBERS_DELAY_NOTE` (up to 24 hours before the audience shows them).
 - **The token never reaches the agent**: it travels in `Authorization: Bearer`; answers lose
   `paging.next` and `paging.previous` (Meta writes `access_token=` into them; `paging.cursors.after`
   is kept for the next page) and any occurrence of the token's value is replaced.
@@ -151,7 +164,7 @@ multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stay
 rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
 right.
 
-Use cases (runs per busy day): read yesterday’s results by campaign and by ad set (4), look at one ad set and its ads before deciding (8), pause an ad set whose cost per sale doubled (6), raise the daily budget of the best ad set and trim its bid, within the ceilings (4), create the winter sale campaign, paused, for review (2), prepare the winter sale end to end, paused: audiences, pixel, images, a video, two ad sets, two creatives, two ads (1), launch a campaign a person reviewed, with its ad sets and ads (2), switch back on one ad paused the day before (1). The demo business also holds one Page and its Instagram account.
+Use cases (runs per busy day): read yesterday’s results by campaign and by ad set (4), look at one ad set and its ads before deciding (8), pause an ad set whose cost per sale doubled (6), raise the daily budget of the best ad set and trim its bid, within the ceilings (4), create the winter sale campaign, paused, for review (2), prepare the winter sale end to end, paused: audiences, pixel, images, a video, two ad sets, two creatives, two ads (1), launch a campaign a person reviewed, with its ad sets and ads (2), build an audience of a list of buyers from their hashed emails (1), add the day’s new buyers to an audience built before (1), switch back on one ad paused the day before (1). The demo business also holds one Page and its Instagram account.
 
 | Action                                                                         | Row | Busy day | Default limit |
 | ------------------------------------------------------------------------------ | --- | -------- | ------------- |
@@ -159,6 +172,8 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
 | List the Pages and Instagram accounts of the mission (`meta-ads.read-pages`)   | 1   | 2        | 4 per day     |
 | Read campaigns, ad sets, ads and results (`meta-ads.read-ads`)                 | 1   | 60       | 120 per day   |
 | List the custom audiences (`meta-ads.read-audiences`)                          | 1   | 1        | 2 per day     |
+| Create customer-list audiences (`meta-ads.create-audience`)                    | 1   | 1        | 2 per day     |
+| Add members to an audience, as hashed emails (`meta-ads.add-audience-members`) | 2   | 2        | 3 per day     |
 | Pause a campaign, an ad set or an ad (`meta-ads.pause`)                        | 1   | 6        | 12 per day    |
 | Change a daily budget or a bid, within the ceiling (`meta-ads.budget-write`)   | 3   | 8        | 10 per day    |
 | Create paused campaigns, ad sets, creatives and ads (`meta-ads.create-paused`) | 1   | 9        | 20 per day    |
@@ -195,6 +210,17 @@ Use cases (runs per busy day): read yesterday’s results by campaign and by ad 
   Business Settings (select it › Add assets › the ad accounts). Read 2026-12-26 on
   developers.facebook.com (_fallback: no Context7_), not yet seen on a real account.
 
+- **Meta's own pages disagree on the schema of hashed emails**: the custom-audiences guide sends
+  `EMAIL_SHA256` in its add and remove examples and `EMAIL` in its field list and replace examples
+  (https://developers.facebook.com/docs/marketing-api/audiences/guides/custom-audiences, read
+  2026-12-31). The plugin sends `EMAIL_SHA256`, not verified live; a Meta refusal naming the schema
+  says so to the agent, so the first live call tells which one holds.
+- **The Custom Audience terms** are accepted per ad account at
+  `https://business.facebook.com/ads/manage/customaudiences/tos/?act=<ad account id>`
+  (https://developers.facebook.com/docs/marketing-api/audiences/reference/custom-audience-terms-of-service);
+  until then Meta refuses a creation or an add with code 200, subcode 1870090, which the plugin
+  answers with that link. A flagged audience (subcode 1713230) blocks member changes. Both per
+  Meta docs, not verified live. Meta caps an ad account at 500 custom audiences.
 - **An invalid or expired token is a 400 with `code: 190`**, not a 401: `request` rethrows it as
   `UpstreamAuthError(401)` so the host marks the account expired.
 - **The app must be Live to build a creative**: in Development mode Meta refuses

@@ -20,6 +20,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **Meta Ads 3.1.0: a customer-list audience built from hashed emails.** `create_custom_audience`
+  creates an empty customer-list audience on an ad account of the mission;
+  `add_audience_members` adds up to 10,000 members per call as SHA-256 hashes of trimmed,
+  lowercased emails and answers what Meta counted, with Meta's note that applying them takes up
+  to 24 hours. Two new rights on the ad account, `meta-ads.create-audience` and
+  `meta-ads.add-audience-members`, which existing labels do not hold. Anything that is not 64
+  lowercase hex is refused before Meta; no hash is written into a refusal or an error. Meta's
+  refusal for Custom Audience terms not accepted says where the owner accepts them.
+
 - **A file of any size goes to a bucket up a one-time upload link (S3 plugin 0.2.0, plugin SDK
   6.2.0).** `s3__create_upload_link` names a bucket, a key and the file's size, and answers a
   `curl -T` command to `PUT <instance>/upload/s3/<secret>`: one object, one upload of exactly that

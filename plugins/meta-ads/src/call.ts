@@ -10,7 +10,7 @@
  * owner's ceiling, so an amount above it is never split.
  *
  *   reads       meta-ads.account[<a>].(campaign|adset|ad|pixel|video)[<id>|*].R, …insights.R
- *   audiences   meta-ads.account[<a>].audience[*].R
+ *   audiences   meta-ads.account[<a>].audience[*].R ; create and add: `audiences.ts`
  *   the lists   meta-ads.(ad-accounts|pages|instagram-accounts)-list.R (root : names no ad account)
  *   pause       meta-ads.account[<a>].<level>[<id>].pause.W
  *   activate    meta-ads.account[<a>].<level>[<id>].activate.W
@@ -54,6 +54,7 @@ import {
   textOf,
   withinCeiling,
 } from './call-args.ts';
+import { isAudienceTool, readAudienceTool } from './audiences.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { AD_ACCOUNT_TYPE, INSTAGRAM_TYPE, PAGE_TYPE } from './resource-types.ts';
 import { CEILINGS } from './money.ts';
@@ -216,7 +217,10 @@ export function readCall(
   const resolved = resolveAccount(args, resources);
   if ('denied' in resolved) return resolved;
   try {
-    return { owned: [], identities: [], ...readTool(tool, args, resolved.resource, resources) };
+    const draft = isAudienceTool(tool)
+      ? readAudienceTool(tool, args, resolved.resource)
+      : readTool(tool, args, resolved.resource, resources);
+    return { owned: [], identities: [], ...draft };
   } catch (error) {
     if (error instanceof Refused) return error.denial;
     throw error;

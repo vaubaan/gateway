@@ -52,6 +52,10 @@ const ADSET = '120200000000000002';
 const HASH = '0123456789abcdef0123456789abcdef';
 const OTHER_HASH = 'fedcba9876543210fedcba9876543210';
 const VIDEO = '1060000000000001';
+const AUDIENCE = '23850000000000001';
+/** Meta's own worked example: SHA-256 of mary@example.com. */
+const MEMBER = 'f1904cf1a9d73a55fa5de0ac823c4403ded71afd4c3248d00bdcd0866552bb79';
+const OTHER_MEMBER = '0f2b7a8e9c4d3b1a6e5f8d7c9b0a1e2f3d4c5b6a7980e1f2d3c4b5a69788e7d6';
 
 export const metaAdsExamples: ToolSamples = samplesOn(
   [EXAMPLE_BUSINESS, EXAMPLE_ACCOUNT, EXAMPLE_PAGE, EXAMPLE_INSTAGRAM],
@@ -108,6 +112,24 @@ export const metaAdsExamples: ToolSamples = samplesOn(
     [TOOL.listPages]: [{ args: {} }],
     [TOOL.listInstagramAccounts]: [{ args: {} }],
     [TOOL.listCustomAudiences]: [{ args: { ad_account: A } }],
+    [TOOL.createCustomAudience]: [
+      {
+        args: {
+          ad_account: A,
+          name: 'Customers 2026',
+          description: 'Buyers of the last twelve months',
+          customer_file_source: 'USER_PROVIDED_ONLY',
+        },
+      },
+    ],
+    [TOOL.addAudienceMembers]: [
+      { args: { ad_account: A, audience_id: AUDIENCE, hashes: [MEMBER, OTHER_MEMBER] } },
+      // An uppercase hash: refused, never lowercased by the plugin.
+      {
+        args: { ad_account: A, audience_id: AUDIENCE, hashes: [MEMBER.toUpperCase()] },
+        expectDenied: true,
+      },
+    ],
     [TOOL.listPixels]: [{ args: { ad_account: A } }],
     [TOOL.createAdSet]: [
       {

@@ -11,6 +11,7 @@
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
 
+import { FILE_SOURCES, MEMBERS_PER_CALL, NORMALIZE, NORMALIZE_EXAMPLE } from './audiences.ts';
 import { TOOL } from './identity.ts';
 
 const account = {
@@ -288,6 +289,36 @@ export const metaAdsTools: readonly McpToolDeclaration[] = [
     page,
   ),
   tool(
+    TOOL.createCustomAudience,
+    'Create an empty customer-list custom audience on an ad account; answers its id. Its members are added with add_audience_members, as hashes. Nothing targets it until an ad set names it.',
+    {
+      name: { type: 'string', description: 'Its name in the ad account (at most 200 characters).' },
+      description: { type: 'string', description: 'What the list is (at most 500 characters).' },
+      customer_file_source: {
+        type: 'string',
+        enum: [...FILE_SOURCES],
+        description:
+          'Where the list comes from: collected from the customers themselves, from partners, or both.',
+      },
+    },
+    ['name', 'customer_file_source'],
+  ),
+  tool(
+    TOOL.addAudienceMembers,
+    `Add members to a custom audience of the ad account, as SHA-256 hashes of emails, at most ${MEMBERS_PER_CALL} per call (send more in several calls). ${NORMALIZE} ${NORMALIZE_EXAMPLE} Uppercase or malformed hashes refuse the whole call. Answers what Meta counted (received, invalid); Meta may take up to 24 hours to apply them.`,
+    {
+      audience_id: id('A custom audience of the ad account (create_custom_audience).'),
+      hashes: {
+        type: 'array',
+        items: { type: 'string' },
+        minItems: 1,
+        maxItems: MEMBERS_PER_CALL,
+        description: 'SHA-256 of each trimmed, lowercased email, 64 lowercase hex characters.',
+      },
+    },
+    ['audience_id', 'hashes'],
+  ),
+  tool(
     TOOL.listPixels,
     'List the pixels of an ad account, to name the one an ad set counts conversions with.',
     page,
@@ -448,6 +479,8 @@ export const metaAdsToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listPages]: 'List Pages',
   [TOOL.listInstagramAccounts]: 'List Instagram accounts',
   [TOOL.listCustomAudiences]: 'List custom audiences',
+  [TOOL.createCustomAudience]: 'Create a customer-list audience',
+  [TOOL.addAudienceMembers]: 'Add audience members',
   [TOOL.listPixels]: 'List pixels',
   [TOOL.createAdSet]: 'Create a paused ad set',
   [TOOL.uploadImage]: 'Import an image',

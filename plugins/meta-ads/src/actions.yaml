@@ -71,6 +71,27 @@ actions:
     default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 10, window_seconds: 60 }
 
+  - id: meta-ads.create-audience
+    type: account
+    label: Create customer-list audiences
+    reason: >-
+      An empty customer-list custom audience joins the ad account; nothing targets it until an
+      ad set names it.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: meta-ads.add-audience-members
+    type: account
+    label: Add members to an audience, as hashed emails
+    reason: >-
+      The SHA-256 hashes of customers' emails leave for Meta, up to 10,000 at a time, and Meta
+      matches them to its users. No email passes the gateway; removing members is not offered.
+    facts: { reversibility: costly, blast: bulk, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
   - id: meta-ads.create-paused
     type: account
     label: Create paused campaigns, ad sets, creatives and ads

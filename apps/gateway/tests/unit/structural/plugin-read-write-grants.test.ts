@@ -254,10 +254,12 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
       name: 'ads_management',
       tools: [
         'meta_ads__activate',
+        'meta_ads__add_audience_members',
         'meta_ads__create_ad',
         'meta_ads__create_ad_creative',
         'meta_ads__create_ad_set',
         'meta_ads__create_campaign',
+        'meta_ads__create_custom_audience',
         'meta_ads__launch_campaign',
         'meta_ads__pause',
         'meta_ads__set_bid',

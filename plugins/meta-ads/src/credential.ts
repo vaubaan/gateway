@@ -93,6 +93,8 @@ export const META_ADS_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.setDailyBudget,
       TOOL.setBid,
       TOOL.createCampaign,
+      TOOL.createCustomAudience,
+      TOOL.addAudienceMembers,
       TOOL.createAdSet,
       TOOL.uploadImage,
       TOOL.uploadVideo,

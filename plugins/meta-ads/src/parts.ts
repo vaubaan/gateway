@@ -12,6 +12,8 @@
  *   read campaigns, ad sets, ads, insights,
  *     creatives, pixels, a video              meta-ads.read-ads           on the ad account
  *   list the custom audiences                 meta-ads.read-audiences
+ *   create a customer-list audience           meta-ads.create-audience
+ *   add its members, as hashes                meta-ads.add-audience-members
  *   pause                                     meta-ads.pause
  *   daily budget, bid (within the ceiling)    meta-ads.budget-write
  *   create a campaign, an ad set, a creative
@@ -48,6 +50,8 @@ export const ACTION = {
   readPages: a('read-pages'),
   readAds: a('read-ads'),
   readAudiences: a('read-audiences'),
+  createAudience: a('create-audience'),
+  addAudienceMembers: a('add-audience-members'),
   pause: a('pause'),
   budgetWrite: a('budget-write'),
   createPaused: a('create-paused'),
@@ -66,6 +70,10 @@ function actionOfSlice(slice: Slice): string | null {
   const names = slice.path.filter((s) => s.kind === 'name').map((s) => s.value);
   if (slice.action === 'R') return names[1] === 'audience' ? ACTION.readAudiences : ACTION.readAds;
   const verb = names[names.length - 1];
+  if (names[1] === 'audience') {
+    if (names.length === 2) return ACTION.createAudience;
+    return verb === 'members' ? ACTION.addAudienceMembers : null;
+  }
   if (verb === 'pause') return ACTION.pause;
   if (verb === 'activate' || verb === 'launch') return ACTION.activate;
   if (verb === 'budget' || verb === 'bid') return ACTION.budgetWrite;
@@ -135,6 +143,8 @@ export const metaAdsToolActions: Readonly<Record<string, readonly string[]>> = {
   [TOOL.listPages]: [ACTION.readPages],
   [TOOL.listInstagramAccounts]: [ACTION.readPages],
   [TOOL.listCustomAudiences]: [ACTION.readAudiences],
+  [TOOL.createCustomAudience]: [ACTION.createAudience],
+  [TOOL.addAudienceMembers]: [ACTION.addAudienceMembers],
   [TOOL.createAdSet]: [ACTION.createPaused],
   [TOOL.uploadImage]: [ACTION.uploadMedia],
   [TOOL.uploadVideo]: [ACTION.uploadMedia],

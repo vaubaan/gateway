@@ -32,6 +32,7 @@ import {
   type UnreadType,
 } from '@vaubaan/plugin-sdk';
 
+import { audienceAnswer, audienceError, isAudienceTool } from './audiences.ts';
 import { readCall, type GraphRequest, type Listed, type RootAnswer } from './call.ts';
 import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD, TOOL } from './identity.ts';
 import { CEILINGS, ceilingOf, currencyOf, offsetOf, toMinor } from './money.ts';
@@ -77,6 +78,12 @@ export async function executeMetaAds(
     return launch(ctx, account, call.special.campaign, token);
   }
   if (call.request === null) return refusalResult(`${tool}: nothing to send`);
+  if (isAudienceTool(tool)) {
+    const sent = await send(ctx, call.request).catch((error: unknown) => {
+      throw audienceError(tool, account, error);
+    });
+    return jsonResult(withholdToken(audienceAnswer(tool, sent), token));
+  }
   const answer = await send(ctx, call.request);
   return jsonResult(withholdToken(answer ?? { done: true }, token));
 }

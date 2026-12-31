@@ -31,6 +31,12 @@ export const PINNED_PARTS: Readonly<
   meta_ads__list_pages: [[['business', '61550000000001', 'meta-ads.read-pages']]],
   meta_ads__list_instagram_accounts: [[['business', '61550000000001', 'meta-ads.read-pages']]],
   meta_ads__list_custom_audiences: [[['account', '1234567890', 'meta-ads.read-audiences']]],
+  // 3.1.0, customer-list audiences (spec meta-ads §5): written by hand from actions.yaml.
+  meta_ads__create_custom_audience: [[['account', '1234567890', 'meta-ads.create-audience']]],
+  meta_ads__add_audience_members: [
+    [['account', '1234567890', 'meta-ads.add-audience-members']],
+    null,
+  ],
   meta_ads__list_pixels: [[['account', '1234567890', 'meta-ads.read-ads']]],
   meta_ads__create_ad_set: [[['account', '1234567890', 'meta-ads.create-paused']], null],
   meta_ads__upload_image: [[['account', '1234567890', 'meta-ads.upload-media']]],

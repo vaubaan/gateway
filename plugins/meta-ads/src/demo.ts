@@ -26,6 +26,9 @@ const CREATIVE = '120200000000000401';
 const JACKETS = '0123456789abcdef0123456789abcdef';
 const BOOTS = 'fedcba9876543210fedcba9876543210';
 const JPEG = '/9j/4AAQSkZJRgABAQAAAQ==';
+/** Invented member hashes (64 lowercase hex), never anyone's email. */
+const MEMBER_A = '1'.repeat(64);
+const MEMBER_B = '2'.repeat(64);
 const LINK = 'https://lumen.example.com/winter';
 const facts = { currency: 'EUR', max_daily_budget: ['80'], max_bid: ['3'] };
 
@@ -212,6 +215,37 @@ export const metaAdsDemo = definePluginDemo({
       calls: [
         { tool: TOOL.listAdSets, args: { ad_account: BRAND, campaign_id: CAMPAIGN } },
         { tool: TOOL.launchCampaign, args: { ad_account: BRAND, campaign_id: CAMPAIGN } },
+      ],
+    },
+    {
+      id: 'build-a-customer-list-audience',
+      title: 'Build an audience of a list of buyers from their hashed emails',
+      runsPerBusyDay: 1,
+      calls: [
+        {
+          tool: TOOL.createCustomAudience,
+          args: {
+            ad_account: SHOP,
+            name: 'Buyers 2026',
+            description: 'Shop buyers of the last twelve months',
+            customer_file_source: 'USER_PROVIDED_ONLY',
+          },
+        },
+        {
+          tool: TOOL.addAudienceMembers,
+          args: { ad_account: SHOP, audience_id: AUDIENCE, hashes: [MEMBER_A, MEMBER_B] },
+        },
+      ],
+    },
+    {
+      id: 'top-up-a-customer-list-audience',
+      title: 'Add the day’s new buyers to an audience built before',
+      runsPerBusyDay: 1,
+      calls: [
+        {
+          tool: TOOL.addAudienceMembers,
+          args: { ad_account: SHOP, audience_id: AUDIENCE, hashes: [MEMBER_B] },
+        },
       ],
     },
     {
