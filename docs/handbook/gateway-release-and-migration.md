@@ -100,9 +100,11 @@ fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES
 3. **`host.sh deploy`**, under the host's lock, builds once per commit the image
    `vaubaan-gateway:dev-<commit>` and the plugins directory (`npm run plugins:pins` in a container
    of the Dockerfile's base image), then takes one instance at a time: the new pair up, its
-   healthcheck passed, `/healthz` naming the commit. On a failure it starts the previous pair again
-   and stops before the next instance; a previous pair that fails too means the new image migrated
-   the store: a restore, under the operator's go ("A dev gateway", point 4).
+   healthcheck passed, `/healthz` naming the commit (short, a prefix of the sha). On a failure it
+   starts the previous pair again (exit 2) and stops before the next instance, unless the new image
+   wrote a pre-migration copy: the previous pair cannot open a migrated store, so it is not started,
+   the new one is left running or stopped (never a restart loop), exit 3. A previous pair that fails
+   too is exit 3 as well: a restore, under the operator's go ("A dev gateway", point 4).
 4. **What the host needs**: Docker Engine with BuildKit and Compose v2; 443 open and 80 closed (Caddy
    takes its certificates by TLS-ALPN; a site file goes in only once its DNS points at the host),
    22 to the agent; a user in the `docker` group whose key the agent holds. Nothing pulls from GHCR: both

@@ -24,8 +24,10 @@
 #   caddy/sites/<name>.caddy
 #
 # Exit codes: 0 done; 1 usage or a missing file; 2 a deploy failed and the previous pair
-# serves again; 3 the previous pair does not start either (the new image migrated the
-# store): a restore, under the operator's go (handbook, "A dev gateway", point 4).
+# serves again; 3 the new image migrated the store and does not serve (a pre-migration copy
+# appeared): the previous pair is not started, since it cannot open a newer store, and the
+# new one is left running or stopped, never in a restart loop; or the previous pair does
+# not start either. A restore, under the operator's go (handbook, "A dev gateway", point 4).
 set -euo pipefail
 
 ROOT="${VAUBAAN_HOST_ROOT:-/srv/vaubaan}"
@@ -94,6 +96,13 @@ build_pair() {
   fi
 }
 
+# The pre-migration copies on the instance's volume, one per line: a one-off container of
+# the pair, its entrypoint replaced, the gateway not started.
+pre_migration_copies() {
+  compose_gateway "$1" "$2" run --rm --no-deps -T --entrypoint sh gateway \
+    -c 'ls -1 /data/pre-migration 2>/dev/null || true' 2>/dev/null || true
+}
+
 # What /healthz of the running instance names as its commit.
 served_commit() {
   local instance="$1" commit="$2"
@@ -112,7 +121,8 @@ start_pair() {
   fi
   local served
   served="$(served_commit "$instance" "$commit")"
-  if [ "$served" != "$commit" ]; then
+  # /healthz names the commit short (7 characters): a prefix of the full sha.
+  if [ "${#served}" -lt 7 ] || [[ "$commit" != "$served"* ]]; then
     say "$instance: /healthz names '$served', not $commit"
     return 1
   fi
@@ -142,11 +152,27 @@ deploy() {
       continue
     fi
     say "$instance: ${current:-nothing} -> $commit"
+    local copies_before
+    copies_before="$(pre_migration_copies "$instance" "$commit")"
     if start_pair "$instance" "$commit"; then
       [ -n "$current" ] && printf '%s\n' "$current" >"$ROOT/instances/$instance/previous"
       printf '%s\n' "$commit" >"$ROOT/instances/$instance/current"
       say "$instance: serves $commit"
       continue
+    fi
+    if [ "$(pre_migration_copies "$instance" "$commit")" != "$copies_before" ]; then
+      say "$instance: $commit migrated the store (a new pre-migration copy) and does not serve;"
+      say "$instance: ${current:-the previous pair} cannot open the migrated store: not started."
+      local state
+      state="$(compose_gateway "$instance" "$commit" ps -a --format '{{.State}}' gateway 2>/dev/null | head -n 1)"
+      if [ "$state" = running ]; then
+        say "$instance: $commit left running (not healthy, or not serving $commit)."
+      else
+        compose_gateway "$instance" "$commit" stop gateway >/dev/null 2>&1 || true
+        say "$instance: $commit stopped (${state:-no container}), so that it does not restart in a loop."
+      fi
+      say "Restore under the operator's go: handbook gateway-release-and-migration, \"A dev gateway\", point 4."
+      exit 3
     fi
     if [ -z "$current" ]; then
       say "$instance: no previous pair to go back to; stopping before the next instance"

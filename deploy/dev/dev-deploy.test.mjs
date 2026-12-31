@@ -24,8 +24,11 @@ const HERE = resolve(fileURLToPath(import.meta.url), '..');
 
 /**
  * The fake docker. `build -t` and `image rm` keep a list of images; `compose up` fails
- * when GATEWAY_IMAGE contains FAKE_DOCKER_FAIL (comma-separated); `compose exec` answers
- * the commit of GATEWAY_IMAGE as /healthz would; `run` writes one pin into its /out mount.
+ * when GATEWAY_IMAGE contains FAKE_DOCKER_FAIL (comma-separated), and first writes a
+ * pre-migration copy on the instance's volume when it contains FAKE_DOCKER_MIGRATE;
+ * `compose run` lists those copies; `compose exec` answers the commit of GATEWAY_IMAGE
+ * short, as /healthz does; `compose ps` answers FAKE_DOCKER_STATE; `run` writes one pin
+ * into its /out mount.
  */
 const FAKE_DOCKER = `#!/usr/bin/env bash
 set -eu
@@ -49,14 +52,21 @@ case "$1" in
   ps) echo "Up 2 minutes (healthy)" ;;
   compose)
     shift
-    while [ "$#" -gt 0 ] && [ "$1" != up ] && [ "$1" != exec ] && [ "$1" != logs ]; do shift; done
+    while [ "$#" -gt 0 ] && ! [[ "$1" =~ ^(up|exec|logs|run|ps|stop)$ ]]; do shift; done
+    copies="$FAKE_STATE/pre-migration-\${GATEWAY_INSTANCE:-none}"
     case "\${1:-}" in
       up)
+        if [ -n "\${FAKE_DOCKER_MIGRATE:-}" ]; then
+          case "\${GATEWAY_IMAGE:-}" in *"$FAKE_DOCKER_MIGRATE"*) echo "gateway.db.$RANDOM.sqlite" >>"$copies" ;; esac
+        fi
         for failing in \${FAKE_DOCKER_FAIL//,/ }; do
           case "\${GATEWAY_IMAGE:-}\${BROKER_IMAGE:-}" in *"$failing"*) exit 1 ;; esac
         done ;;
-      exec) printf '%s' "\${GATEWAY_IMAGE#vaubaan-gateway:dev-}" ;;
+      exec) commit="\${GATEWAY_IMAGE#vaubaan-gateway:dev-}"; printf '%s' "\${commit:0:7}" ;;
       logs) echo "fake logs" ;;
+      run) [ -f "$copies" ] && cat "$copies" || true ;;
+      ps) echo "\${FAKE_DOCKER_STATE:-exited}" ;;
+      stop) ;;
     esac ;;
 esac
 `;
@@ -93,6 +103,8 @@ function run(command, args, { env = {}, cwd = repo, input } = {}) {
       VPS_ROOT: root,
       MAIN_REF: 'main',
       FAKE_DOCKER_FAIL: '',
+      FAKE_DOCKER_MIGRATE: '',
+      FAKE_DOCKER_STATE: '',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.invalid',
       GIT_COMMITTER_NAME: 'Test',
@@ -223,6 +235,47 @@ describe('send.sh and host.sh, on a fake host', () => {
     expect(current('alpha')).toBe(first);
   });
 
+  it('never starts the previous pair once the new image migrated the store, and stops the new one', () => {
+    const first = commit('first');
+    expect(send('gateway', first, 'alpha', 'beta').status).toBe(0);
+    const second = commit('second');
+    const result = run(
+      'bash',
+      [join(repo, 'deploy/dev/send.sh'), 'gateway', second, 'alpha', 'beta'],
+      { env: { FAKE_DOCKER_FAIL: `dev-${second}`, FAKE_DOCKER_MIGRATE: `dev-${second}` } },
+    );
+    expect(result.status, result.out).toBe(3);
+    expect(result.out).toContain('migrated the store');
+    expect(result.out).toContain('so that it does not restart in a loop');
+    expect(result.out).toContain("Restore under the operator's go");
+    const afterFirstDeploy = dockerLog().split(
+      `image=vaubaan-gateway:dev-${second} instance=alpha`,
+    )[1];
+    expect(afterFirstDeploy).not.toMatch(
+      new RegExp(`compose .* up .*image=vaubaan-gateway:dev-${first}`),
+    );
+    expect(dockerLog()).toMatch(
+      new RegExp(`compose .* stop gateway \\[image=vaubaan-gateway:dev-${second} instance=alpha`),
+    );
+    expect(dockerLog()).not.toContain(`image=vaubaan-gateway:dev-${second} instance=beta`);
+  });
+
+  it('leaves the new image running when it migrated the store and still runs', () => {
+    const first = commit('first');
+    expect(send('gateway', first, 'alpha').status).toBe(0);
+    const second = commit('second');
+    const result = run('bash', [join(repo, 'deploy/dev/send.sh'), 'gateway', second, 'alpha'], {
+      env: {
+        FAKE_DOCKER_FAIL: `dev-${second}`,
+        FAKE_DOCKER_MIGRATE: `dev-${second}`,
+        FAKE_DOCKER_STATE: 'running',
+      },
+    });
+    expect(result.status, result.out).toBe(3);
+    expect(result.out).toContain(`${second} left running`);
+    expect(dockerLog()).not.toMatch(/ stop gateway /);
+  });
+
   it('refuses a tree that is not the archive of its commit', () => {
     const first = commit('first');
     mkdirSync(join(root, 'trees', first, 'apps/gateway'), { recursive: true });
@@ -270,7 +323,7 @@ describe('send.sh and host.sh, on a fake host', () => {
     const status = host('status');
     expect(status.status).toBe(0);
     expect(status.out).toContain(`alpha\tcurrent ${first}\tprevious ${second}`);
-    expect(status.out).toContain(`serves ${first}`);
+    expect(status.out).toContain(`serves ${first.slice(0, 7)}`);
   });
 
   it('prints the compose variables of an instance pair, for a restore by hand', () => {
