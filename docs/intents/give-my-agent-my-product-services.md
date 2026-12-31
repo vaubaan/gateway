@@ -385,6 +385,35 @@ acceptance:
 - It widens what existing missions may do, so it is decided apart (Refacto, 2026-12-23), with a line in that release's note
 - The configuration reads (`get_project`, `get_auth_config`, `list_function_secrets`, which answers names only, and their kin) stay under `read-data`
 
+## Let my agent ship a change to my Supabase project without leaving it half-done
+
+Asked by fwd.timeslots (2026-12-31): three migrations went through, then the function deploy that
+had to follow them failed, and production ran the new schema with the old function.
+
+### Check a function deploy or a migration before it changes the project
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- `deploy_function` and `apply_migration` take a check mode that changes nothing on the project and answers what Supabase would refuse (a malformed bundle, SQL that does not parse), with Supabase's own words
+- A call in check mode records no migration and no function version: `list_migrations` and `get_function` answer as before
+- A check is decided like the call it checks, needs the same rights, and counts against no write limit
+
+### Apply several migrations of a project in one call
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- One call carries an ordered list of named migrations; each one is recorded in the project's migration history under its own name, in order
+- The call counts once against `supabase.migration-write`, and needs the rights of the most demanding migration it carries
+- A migration that fails stops the ones after it, and the answer says which ones were applied and which one failed
+
 ## Sort a service's resources where their stakes differ
 
 Spec: [risk model, the plugin contract](../spec/gateway-risk-model.md). Settled by the operator
