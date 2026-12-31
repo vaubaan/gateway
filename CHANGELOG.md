@@ -81,6 +81,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Supabase 8.3.0: deploy an edge function from a file on disk.** `create_deploy_link` makes a
+  one-time upload link of the gateway (§4.1 quinquies, owner decision P1058), decided and approved
+  as `deploy_function`: the agent runs `curl -T <file> <link>` once within 15 minutes, the gateway
+  streams the file into the deploy as the function's entrypoint, and curl prints Supabase's answer
+  with `received_file`, the size and SHA-256 of the bytes received. One file per link, up to
+  20 MiB; the bytes never pass through the model. Each deployment is one audit entry
+  (`supabase__deploy_upload`). Needs a gateway with upload links (plugin SDK 6.2.0).
 - **Supabase 8.2.2: `deploy_function` answers what it sent, file by file.** Next to Supabase's
   answer, `sent_files` lists each file's name, size and SHA-256 of its UTF-8 bytes, as the gateway
   sent them: the agent compares them with `sha256sum` of its copy. What Supabase's own

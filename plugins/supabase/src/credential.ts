@@ -170,7 +170,13 @@ export const supabaseCredential: ApiKeyCredentialSpec = {
       {
         name: 'Edge Functions',
         access: 'read-write',
-        tools: [TOOL.createFunction, TOOL.updateFunction, TOOL.deleteFunction, TOOL.deployFunction],
+        tools: [
+          TOOL.createFunction,
+          TOOL.updateFunction,
+          TOOL.deleteFunction,
+          TOOL.deployFunction,
+          TOOL.createDeployLink,
+        ],
         category: APPLICATION_SERVICES,
       },
       {

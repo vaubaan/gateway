@@ -130,6 +130,11 @@ account  · root, the account itself
   went through (fwd.timeslots, 2026-12-31). Since 8.2.2 the answer adds `sent_files` (name,
   UTF-8 size, SHA-256 of each file as sent): what Supabase's `source_sha256` covers is not
   documented, so the agent checks against `sent_files`.
+- `create_deploy_link` (8.3.0) is the plugin's one `objectUpload` (the SDK allows one per plugin):
+  a Storage upload link would need that rule widened first. One file per link, deployed as the
+  entrypoint; `putSupabaseDeploy` writes the multipart head and tail around the streamed body, so
+  the `Content-Length` it sends is head + announced size + tail. Bound: 20 MiB, the plugin's own
+  (Supabase's limit not checked). Audited as `supabase__deploy_upload`.
 - `GET /functions/{slug}/body` serves the deployed bundle as a binary file, not the source:
   `get_function_body` returns its size, SHA-256 and media type, never its bytes.
 - **Reading a migration** (`readMigrationSql`): an allow-list, not a parser. It strips comments and

@@ -228,6 +228,10 @@ the request body) through a one-time link of the instance:
   by the server's (the size an agent can send depends on its bandwidth).
 - **Audited**: each upload is one entry of the mission's audit, under the plugin's upload tool,
   with the bytes sent and the service's failure if any; not counted again.
+- **A deployment** (owner decision P1058, 2026-12-31): a plugin's link may deploy what it carries
+  rather than store it, such as one file deployed as a serverless function of a project. The link tool is then
+  decided and approved as the deployment itself, and the `PUT` answers the service's answer with the
+  size and SHA-256 the instance received.
 - **Never**: a write link signed by the service (§2.4), a link to another object, or a second use.
 
 ### 4.1 quater Account import — a key handed in by an agent

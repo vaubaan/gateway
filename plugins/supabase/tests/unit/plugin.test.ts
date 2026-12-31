@@ -67,9 +67,9 @@ const execCtx = (
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('supabase plugin — structural kit', () => {
-  test('declares 50 tools, the same set its tool actions name', () => {
+  test('declares 51 tools, the same set its tool actions name', () => {
     const declared = supabasePlugin.tools.map((t) => t.name).sort();
-    expect(declared).toHaveLength(50);
+    expect(declared).toHaveLength(51);
     expect(declared).toEqual(Object.keys(supabaseToolActions).sort());
   });
 
@@ -85,7 +85,7 @@ describe('supabase plugin — structural kit', () => {
       resources: [staging],
       context: (fetch, resources) => execCtx(fetch, resources),
     });
-    expect(report.toolsChecked).toBe(50);
+    expect(report.toolsChecked).toBe(51);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
       'function_slug',

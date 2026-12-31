@@ -392,16 +392,11 @@ had to follow them failed, and production ran the new schema with the old functi
 
 ### Deploy an edge function from a file on the agent's disk, its bytes never through the model
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/supabase/src/functions.ts, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/deploy-link.test.ts, apps/gateway/tests/integration/upload/supabase-deploy-link.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quinquies-upload-link--a-file-larger-than-a-call
-acceptance:
-
-- A link tool takes the slug, the entrypoint, `verify_jwt`, an optional import map path and the file's size; it is decided and approved as `deploy_function` (deploy and body-write of that function) and answers a `curl -T <file> <link>` command valid 15 minutes, for one `PUT`
-- The `PUT` deploys that one file as the function's entrypoint; `curl` prints Supabase's answer (version, `source_sha256`, `ezbr_sha256` when given) and the size and SHA-256 of the bytes the gateway received, which equal `sha256sum <file>` on the agent's side
-- A second `PUT`, a late one or a body of another size deploys nothing; each upload is one audit entry of the mission
-- Waits for the operator's decision: an upload link that deploys a function, not only stores an object, changes §4.1 quinquies
 
 ### Verify each file a function deploy sent
 

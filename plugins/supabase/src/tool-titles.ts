@@ -46,6 +46,7 @@ export const supabaseToolTitles: Readonly<Record<string, string>> = {
   [TOOL.updateFunction]: 'Change an edge function',
   [TOOL.deleteFunction]: 'Delete an edge function',
   [TOOL.deployFunction]: 'Deploy an edge function',
+  [TOOL.createDeployLink]: 'Deploy an edge function from a local file',
   [TOOL.listFunctionSecrets]: 'List the names of function secrets',
   [TOOL.createFunctionSecrets]: 'Set function secrets',
   [TOOL.deleteFunctionSecrets]: 'Delete function secrets',

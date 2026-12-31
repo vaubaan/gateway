@@ -182,6 +182,11 @@ export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE
     },
     { args: { ...p, slug: 'fn1', entrypoint_path: 'index.ts', files: [] } },
   ],
+  [TOOL.createDeployLink]: [
+    { args: { ...p, slug: 'fn1', entrypoint_path: 'index.ts', size: 164982 } },
+    { args: { ...p, slug: 'fn1', entrypoint_path: '../index.ts', size: 10 }, expectDenied: true },
+    { args: { ...p, slug: 'fn1', entrypoint_path: 'index.ts', size: 0 }, expectDenied: true },
+  ],
   [TOOL.createFunctionSecrets]: [
     { args: { ...p, secrets: [{ name: 'K', value: 'v' }] } },
     { args: { ...p, secrets: [] }, expectDenied: true },

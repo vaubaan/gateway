@@ -224,6 +224,14 @@ export const PINNED_PARTS: Readonly<
       ['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.functions-body-write'],
     ],
   ],
+  supabase__create_deploy_link: [
+    [
+      ['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.functions-deploy'],
+      ['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.functions-body-write'],
+    ],
+    null,
+    null,
+  ],
   supabase__create_function_secrets: [
     [['project', 'tlqgxnezmthbpzhdwxgi', 'supabase.function-secret-write']],
     null,

@@ -507,6 +507,7 @@ const READ_WRITE_GRANTS: Readonly<Record<string, readonly Grant[]>> = {
       at: 'guide.permissions[9]',
       name: 'Edge Functions',
       tools: [
+        'supabase__create_deploy_link',
         'supabase__create_function',
         'supabase__delete_function',
         'supabase__deploy_function',

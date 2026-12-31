@@ -55,6 +55,7 @@ export const TOOL = {
   updateFunction: `${TOOL_PREFIX}update_function`,
   deleteFunction: `${TOOL_PREFIX}delete_function`,
   deployFunction: `${TOOL_PREFIX}deploy_function`,
+  createDeployLink: `${TOOL_PREFIX}create_deploy_link`,
   listFunctionSecrets: `${TOOL_PREFIX}list_function_secrets`,
   createFunctionSecrets: `${TOOL_PREFIX}create_function_secrets`,
   deleteFunctionSecrets: `${TOOL_PREFIX}delete_function_secrets`,
@@ -72,6 +73,12 @@ export const TOOL = {
   deleteObject: `${TOOL_PREFIX}delete_object`,
   createSignedUrl: `${TOOL_PREFIX}create_signed_url`,
 } as const;
+
+/**
+ * The name each deployment up an upload link is audited under (`objectUpload.uploadTool`):
+ * not an MCP tool, a deployment is decided when its link is made (`create_deploy_link`).
+ */
+export const DEPLOY_UPLOAD_TOOL = `${TOOL_PREFIX}deploy_upload`;
 
 /** A tool name of the plugin. */
 export type SupabaseToolName = (typeof TOOL)[keyof typeof TOOL];

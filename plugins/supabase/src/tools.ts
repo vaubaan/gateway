@@ -469,6 +469,28 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
     },
   },
   {
+    name: TOOL.createDeployLink,
+    description:
+      "Make a one-time link to deploy an edge function from one file on your disk (an esbuild bundle, up to 20 MiB), so its bytes never pass through the call: the answer is a curl command that PUTs the file to the gateway, which deploys it as the function's entrypoint (POST /v1/projects/{ref}/functions/deploy?slug={slug}). Decided and approved as deploy_function. The link takes one upload of exactly `size` bytes within 15 minutes and needs no login; curl prints Supabase's answer and `received_file`, the name, size and SHA-256 of the bytes the gateway received, to compare with `sha256sum` of the file.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...projectArg,
+        slug: { type: 'string', description: 'Edge function slug (created when missing).' },
+        entrypoint_path: {
+          type: 'string',
+          description: 'The name the file is deployed under, its entrypoint (e.g. `index.ts`).',
+        },
+        verify_jwt: { type: 'boolean' },
+        size: {
+          type: 'number',
+          description: "The file's size in bytes (`stat -c %s <file>`, `wc -c < <file>`).",
+        },
+      },
+      required: ['project_ref', 'slug', 'entrypoint_path', 'size'],
+    },
+  },
+  {
     name: TOOL.listFunctionSecrets,
     description:
       'List the project secret names available to edge functions, with their update date. Values are never returned : the gateway replaces each by a fixed marker. Backed by GET /v1/projects/{ref}/secrets.',

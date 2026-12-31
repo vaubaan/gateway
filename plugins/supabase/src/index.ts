@@ -14,8 +14,9 @@ import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugi
 
 import { supabaseCredential } from './credential.ts';
 import { discoverSupabaseResources, executeSupabase } from './execute.ts';
+import { putSupabaseDeploy } from './functions.ts';
 import { SUPABASE_ICON, SUPABASE_ICON_COLOR } from './icon.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { DEPLOY_UPLOAD_TOOL, SERVICE_ID, TOOL } from './identity.ts';
 import { supabaseToolTitles } from './tool-titles.ts';
 import { supabaseTools } from './tools.ts';
 import { supabaseExamples } from './examples.ts';
@@ -34,7 +35,7 @@ export const supabasePlugin = definePlugin({
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  version: '8.2.2',
+  version: '8.3.0',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:
@@ -55,13 +56,19 @@ export const supabasePlugin = definePlugin({
   // A listing of preview branches reveals the branches opened since the last
   // discovery (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
   resourceRevealingTools: [TOOL.listBranches],
+  // A deploy link : one file deployed up the host's upload door (spec §4.1 quinquies).
+  objectUpload: {
+    linkTool: TOOL.createDeployLink,
+    uploadTool: DEPLOY_UPLOAD_TOOL,
+    put: putSupabaseDeploy,
+  },
 });
 
 export default supabasePlugin;
 
 export { supabaseCredential, supabaseTools };
 export { MAX_DISCOVERED_PROJECTS } from './execute.ts';
-export { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
+export { DEPLOY_UPLOAD_TOOL, SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 export {
   AUTH_CONFIG_PUBLIC_FIELDS,
   FUNCTION_SECRET_PUBLIC_FIELDS,

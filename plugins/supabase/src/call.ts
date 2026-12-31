@@ -108,6 +108,7 @@ import {
   sliceName,
   tableSchemas,
 } from './identifiers.ts';
+import { readDeployLink } from './functions.ts';
 import { i, n, project, slice, UNNAMED } from './slice-helpers.ts';
 import { migrationSlices, writeSqlSlices } from './sql-slices.ts';
 import { readQuerySql } from './query-sql.ts';
@@ -448,6 +449,21 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
       // caller gave it) and how it is exposed (`verify_jwt`, the entrypoint). Both
       // writes, always — `update_function` prices the same changes as a body write.
       if (args.files !== undefined && !Array.isArray(args.files)) return missing('files');
+      return [
+        slice(
+          [...project(ref), n('edge-function'), i(id('slug')), n('function-deployment'), UNNAMED],
+          'W',
+        ),
+        slice([...project(ref), n('edge-function'), i(id('slug'))], 'W'),
+      ];
+    },
+  },
+  [TOOL.createDeployLink]: {
+    ids: arg('slug', pathIdent),
+    produce: (id, ref, args) => {
+      // The link deploys what deploy_function deploys : priced the same, when it is made.
+      const read = readDeployLink(args);
+      if (typeof read === 'string') return read;
       return [
         slice(
           [...project(ref), n('edge-function'), i(id('slug')), n('function-deployment'), UNNAMED],

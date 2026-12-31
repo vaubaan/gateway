@@ -78,7 +78,12 @@ import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 import { ACCOUNT_TYPE, PROJECT_KIND_FIELD, PROJECT_TYPE } from './parts.ts';
 import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
 import { projectRefIdent, tableSchemas } from './identifiers.ts';
-import { deployFunctionFiles, functionBodyDigest } from './functions.ts';
+import {
+  deployFunctionFiles,
+  deployLinkTarget,
+  functionBodyDigest,
+  readDeployLink,
+} from './functions.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
 import { SUPABASE_DATA_PLANE_TOOLS, SUPABASE_TOOL_NAMES } from './tools.ts';
 
@@ -119,11 +124,46 @@ export async function executeSupabase(
     branchParent: branchParentOf(read.project.ref, ctx.resources),
     id: read.project.id,
   };
+  if (tool === TOOL.createDeployLink) return deployLink(ctx, call, args);
   return declining(async () => {
     const payload = DATA_PLANE_TOOLS.has(tool)
       ? await callDataPlane(call, tool, args)
       : await callManagement(call, tool, args);
     return jsonResult(payload ?? NO_CONTENT_PAYLOAD);
+  });
+}
+
+/** What the link tool answers on a gateway that has no upload link door. */
+export const NO_UPLOAD_LINK =
+  'This gateway does not offer upload links yet (it needs plugin SDK 6.2.0): deploy with supabase__deploy_function, the files inline.';
+
+/**
+ * `create_deploy_link` : a one-time upload link of the host (`openUploadLink`,
+ * given to this tool only, after the call was decided as a deployment) whose
+ * one `PUT` deploys the file (`putSupabaseDeploy`).
+ */
+async function deployLink(
+  ctx: ExecuteContext,
+  call: SupabaseCall,
+  args: Readonly<Record<string, unknown>>,
+): Promise<McpToolResult> {
+  if (!ctx.openUploadLink) return refusalResult(NO_UPLOAD_LINK);
+  const read = readDeployLink(args);
+  if (typeof read === 'string') return refusalResult(read);
+  const slug = call.id('slug');
+  const link = await ctx.openUploadLink({
+    resource: call.projectRef,
+    target: deployLinkTarget(call.projectRef, slug, read),
+    size: read.size,
+  });
+  return jsonResult({
+    project_ref: call.projectRef,
+    slug,
+    entrypoint_path: read.entrypointPath,
+    size: link.size,
+    expires_at: link.expiresAt,
+    command: `curl --fail-with-body -sS -T <file> '${link.url}'`,
+    how: `Replace <file> with the path of the file, exactly ${link.size} bytes, and run the command once before ${link.expiresAt}: it deploys the file as ${read.entrypointPath} of function ${slug}, and prints Supabase's answer and received_file, the size and SHA-256 of what the gateway received (compare with sha256sum <file>). The link takes one upload; ask a new one if it fails.`,
   });
 }
 

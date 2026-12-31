@@ -277,6 +277,7 @@ export const supabaseToolActions: Readonly<Record<string, readonly string[]>> = 
   [TOOL.updateFunction]: [ACTION.functionsBodyWrite],
   [TOOL.deleteFunction]: [ACTION.functionsBodyWrite],
   [TOOL.deployFunction]: [ACTION.functionsDeploy, ACTION.functionsBodyWrite],
+  [TOOL.createDeployLink]: [ACTION.functionsDeploy, ACTION.functionsBodyWrite],
   [TOOL.createFunctionSecrets]: [ACTION.functionSecretWrite],
   [TOOL.deleteFunctionSecrets]: [ACTION.functionSecretWrite],
 };
