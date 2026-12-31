@@ -34,7 +34,7 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 
 ## Invariants
 
-- **Vaubaan Cloud is paused** (proposed: ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md)): dalae, fiabilis-ai-dev and the OAuth broker run on vps-rp ("The host vps-rp" below), there is no dogfood, and this repo's agent drives them by CLI, never through a Vaubaan gateway. Every Fly step of this handbook stays as written, for Cloud's restart.
+- **Vaubaan Cloud is paused** (ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md)): dalae, fiabilis-ai-dev and the OAuth broker run on vps-rp ("The host vps-rp" below), there is no dogfood, and this repo's agent drives them by CLI, never through a Vaubaan gateway. Every Fly step of this handbook stays as written, for Cloud's restart.
 - **Who does what** (Vaubaan Cloud, paused). This repo's agent: code, CI, the `v<version>` tag, the catalog PRs prepared, the `fly` commands written for the operator. The operator: decides there is a release, merges the catalog PRs, gives each go, runs `fly` on the dogfood, approves the staged npm versions with 2FA, approves each `exec_machine`. The cloud project: deploys the client gateways through its Fly plugin mission (`create_snapshot`, `create_machine` for the dry run, `deploy_image`, `update_machine`) — since 2026-12-17, not yet proven on a real release.
 - **The dogfood is never reachable by a mission** (Vaubaan Cloud, paused; no dogfood since 2026-12-30): `vbn-dogfood` is its own self resource ([ADR](../decisions/self-resources-never-reachable-by-a-mission.md)), and the cloud project's mission is served by the dogfood. The operator updates it by hand. Do not propose an exception.
 - **Nothing happens on a gateway without the operator's go**, one gateway at a time, one go each — except a dev gateway's redeploy to a commit of main; restoring its store stays under the go (P1018).
@@ -74,22 +74,24 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 7. Each mission key answers one call as before — by its holder; no tool can do it.
 8. Rollback: fix forward; or the previous image on the copy, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force` ([store](store.md#go-back-after-an-upgrade)); or restore the snapshot.
 
-### The host vps-rp (proposed: ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md))
+### The host vps-rp (ADR [the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli](../decisions/the-maintainers-gateways-run-on-one-docker-host-the-agent-drives-by-cli.md))
 
 One Docker host runs every instance of the maintainers: a Compose project per gateway
 ([`compose.yaml`](../../deploy/dev/compose.yaml)), one for the OAuth broker
 ([`broker.compose.yaml`](../../deploy/dev/broker.compose.yaml)) and one for the TLS proxy
-([`proxy.compose.yaml`](../../deploy/dev/proxy.compose.yaml), Caddy, the only one to publish 80
-and 443, [`Caddyfile`](../../deploy/dev/Caddyfile)), all under `deploy/dev/`. They meet on the
+([`proxy.compose.yaml`](../../deploy/dev/proxy.compose.yaml), Caddy, the only one to publish a
+port, 443 alone, [`Caddyfile`](../../deploy/dev/Caddyfile)), all under `deploy/dev/`. They meet on the
 Docker network `vaubaan-edge`, which the proxy's project creates, so the proxy starts first; its
 fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES`.
 
 1. **Under `/srv/vaubaan` on the host**, outside the repo, mode 600 for the env files:
-   `instances/<instance>/gateway.env` (the keys of `deploy/config/.env.example`, the master key
-   file under `/keys`), `broker/broker.env` (`OAUTH_BROKER_PLATFORM=unattested`,
+   `instances/<instance>/gateway.env` (the keys of `deploy/config/.env.example`: the master key and
+   its version, `VAUBAAN_TRUSTED_PROXIES=172.30.254.2`, never `VAUBAAN_CLIENT_IP_HEADER` nor
+   `VAUBAAN_STORE_PATH`, which the compose file sets), `broker/broker.env` (`OAUTH_BROKER_PLATFORM=unattested`,
    `OAUTH_BROKER_CONFIG` with `http_port` 8080, the three `OAUTH_BROKER_SECRET_*`) and
    `caddy/sites/<name>.caddy`, one per public host: `<host> {` `import gateway <instance>` `}`,
-   or `import broker` for the broker's. The scripts write `trees/<commit>/`, `plugins/<commit>/`
+   or `import broker` for the broker's; the Caddyfile and the site files readable by others (644, a
+   directory 755: the proxy's root has no capability to bypass modes). The scripts write `trees/<commit>/`, `plugins/<commit>/`
    and each instance's `current` and `previous`.
 2. **The agent deploys from its own checkout**: [`send.sh`](../../deploy/dev/send.sh) `gateway <commit>
 <instance>...` refuses a commit that is not on `MAIN_REF` (a GitHub remote's main, never the
@@ -109,20 +111,42 @@ fixed address on it, `172.30.254.2`, is every gateway's `VAUBAAN_TRUSTED_PROXIES
    takes its certificates by TLS-ALPN; a site file goes in only once its DNS points at the host),
    22 to the agent; a user in the `docker` group whose key the agent holds. Nothing pulls from GHCR: both
    images are built on the host.
-5. **The agent's credentials**, in its environment, never in the repo: `GH_TOKEN` (fine-grained,
-   `vaubaan/gateway` and `vaubaan/gateway-plugins`: Contents, Pull requests, Actions and Workflows
-   read-write, Metadata read), `CLOUDFLARE_API_TOKEN` (Zone:DNS:Edit and Zone:Read on
-   `vaubaan.app` only), `VPS_HOST`, `VPS_USER`; the key in `~/.ssh`, the host's in `known_hosts`.
-6. **Moving a gateway from Fly** (once, dalae last, each on the operator's go): stop the Fly
-   machine, keep its volume; `backup.mjs` there (it prints the master-key versions); on the host,
-   the instance's `gateway.env` with those keys, the copy restored into its data volume by
-   `restore.mjs`, and `send.sh gateway` with the commit of the release Fly ran, so the move and a
-   jump to main never come together. Then point the host's DNS record at vps-rp (the Cloudflare
-   API), wait for Caddy's certificate, sign in and make one call. Going back: the record back, the
-   Fly machine started. The broker moves first, with the same sealing key (a new one ends every
-   refresh token), the same `OAUTH_BROKER_CONFIG` and the same host, so no redirect URI changes.
+5. **The agent's credentials**, in its environment, never in the repo: a fine-grained GitHub token
+   per repository (`GITHUB_TOKEN_VAUBAAN_GATEWAY` for this one, read by a git credential helper
+   scoped to `https://github.com`), `CLOUDFLARE_DNS_API_TOKEN` (DNS of `vaubaan.app` only); for
+   `send.sh`, `VPS_HOST=vps-rp` (an `~/.ssh/config` alias), `VPS_USER`, `MAIN_REF=origin/main`
+   after a `git fetch origin`; the key in `~/.ssh`, the host's in `known_hosts`.
+6. **Moving a gateway from Fly** (done 2026-12-31 for dalae and fiabilis-ai-dev, each on the
+   operator's go): the DNS TTL down to 60 first; the `VAUBAAN_*` of the Fly process
+   (`/proc/<next-server>/environ`, by `flyctl ssh console --pty=false`) piped into the host's
+   `gateway.env`, never shown. Then, so that no write is lost and the store never runs in two
+   places: `kill -STOP` of `next-server`, a `VACUUM INTO` a file of `/tmp` (not the volume) with its
+   `integrity_check`, tarred with `/data/plugins` and streamed to the host, its sha256 equal on Fly,
+   on the agent's side and on the host; `flyctl machine stop`, then `flyctl machine update
+--autostart=false --skip-start --yes` (a stopped machine otherwise starts on a request). On the
+   host the tar goes into the instance's data volume as `gateway.db`, the image of the release Fly
+   ran starts (`/healthz` names it), the DNS record becomes an A record to the host, and only then
+   the site file goes in and Caddy reloads (a certificate asked earlier fails and counts against
+   the ACME limit). The move and a jump to main never come together.
+7. **Two copies of a store never run at once**: each refreshes the same OAuth tokens, a service
+   that rotates its refresh tokens (Miro) keeps only the last one, and the other copy's account
+   turns `expired`. Going back after a start on the host means comparing the stores before
+   starting the Fly one again.
+8. **Going back**, per gateway: the DNS record back to a CNAME to `vbn-<instance>.fly.dev`,
+   `flyctl machine update <id> --autostart=true --skip-start --yes`, `flyctl machine start <id>`,
+   then `docker compose stop` of the instance on the host; what the host wrote since the copy is
+   lost. For the broker: the record back to `vaubaan-oauth-broker.fly.dev` (it keeps no state; its
+   Fly machine runs until the operator's go stops it).
+9. **What a first start shows, and what it does not**: the account refreshes follow each account's
+   own due time (hourly, from its last refresh or its token's expiry), not the start; a restart
+   triggers none. The broker serves only the providers its `OAUTH_BROKER_CONFIG` names (`google`,
+   `microsoft`): another OAuth service (Miro) refreshes with the service directly, so a broker
+   move is checked on a Google or Microsoft account's refresh, its `credential refreshed` matching
+   a `POST /token` 200 in the broker's log. A refresh failure Fly showed at the same time (same
+   service, same error: the store's `accounts.metadata_json` `discovery` says it) is not a fault
+   of the move.
 
-### A dev gateway (ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md); intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md), proposed)
+### A dev gateway (ADR [a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image](../decisions/a-dev-gateway-pins-main-s-plugins-and-runs-main-s-image.md); intent [run-a-dev-gateway-that-follows-main](../intents/run-a-dev-gateway-that-follows-main.md))
 
 None of the release steps above applies to it: its image is built from main and its plugins
 directory is written from main by `npm run plugins:pins -- --out <dir>`, mounted read-only on

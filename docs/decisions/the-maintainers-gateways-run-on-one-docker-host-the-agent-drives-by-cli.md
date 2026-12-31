@@ -1,6 +1,6 @@
 ---
 title: The maintainers' gateways and OAuth broker run in Docker on one host the agent drives by CLI, never through a Vaubaan gateway
-status: proposed
+status: accepted
 date: 2026-12-30
 author: Renaud Pelissier
 ---
@@ -33,6 +33,8 @@ through a Vaubaan gateway; there is no dogfood.
 - Vaubaan Cloud's code and procedures (the Fly deploy, the image copy, the console's pin of each
   release) stay, marked paused, ready for its restart.
 - The broker moves with its sealing key: a new key ends every refresh token the gateways hold.
+- In use since 2026-12-31 (operator's go, P1023): dalae, fiabilis-ai-dev and the broker moved from
+  Fly to vps-rp, the Fly machines of the gateways stopped, their volumes kept.
 
 ## Rejected alternatives
 

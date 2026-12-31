@@ -1,9 +1,9 @@
 ---
 title: Run a dev gateway that follows main
-status: proposed
+status: implemented
 actors: [plugin-author]
 spec: [../spec/vaubaan-gateway.md, ../spec/plugin-authoring.md]
-last_reviewed: 2026-12-30
+last_reviewed: 2026-12-31
 ---
 
 # Run a dev gateway that follows main
@@ -36,15 +36,11 @@ spec: ../spec/vaubaan-gateway-07-workflows.md#711-update-a-plugin
 
 ### Start main's image on my store, again at every merge
 
-status: proposed
+status: implemented
 delivers: my-plugin-runs-on-a-real-instance
 requires: instance
+anchors: deploy/dev/compose.yaml, deploy/dev/send.sh, deploy/dev/host.sh, deploy/dev/dev-deploy.test.mjs
 spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
-acceptance:
-
-- The repository's dev compose starts the gateway from an image built of the checked-out commit, with the plugins directory mounted read-only, and starts it again after any exit
-- Its healthcheck answers only once the gateway serves, so that whoever restarts instances one at a time waits on it
-- `/healthz` of the dev gateway names the commit of main it runs
 
 ### Bring my dev gateway back after a refused migration
 
