@@ -137,8 +137,20 @@ account  · root, the account itself
   entrypoint; `putSupabaseDeploy` writes the multipart head and tail around the streamed body, so
   the `Content-Length` it sends is head + announced size + tail. Bound: 20 MiB, the plugin's own
   (Supabase's limit not checked). Audited as `supabase__deploy_upload`.
-- `GET /functions/{slug}/body` serves the deployed bundle as a binary file, not the source:
-  `get_function_body` returns its size, SHA-256 and media type, never its bytes.
+- `GET /functions/{slug}/body` serves the deployed bundle as a binary file by default. Since 8.4.0
+  `get_function_body` sends `Accept: multipart/form-data`, as the CLI's
+  `supabase functions download --use-api` does, and Supabase unbundles server-side.
+  `function-sources.ts` reads the answer the way the CLI's `download.ts` does: a `metadata` field
+  (`deno2_entrypoint_path`, else `entrypoint_path`), then one part per file, its path from
+  `Supabase-Path`, else the `Content-Disposition` `filename*` / `filename`. The parts are split on
+  bytes, never decoded, so a file's SHA-256 is of its exact bytes. Observed 2027-01-01 (P1070, a
+  throwaway two-file function on vaubaan-website, deployed with `deploy_function`'s code, then
+  deleted): the metadata holds `deno2_entrypoint_path: "source/index.ts"`, each file comes as
+  `filename="source/<path>"` with no `Supabase-Path`, so a file sent as `lib/util.ts` reads back
+  as `source/lib/util.ts`; each file's size and SHA-256 equalled the bytes sent (`sent_files`),
+  non-ASCII content included. `source_sha256` matched neither file. A failed multipart read
+  (any status but 401, 403, 404, 429) or a non-multipart 200 falls back to the bundle's size,
+  SHA-256 and media type, with the reason; the agent never gets a file's content.
 - **Reading a migration** (`readMigrationSql`): an allow-list, not a parser. It strips comments and
   literals, splits on `;`, and recognises a statement only by its leading keywords, nothing in it
   able to embed a command. **Anything else makes the whole migration unrecognised and emits all five

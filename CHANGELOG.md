@@ -81,6 +81,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Supabase 8.4.0: `get_function_body` describes the deployed source files, one by one.** It
+  asks Supabase for the sources in multipart, as `supabase functions download --use-api` does, and
+  answers `entrypoint_path` and `files`: each file's path, size and SHA-256, never its content, to
+  compare with `sha256sum` of a local copy or `deploy_function`'s `sent_files` (checked on a live
+  project: equal, each path prefixed `source/`). When Supabase does
+  not unbundle the deployment, `files` is null, `reason` gives Supabase's answer and `bundle` the
+  bundle's size, SHA-256 and media type (the answer of 8.2.1 to 8.3.0, now under `bundle`).
 - **Supabase 8.3.0: deploy an edge function from a file on disk.** `create_deploy_link` makes a
   one-time upload link of the gateway (§4.1 quinquies, owner decision P1058), decided and approved
   as `deploy_function`: the agent runs `curl -T <file> <link>` once within 15 minutes, the gateway

@@ -408,15 +408,14 @@ spec: ../spec/gateway-risk-model.md
 
 ### Read back the source files a function runs, file by file
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/supabase/src/function-sources.ts, plugins/supabase/tests/unit/function-sources.test.ts
 spec: ../spec/gateway-risk-model.md
-acceptance:
 
-- `get_function_body` asks Supabase for the deployed source files (`Accept: multipart/form-data`, as `supabase functions download --use-api` does) and answers each file's `name`, `size_bytes` and `sha256`, never its content
-- For a file deployed unchanged, that `sha256` equals `sha256sum` of the local file and the `sha256` of `deploy_function`'s `sent_files`
-- A function Supabase cannot unbundle answers what it can (the bundle's size and SHA-256, as today), with Supabase's reason
+Verified 2027-01-01 on a throwaway function (P1070): each file reads back byte for byte, its
+`sha256` equal to `sent_files`, under the path it was sent with, prefixed `source/`.
 
 ### Check a function deploy or a migration before it changes the project
 

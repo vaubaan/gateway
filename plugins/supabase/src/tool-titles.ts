@@ -41,7 +41,7 @@ export const supabaseToolTitles: Readonly<Record<string, string>> = {
   [TOOL.deleteThirdPartyAuth]: 'Delete a third-party sign-in provider',
   [TOOL.listFunctions]: 'List edge functions',
   [TOOL.getFunction]: 'Read an edge function',
-  [TOOL.getFunctionBody]: 'Read the source of an edge function',
+  [TOOL.getFunctionBody]: 'Describe the source files of an edge function',
   [TOOL.createFunction]: 'Create an edge function',
   [TOOL.updateFunction]: 'Change an edge function',
   [TOOL.deleteFunction]: 'Delete an edge function',

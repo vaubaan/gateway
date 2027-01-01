@@ -1,10 +1,11 @@
 /**
  * Edge function bundles through the Management API : what `deploy_function`
- * sends and what `get_function_body` reads back. Both bodies are not JSON.
+ * sends, inline or up the deploy link. `get_function_body`'s read-back lives
+ * in function-sources.ts. Neither body is JSON.
  *
  *   POST /functions/deploy?slug=…   multipart/form-data only (a JSON body answers
  *                                   400 "Invalid multipart boundary")
- *   GET  /functions/{slug}/body     the deployed bundle as a binary file
+ *   GET  /functions/{slug}/body     the deployed source files (function-sources.ts)
  */
 
 import { createHash } from 'node:crypto';
@@ -17,7 +18,6 @@ import {
   describeUrl,
   httpJson,
   isRecord,
-  readBounded,
   readBoundedText,
   upstreamFailure,
   type AccountContext,
@@ -102,35 +102,6 @@ function deployForm(args: Readonly<Record<string, unknown>>): {
   return { form, sent };
 }
 
-/**
- * What `GET /functions/{slug}/body` serves, described without its bytes :
- * Supabase answers the deployed bundle as a binary file, not JSON and not
- * the source, so the agent gets its size, its SHA-256 and its media type,
- * enough to tell two deployments apart.
- */
-export async function functionBodyDigest(
-  io: UpstreamIo,
-  token: string,
-  ref: string,
-  slug: string,
-): Promise<unknown> {
-  const url = `${SUPABASE_API_BASE}/projects/${ref}/functions/${slug}/body`;
-  const what = `GET ${describeUrl(url)}`;
-  const res = await io.fetch(url, {
-    method: 'GET',
-    redirect: 'error',
-    headers: { authorization: `Bearer ${token}` },
-    ...(io.signal ? { signal: io.signal } : {}),
-  });
-  if (!res.ok) throw await upstreamFailure(res, what);
-  const bytes = await readBounded(res, DEFAULT_MAX_ANSWER_BYTES, what);
-  return {
-    size_bytes: bytes.byteLength,
-    sha256: sha256Hex(bytes),
-    content_type: res.headers.get('content-type'),
-  };
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Deploy link — one file deployed up the gateway's upload link (spec §4.1 quinquies)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -138,10 +109,17 @@ export async function functionBodyDigest(
 /** The largest file a deploy link takes : the plugin's bound, 20 MiB of source. */
 export const DEPLOY_LINK_MAX_BYTES = 20 * 1024 * 1024;
 
-/** An entrypoint path : relative, of plain segments, safe inside a multipart header. */
-const ENTRYPOINT_PATH =
-  /^(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
+/** One segment of an entrypoint path : plain characters, never starting with a dot (so no `.` or `..`). */
+const ENTRYPOINT_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const ENTRYPOINT_MAX_LENGTH = 200;
+
+/** An entrypoint path : relative, of plain segments, safe inside a multipart header. */
+function isEntrypointPath(path: string): boolean {
+  return (
+    path.length <= ENTRYPOINT_MAX_LENGTH &&
+    path.split('/').every((seg) => ENTRYPOINT_SEGMENT.test(seg))
+  );
+}
 
 /** What a deploy link deploys : read from the call, then from the link's target. */
 export interface DeployLinkRequest {
@@ -155,11 +133,7 @@ export function readDeployLink(
   args: Readonly<Record<string, unknown>>,
 ): DeployLinkRequest | string {
   const entrypoint = args.entrypoint_path;
-  if (
-    typeof entrypoint !== 'string' ||
-    entrypoint.length > ENTRYPOINT_MAX_LENGTH ||
-    !ENTRYPOINT_PATH.test(entrypoint)
-  ) {
+  if (typeof entrypoint !== 'string' || !isEntrypointPath(entrypoint)) {
     return 'entrypoint_path: a relative path such as `index.ts` (letters, digits, `._-`, `/` between segments).';
   }
   if (args.verify_jwt !== undefined && typeof args.verify_jwt !== 'boolean') {

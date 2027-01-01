@@ -449,29 +449,6 @@ describe('executeSupabase — Management API writes', () => {
     );
   });
 
-  test('get_function_body answers the size, SHA-256 and media type of the bundle, never its bytes', async () => {
-    const bundle = 'ESZIP2.3\u0000\u0001binary';
-    const { call, result } = await runMgmt(
-      {
-        method: 'GET',
-        url: `${MGMT}/functions/my-fn/body`,
-        headers: { 'content-type': 'application/octet-stream' },
-        body: bundle,
-      },
-      'supabase__get_function_body',
-      { function_slug: 'my-fn' },
-    );
-    expect(call.method).toBe('GET');
-    expect(result.isError).toBeFalsy();
-    const text = resultText(result);
-    expect(text).not.toContain('ESZIP');
-    expect(JSON.parse(text)).toEqual({
-      size_bytes: Buffer.byteLength(bundle),
-      sha256: createHash('sha256').update(bundle).digest('hex'),
-      content_type: 'application/octet-stream',
-    });
-  });
-
   test('deploy_function refuses a file entry that is not { name, content }, and sends nothing', async () => {
     const fetch = mockFetch([]);
     const result = await supabasePlugin.execute(execCtx(fetch), 'supabase__deploy_function', {

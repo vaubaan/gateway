@@ -78,12 +78,8 @@ import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 import { ACCOUNT_TYPE, PROJECT_KIND_FIELD, PROJECT_TYPE } from './parts.ts';
 import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
 import { projectRefIdent, tableSchemas } from './identifiers.ts';
-import {
-  deployFunctionFiles,
-  deployLinkTarget,
-  functionBodyDigest,
-  readDeployLink,
-} from './functions.ts';
+import { deployFunctionFiles, deployLinkTarget, readDeployLink } from './functions.ts';
+import { functionSources } from './function-sources.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
 import { SUPABASE_DATA_PLANE_TOOLS, SUPABASE_TOOL_NAMES } from './tools.ts';
 
@@ -581,7 +577,7 @@ async function callManagement(
     case TOOL.getFunction:
       return mgmt(`/projects/${ref}/functions/${id('function_slug')}`);
     case TOOL.getFunctionBody:
-      return functionBodyDigest(call.io, call.token, ref, id('function_slug'));
+      return functionSources(call.io, call.token, ref, id('function_slug'));
     case TOOL.createFunction:
       return mgmt(`/projects/${ref}/functions`, 'POST', bodyOf(args));
     case TOOL.updateFunction:

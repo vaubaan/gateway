@@ -379,7 +379,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getFunctionBody,
     description:
-      'Describe the bundle of the currently deployed edge function: its size (`size_bytes`), its SHA-256 (`sha256`) and its media type. Supabase serves the deployed bundle as a binary file, not the source, so its bytes are not returned. Backed by GET /v1/projects/{ref}/functions/{slug}/body.',
+      "Describe the source files of the currently deployed edge function, file by file: `files` lists each file's `name` (the path it was deployed with, prefixed `source/`), `size_bytes` and `sha256` (compare it with `sha256sum` of your copy, or with `sent_files` of deploy_function), and `entrypoint_path`. Never returns a file's content. When Supabase does not unbundle the deployment, `files` is null, `reason` says why and `bundle` gives the bundle's size, SHA-256 and media type. Backed by GET /v1/projects/{ref}/functions/{slug}/body (Accept: multipart/form-data).",
     inputSchema: {
       type: 'object',
       properties: {
